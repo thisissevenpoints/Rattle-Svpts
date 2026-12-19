@@ -56,12 +56,27 @@ pub struct Cells {
     clean: usize,
 }
 
+/// The three calls, as addresses: `usize::MAX` where `mmap` failed. On unix these are libc's;
+/// on Windows they are `antt_platform`'s, so the proved kernel builds there too.
 #[cfg(not(miri))]
-unsafe extern "C" {
-    fn mmap(at: usize, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> usize;
-    fn munmap(at: usize, len: usize) -> i32;
-    fn madvise(at: usize, len: usize, advice: i32) -> i32;
+mod sys {
+    use std::ffi::c_void;
+
+    pub unsafe fn mmap(at: usize, len: usize, prot: i32, flags: i32, _fd: i32, _offset: i64) -> usize {
+        unsafe { antt_platform::mmap(at as *mut c_void, len, prot, flags, -1, 0) as usize }
+    }
+
+    pub unsafe fn munmap(at: usize, len: usize) -> i32 {
+        unsafe { antt_platform::munmap(at as *mut c_void, len) }
+    }
+
+    pub unsafe fn madvise(at: usize, len: usize, advice: i32) -> i32 {
+        unsafe { antt_platform::madvise(at as *mut c_void, len, advice) }
+    }
 }
+
+#[cfg(not(miri))]
+use sys::{madvise, mmap, munmap};
 
 /// Fresh memory at that address, or anywhere if it is 0. It replaces no mapping.
 fn map(at: usize, len: usize) -> Option<usize> {

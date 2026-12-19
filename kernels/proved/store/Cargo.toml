@@ -7,5 +7,9 @@ name = "antt-proved-store"
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+# mmap/munmap/madvise, in src/raw.rs
+antt-platform.workspace = true
+
 [lints]
 workspace = true

@@ -1,0 +1,16 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+# The platform calls antt makes: mmap/munmap/mprotect/madvise, getrlimit, sysconf, and the
+# process-level ones (exit, signal, kill). On unix this is libc; on Windows it is the Win32
+# equivalents, so the rest of the tree keeps writing `antt_platform::mmap` and so on.
+[package]
+name = "antt-platform"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

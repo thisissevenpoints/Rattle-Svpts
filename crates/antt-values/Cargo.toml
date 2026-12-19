@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 # mmap, madvise, munmap, getrlimit and sysconf, in src/raw.rs
-libc.workspace = true
+antt-platform.workspace = true
 # numerals that no word holds
 num-bigint.workspace = true
 

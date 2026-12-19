@@ -58,7 +58,7 @@ impl std::fmt::Display for ReserveError {
                     f,
                     " of address space: {}{}",
                     std::io::Error::from_raw_os_error(errno),
-                    if errno == libc::ENOMEM {
+                    if errno == antt_platform::ENOMEM {
                         " — an address-space limit such as ulimit -v is the usual cause"
                     } else {
                         ""
@@ -93,14 +93,14 @@ impl std::error::Error for ReserveError {}
 /// has a finite one: what every reservation here counts against. For a caller sizing its
 /// reservations to fit (antt's default arena under a limit).
 pub fn address_space_limit() -> Option<usize> {
-    let mut rl = libc::rlimit {
+    let mut rl = antt_platform::rlimit {
         rlim_cur: 0,
         rlim_max: 0,
     };
     // SAFETY: getrlimit only writes the rlimit struct passed to it; RLIMIT_AS exists on every
     // unix this builds for.
-    let rc = unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut rl) };
-    if rc != 0 || rl.rlim_cur == libc::RLIM_INFINITY {
+    let rc = unsafe { antt_platform::getrlimit(antt_platform::RLIMIT_AS, &mut rl) };
+    if rc != 0 || rl.rlim_cur == antt_platform::RLIM_INFINITY {
         return None;
     }
     usize::try_from(rl.rlim_cur).ok()
@@ -143,25 +143,25 @@ impl Region {
             return Err(ReserveError::TooLarge);
         }
         let access = if MIRI {
-            libc::PROT_READ | libc::PROT_WRITE
+            antt_platform::PROT_READ | antt_platform::PROT_WRITE
         } else {
-            libc::PROT_NONE
+            antt_platform::PROT_NONE
         };
         // SAFETY: an anonymous private mapping at an address of the kernel's choosing, with no
         // access rights, so touching it before ensure_writable faults (which is the point) —
         // except under Miri, where it is accessible at once (see MIRI). It aliases nothing. The
         // arguments are valid for mmap(2).
         let p = unsafe {
-            libc::mmap(
+            antt_platform::mmap(
                 std::ptr::null_mut(),
                 len,
                 access,
-                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                antt_platform::MAP_PRIVATE | antt_platform::MAP_ANONYMOUS,
                 -1,
                 0,
             )
         };
-        if p == libc::MAP_FAILED {
+        if p == antt_platform::MAP_FAILED {
             return Err(ReserveError::Refused {
                 bytes: len,
                 errno: errno(),
@@ -202,10 +202,10 @@ impl Region {
             // multiples of the page size), and making our own anonymous pages accessible affects
             // no other memory.
             let r = unsafe {
-                libc::mprotect(
+                antt_platform::mprotect(
                     self.start.as_ptr().add(have).cast(),
                     want - have,
-                    libc::PROT_READ | libc::PROT_WRITE,
+                    antt_platform::PROT_READ | antt_platform::PROT_WRITE,
                 )
             };
             if r != 0 {
@@ -222,14 +222,14 @@ impl Drop for Region {
         // SAFETY: start/len are exactly the mapping reserve made; it is unmapped once, here,
         // when the last owner (the AppendVec, dropped after every Reader and the Writer, which
         // hold Arcs to it) goes.
-        let r = unsafe { libc::munmap(self.start.as_ptr().cast(), self.len) };
+        let r = unsafe { antt_platform::munmap(self.start.as_ptr().cast(), self.len) };
         debug_assert_eq!(r, 0, "munmap failed: errno {}", errno());
     }
 }
 
 fn page_size() -> usize {
     // SAFETY: sysconf has no preconditions.
-    let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    let p = unsafe { antt_platform::sysconf(antt_platform::_SC_PAGESIZE) };
     usize::try_from(p).ok().filter(|&p| p > 0).unwrap_or(4096)
 }
 

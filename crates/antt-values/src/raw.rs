@@ -16,13 +16,13 @@ use std::sync::{Arc, Mutex};
 
 /// The bytes that the process may map: of address space, or of data if that is less.
 pub fn address_space() -> usize {
-    let most = [libc::RLIMIT_AS, libc::RLIMIT_DATA].map(|of| {
-        let mut limit = libc::rlimit {
+    let most = [antt_platform::RLIMIT_AS, antt_platform::RLIMIT_DATA].map(|of| {
+        let mut limit = antt_platform::rlimit {
             rlim_cur: 0,
             rlim_max: 0,
         };
         // SAFETY: it writes to `limit` alone.
-        unsafe { libc::getrlimit(of, &mut limit) };
+        unsafe { antt_platform::getrlimit(of, &mut limit) };
         limit.rlim_cur as usize
     });
     most[0].min(most[1])
@@ -42,9 +42,9 @@ fn roomy(k: usize) -> Option<usize> {
 /// pages asked for ahead.
 #[cfg(all(target_os = "linux", not(antt_any_unix)))]
 mod os {
-    pub const THERE: i32 = libc::MAP_FIXED_NOREPLACE;
-    pub const ZEROED: Option<i32> = Some(libc::MADV_DONTNEED);
-    pub const AHEAD: Option<i32> = Some(libc::MADV_POPULATE_WRITE);
+    pub const THERE: i32 = antt_platform::MAP_FIXED_NOREPLACE;
+    pub const ZEROED: Option<i32> = Some(antt_platform::MADV_DONTNEED);
+    pub const AHEAD: Option<i32> = Some(antt_platform::MADV_POPULATE_WRITE);
 }
 
 #[cfg(not(all(target_os = "linux", not(antt_any_unix))))]
@@ -62,25 +62,25 @@ fn reserve<T>(len: usize) -> Option<*mut T> {
 /// The same in bytes, at the address `at` and nowhere else, unless that is 0.
 fn map(at: usize, bytes: usize) -> Option<*mut u8> {
     let there = if at == 0 { 0 } else { os::THERE };
-    let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE | there;
+    let flags = antt_platform::MAP_PRIVATE | antt_platform::MAP_ANON | antt_platform::MAP_NORESERVE | there;
     let hint = std::ptr::without_provenance_mut(at);
     // SAFETY: a fresh anonymous mapping aliases nothing, and this one replaces none.
     let p = unsafe {
-        libc::mmap(
+        antt_platform::mmap(
             hint,
             bytes,
-            libc::PROT_READ | libc::PROT_WRITE,
+            antt_platform::PROT_READ | antt_platform::PROT_WRITE,
             flags,
             -1,
             0,
         )
     };
-    if p != libc::MAP_FAILED && at != 0 && p != hint {
+    if p != antt_platform::MAP_FAILED && at != 0 && p != hint {
         // SAFETY: it was made just now, by a system that took the address for a hint.
-        unsafe { libc::munmap(p, bytes) };
+        unsafe { antt_platform::munmap(p, bytes) };
         return None;
     }
-    (p != libc::MAP_FAILED).then_some(p.cast())
+    (p != antt_platform::MAP_FAILED).then_some(p.cast())
 }
 
 /// What threads write, on cache lines of its own.
@@ -279,7 +279,7 @@ impl Words {
 impl Drop for Words {
     fn drop(&mut self) {
         // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.base.cast(), mapped(self.mask() + 1)) };
+        unsafe { antt_platform::munmap(self.base.cast(), mapped(self.mask() + 1)) };
     }
 }
 
@@ -341,7 +341,7 @@ impl<'h> Room<'h> {
 /// The whole pages between two addresses.
 fn pages(from: usize, to: usize) -> Range<usize> {
     // SAFETY: it reads a number.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+    let page = unsafe { antt_platform::sysconf(antt_platform::_SC_PAGESIZE) } as usize;
     from.next_multiple_of(page).min(to)..(to / page * page).max(from.next_multiple_of(page).min(to))
 }
 
@@ -350,10 +350,10 @@ fn pages(from: usize, to: usize) -> Range<usize> {
 fn give_back<T>(among: *const T, pages: Range<usize>) -> bool {
     let (from, how) = (
         among.with_addr(pages.start).cast_mut().cast(),
-        os::ZEROED.unwrap_or(libc::MADV_FREE),
+        os::ZEROED.unwrap_or(antt_platform::MADV_FREE),
     );
     // SAFETY: each caller names memory that it alone holds and may set to zero.
-    pages.is_empty() || unsafe { libc::madvise(from, pages.len(), how) } == 0
+    pages.is_empty() || unsafe { antt_platform::madvise(from, pages.len(), how) } == 0
 }
 
 /// Asks for the pages at once, which are about to be written. (An older system refuses, and nothing is lost.)
@@ -363,7 +363,7 @@ pub fn commit(words: &[Cell<u64>]) {
     let from = all.start.with_addr(whole.start).cast_mut().cast();
     if let Some(how) = os::AHEAD {
         // SAFETY: it changes no content.
-        unsafe { libc::madvise(from, whole.len(), how) };
+        unsafe { antt_platform::madvise(from, whole.len(), how) };
     }
 }
 
@@ -392,7 +392,7 @@ pub fn release(words: &[Cell<u64>]) {
 impl Drop for Cells {
     fn drop(&mut self) {
         // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.0.cast(), self.1.get() * 8) };
+        unsafe { antt_platform::munmap(self.0.cast(), self.1.get() * 8) };
     }
 }
 
@@ -426,7 +426,7 @@ impl<T: Atomic> std::ops::Deref for Table<T> {
 impl<T> Drop for Table<T> {
     fn drop(&mut self) {
         // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.0.cast(), self.1 * size_of::<T>()) };
+        unsafe { antt_platform::munmap(self.0.cast(), self.1 * size_of::<T>()) };
     }
 }
 

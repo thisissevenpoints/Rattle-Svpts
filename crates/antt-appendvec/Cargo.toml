@@ -7,9 +7,9 @@ name = "antt-appendvec"
 edition.workspace = true
 publish.workspace = true
 
-# libc: mmap/mprotect/munmap for the lazily committed reservation. Nothing else.
+# the platform calls: mmap/mprotect/munmap for the lazily committed reservation. Nothing else.
 [dependencies]
-libc.workspace = true
+antt-platform.workspace = true
 
 [lints]
 workspace = true

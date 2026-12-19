@@ -24,6 +24,8 @@ publish = false
 # docs/ topic file that the dependency serves. antt-terms takes ONE dependency, the member antt-appendvec (and through it
 # libc), and devloop.sh checks that separately.
 [workspace.dependencies]
+# the platform calls: libc on unix, Win32 on windows
+antt-platform = { path = "crates/antt-platform" }
 # libc: mmap/mprotect/munmap for antt-appendvec's lazily committed reservations — the storage
 # under the session term arena (docs/parallelism.md).
 # antt-terms reaches libc only through that crate; antt-process-sys (the antt binary's) uses it too, and antt-judge

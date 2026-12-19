@@ -11,16 +11,16 @@
 /// the caller did. For a thread that must end the whole process (the watcher of what the process holds).
 pub fn exit_now(code: u8) -> ! {
     // SAFETY: _exit never returns and touches no Rust state.
-    unsafe { libc::_exit(i32::from(code)) }
+    unsafe { antt_platform::_exit(i32::from(code)) }
 }
 
 /// Install `handler` for `sig` (SIG_IGN, SIG_DFL or a function), asserting in debug builds that the
 /// kernel accepted it.
-fn set_signal(sig: libc::c_int, handler: libc::sighandler_t) {
+fn set_signal(sig: antt_platform::c_int, handler: antt_platform::sighandler_t) {
     // SAFETY: signal(2) with a valid disposition; installing one has no memory preconditions
     // (what a HANDLER may do is argued where the handler is defined).
-    let previous = unsafe { libc::signal(sig, handler) };
-    debug_assert_ne!(previous, libc::SIG_ERR, "signal({sig}) refused");
+    let previous = unsafe { antt_platform::signal(sig, handler) };
+    debug_assert_ne!(previous, antt_platform::SIG_ERR, "signal({sig}) refused");
 }
 
 /// From now on, a thread that aborts the process while its `errno` says "out of memory" writes `says` to standard error
@@ -48,26 +48,26 @@ pub fn exit_where_memory_ran_out(code: u8, says: &'static str) {
     if ENDS.set((code, says)).is_err() {
         return;
     }
-    extern "C" fn on_abort(_: libc::c_int) {
+    extern "C" fn on_abort(_: antt_platform::c_int) {
         // (it reads the calling thread's errno and allocates nothing)
-        let refused = std::io::Error::last_os_error().raw_os_error() == Some(libc::ENOMEM);
+        let refused = std::io::Error::last_os_error().raw_os_error() == Some(antt_platform::ENOMEM);
         if refused && let Some((code, says)) = ENDS.get() {
             // SAFETY: write and _exit are async-signal-safe (OnceLock::get is an acquire load of an initialized
             // cell); `says` is a static string, read for its own length; _exit never returns.
             unsafe {
-                libc::write(2, says.as_ptr().cast(), says.len());
-                libc::_exit(i32::from(*code));
+                antt_platform::write(2, says.as_ptr().cast(), says.len());
+                antt_platform::_exit(i32::from(*code));
             }
         }
         // SAFETY: signal and raise are async-signal-safe. The signal takes its default course.
         unsafe {
-            libc::signal(libc::SIGABRT, libc::SIG_DFL);
-            libc::raise(libc::SIGABRT);
+            antt_platform::signal(antt_platform::SIGABRT, antt_platform::SIG_DFL);
+            antt_platform::raise(antt_platform::SIGABRT);
         }
     }
     set_signal(
-        libc::SIGABRT,
-        on_abort as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        antt_platform::SIGABRT,
+        on_abort as extern "C" fn(antt_platform::c_int) as antt_platform::sighandler_t,
     );
 }
 
@@ -76,29 +76,29 @@ pub fn exit_where_memory_ran_out(code: u8, says: &'static str) {
 pub fn no_huge_pages() {
     #[cfg(target_os = "linux")]
     {
-        let (on, unused): (libc::c_ulong, libc::c_ulong) = (1, 0);
+        let (on, unused): (antt_platform::c_ulong, antt_platform::c_ulong) = (1, 0);
         // SAFETY: the call takes and returns plain numbers and touches no memory of ours.
-        unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, on, unused, unused, unused) };
+        unsafe { antt_platform::prctl(antt_platform::PR_SET_THP_DISABLE, on, unused, unused, unused) };
     }
 }
 
 /// Whether another process group is in the foreground of standard error's terminal.
 pub fn is_a_background_job() -> bool {
     // SAFETY: both calls take and return plain numbers and touch no memory of ours.
-    let (in_front, own) = unsafe { (libc::tcgetpgrp(libc::STDERR_FILENO), libc::getpgrp()) };
+    let (in_front, own) = unsafe { (antt_platform::tcgetpgrp(antt_platform::STDERR_FILENO), antt_platform::getpgrp()) };
     in_front != -1 && in_front != own
 }
 
 /// Whether a process with this id exists right now (`kill(pid, 0)`: no signal is sent). A process
 /// of another user's counts as existing (EPERM).
 pub fn pid_alive(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
+    let Ok(pid) = antt_platform::pid_t::try_from(pid) else {
         return false;
     };
     if pid <= 0 {
         return false;
     }
     // SAFETY: kill with signal 0 performs only the existence and permission check.
-    let r = unsafe { libc::kill(pid, 0) };
-    r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    let r = unsafe { antt_platform::kill(pid, 0) };
+    r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(antt_platform::EPERM)
 }

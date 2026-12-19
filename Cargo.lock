@@ -32,7 +32,7 @@ dependencies = [
 name = "antt-appendvec"
 version = "0.0.0"
 dependencies = [
- "libc",
+ "antt-platform",
 ]
 
 [[package]]
@@ -80,6 +80,7 @@ dependencies = [
  "antt-ide",
  "antt-judge",
  "antt-matches",
+ "antt-platform",
  "antt-proved",
  "antt-refiner",
  "antt-tactics",
@@ -120,7 +121,7 @@ dependencies = [
 name = "antt-judge"
 version = "0.0.0"
 dependencies = [
- "libc",
+ "antt-platform",
  "num-bigint",
 ]
 
@@ -139,6 +140,9 @@ version = "0.0.0"
 [[package]]
 name = "antt-meter"
 version = "0.0.0"
+dependencies = [
+ "antt-platform",
+]
 
 [[package]]
 name = "antt-native"
@@ -150,10 +154,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "antt-process-sys"
+name = "antt-platform"
 version = "0.0.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "antt-process-sys"
+version = "0.0.0"
+dependencies = [
+ "antt-platform",
 ]
 
 [[package]]
@@ -176,6 +187,9 @@ dependencies = [
 [[package]]
 name = "antt-proved-store"
 version = "0.0.0"
+dependencies = [
+ "antt-platform",
+]
 
 [[package]]
 name = "antt-proved-wide"
@@ -234,7 +248,7 @@ name = "antt-values"
 version = "0.0.0"
 dependencies = [
  "antt-judge",
- "libc",
+ "antt-platform",
  "num-bigint",
 ]
 
