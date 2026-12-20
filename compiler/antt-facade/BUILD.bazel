@@ -19,6 +19,7 @@ rust_library(
     deps = [
         "@antt_src//:antt_elab",
         "@antt_src//:antt_meter",
+        "@antt_src//:antt_platform",
         "@antt_src//:antt_native",
         "@antt_src//:antt_process_sys",
         "@antt_src//:antt_terms",

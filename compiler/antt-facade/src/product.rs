@@ -8,6 +8,7 @@ use std::ops::Range;
 use antt_elab::cst::Cst;
 use antt_elab::cst::Decl;
 use antt_elab::cst::Expr;
+use antt_elab::cst::ExprId;
 use antt_elab::cst::Item;
 use antt_elab::cst::LamBinder;
 use antt_elab::layout::layout;
@@ -100,20 +101,50 @@ pub fn binds_elsewhere(text: &str, name: &str, position: usize) -> bool {
 }
 
 /// Each name that a λ binds, with its position there.
+fn binder_count(binders: &[LamBinder]) -> usize {
+    binders
+        .iter()
+        .map(|binder| match binder {
+            LamBinder::Name(_) => 1,
+            LamBinder::Typed(typed) => typed.names.len(),
+            _ => 1,
+        })
+        .sum()
+}
+
+/// How many binders stand before this λ, in the λs whose whole body it is. antt reads
+/// `λ a. λ b. t` as `λ a b. t`, so the inner λ's positions continue the outer's.
+fn lambda_offset(tree: &Cst, id: ExprId) -> usize {
+    for (at, expr) in tree.exprs().iter().enumerate() {
+        if let Expr::Lam { binders, body, .. } = expr
+            && *body == id
+        {
+            return binder_count(binders) + lambda_offset(tree, ExprId(at as u32));
+        }
+    }
+    0
+}
+
 fn lambda_binders(file: &str, stack: StackBudget) -> Option<Vec<(usize, String)>> {
     let tokens = layout(file, lex(file).ok()?).ok()?;
     let tree = parse(file, &tokens, stack).ok()?;
     let spelling = |token: &TokIx| tokens.text(file, *token);
 
     let mut found = Vec::new();
-    for expr in tree.exprs() {
+    for (at, expr) in tree.exprs().iter().enumerate() {
         if let Expr::Lam { binders, .. } = expr {
             let names = binders.iter().flat_map(|binder| match binder {
                 LamBinder::Name(name) => vec![spelling(name)],
                 LamBinder::Typed(typed) => typed.names.iter().map(spelling).collect(),
                 _ => vec!["_"],
             });
-            found.extend(names.map(String::from).enumerate());
+            let offset = lambda_offset(&tree, ExprId(at as u32));
+            found.extend(
+                names
+                    .map(String::from)
+                    .enumerate()
+                    .map(|(i, name)| (offset + i, name)),
+            );
         }
     }
     Some(found)
