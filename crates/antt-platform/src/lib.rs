@@ -59,6 +59,39 @@ impl FileExt for std::fs::File {
     }
 }
 
+/// How many names the file has. A file with more than one must keep its inode: writing in
+/// place is the only way, since renaming a new file over one name leaves the others behind.
+#[cfg(unix)]
+pub fn link_count(md: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    md.nlink()
+}
+
+#[cfg(windows)]
+pub fn link_count(md: &std::fs::Metadata) -> u64 {
+    use std::os::windows::fs::MetadataExt as _;
+    u64::from(md.number_of_links().unwrap_or(1))
+}
+
+/// Give the file the owner and group of the file it replaces. A no-op where they do not exist.
+#[cfg(unix)]
+pub fn keep_owner(file: &std::fs::File, md: &std::fs::Metadata) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    use std::os::unix::io::AsRawFd as _;
+    // SAFETY: the descriptor is the file's, and fchown writes nothing of ours.
+    let rc = unsafe { libc::fchown(file.as_raw_fd(), md.uid(), md.gid()) };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(windows)]
+pub fn keep_owner(_file: &std::fs::File, _md: &std::fs::Metadata) -> std::io::Result<()> {
+    Ok(())
+}
+
 /// What tells two opens of one file apart: the device and the inode on unix, the volume and the
 /// file index on Windows.
 #[cfg(unix)]
@@ -152,14 +185,22 @@ mod win {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
         fn CloseHandle(handle: *mut c_void) -> i32;
         fn ExitProcess(code: u32) -> !;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn AddVectoredExceptionHandler(first: u32, handler: Option<unsafe extern "system" fn(*mut ExceptionPointers) -> i32>) -> *mut c_void;
+    }
+
+    #[link(name = "psapi")]
+    unsafe extern "system" {
         fn GetProcessMemoryInfo(
             process: *mut c_void,
             counters: *mut ProcessMemoryCounters,
             size: u32,
         ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
         fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
-        fn GetCurrentProcess() -> *mut c_void;
-        fn AddVectoredExceptionHandler(first: u32, handler: Option<unsafe extern "system" fn(*mut ExceptionPointers) -> i32>) -> *mut c_void;
     }
 
     unsafe extern "C" {

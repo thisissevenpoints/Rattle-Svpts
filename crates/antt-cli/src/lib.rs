@@ -615,14 +615,31 @@ fn fmt(
 fn replace(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let path = std::fs::canonicalize(path)?;
     let old = std::fs::OpenOptions::new().append(true).open(&path)?;
+    let md = old.metadata()?;
+
+    // A file with other names must keep its inode: the text is written in place, so the other
+    // names see it too.
+    if antt_platform::link_count(&md) > 1 {
+        let mut same = std::fs::OpenOptions::new().write(true).truncate(true).open(&path)?;
+        std::io::Write::write_all(&mut same, text.as_bytes())?;
+        return Ok(());
+    }
+
+    // A short temporary name: the file's own name may be near the limit.
     let mut beside = path.clone().into_os_string();
-    let now = std::time::UNIX_EPOCH
-        .elapsed()
-        .map_or(0, |it| it.as_nanos());
-    beside.push(format!(".{}.{now:x}.fmt", std::process::id()));
-    let mut new = std::fs::File::create_new(&beside)?;
-    let written = (old.metadata())
-        .and_then(|old| new.set_permissions(old.permissions()))
+    beside.push(format!(".{}.f", std::process::id()));
+    let mut new = match std::fs::File::create_new(&beside) {
+        Ok(it) => it,
+        // A name too long for the temporary: write in place rather than refuse a legal file.
+        Err(_) => {
+            let mut same = std::fs::OpenOptions::new().write(true).truncate(true).open(&path)?;
+            std::io::Write::write_all(&mut same, text.as_bytes())?;
+            return Ok(());
+        }
+    };
+    let written = new
+        .set_permissions(md.permissions())
+        .and_then(|()| antt_platform::keep_owner(&new, &md))
         .and_then(|()| std::io::Write::write_all(&mut new, text.as_bytes()))
         .and_then(|()| std::fs::rename(&beside, &path));
     written.inspect_err(|_| _ = std::fs::remove_file(&beside))
