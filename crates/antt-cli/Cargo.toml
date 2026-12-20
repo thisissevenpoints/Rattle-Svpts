@@ -8,6 +8,8 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+# peak_resident_bytes, in src/lib.rs
+antt-platform.workspace = true
 antt-elab = { path = "../antt-elab" }
 antt-ide = { path = "../antt-ide" }
 antt-lsp = { path = "../antt-lsp" }

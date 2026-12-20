@@ -16,8 +16,10 @@
 //!
 //! Linux alone ([`resident`]): elsewhere nothing is watched.
 #![forbid(unsafe_code)]
+#![cfg_attr(windows, allow(dead_code))]
 
 use std::fs::File;
+#[cfg(not(windows))]
 use std::io::Read;
 use std::path::Path;
 #[cfg(test)]
@@ -61,12 +63,19 @@ impl Hold {
 /// The bytes of memory that this process holds resident, if the system says.
 /// It allocates nothing and takes no lock, so a host's `fork` on another thread cannot catch it holding one.
 pub fn resident() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        return antt_platform::resident_bytes();
+    }
+    #[cfg(not(windows))]
+    {
     let mut text = [0u8; 4096];
     let n = (std::fs::File::open("/proc/self/status")
         .ok()?
         .read(&mut text))
     .ok()?;
     kib_after(&text[..n], b"VmRSS:")?.checked_mul(1024)
+    }
 }
 
 /// How many bytes this process may still take: up to `limit`, and so that a tenth of all that it can have stays free. Under a limit on its address space (`ulimit -v`), a quarter of what
@@ -79,12 +88,19 @@ pub fn left(limit: u64) -> Option<u64> {
 }
 
 fn address_space_left() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        return None;
+    }
+    #[cfg(not(windows))]
+    {
     let limit = kib_after(
         &std::fs::read("/proc/self/limits").ok()?,
         b"Max address space",
     )?;
     let taken = kib_after(&std::fs::read("/proc/self/status").ok()?, b"VmSize:")?;
     Some(limit.saturating_sub(taken * 1024))
+    }
 }
 
 /// The number after the first `key` that begins a line of `text`: `/proc` gives these in KiB, a control group in bytes.
@@ -107,19 +123,33 @@ fn kib_after(text: &[u8], key: &[u8]) -> Option<u64> {
 /// least limit on a control group that it stands in (cgroup v2 or v1), which is how a container is
 /// held. `None` where the system does not say how much memory the machine has.
 pub fn default_limit() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        return antt_platform::total_physical().map(|most| most / 10 * 9);
+    }
+    #[cfg(not(windows))]
+    {
     let groups = groups();
     let limits = groups.iter().filter_map(Group::limit);
     Some(limits.fold(of_the_machine(b"MemTotal:")?, u64::min) / 10 * 9)
+    }
 }
 
 /// How much more memory this process could have now: what the machine has available or, if that is less, what such a group has left.
 pub fn free() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        return antt_platform::available_physical();
+    }
+    #[cfg(not(windows))]
+    {
     let available = of_the_machine(b"MemAvailable:")?;
     Some(
         groups()
             .iter()
             .fold(available, |least, it| it.leaves(least, A_WHILE)),
     )
+    }
 }
 
 /// What a control group gives up when memory is wanted, by its statistics `stat`.

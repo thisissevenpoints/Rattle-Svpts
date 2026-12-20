@@ -51,6 +51,7 @@ dependencies = [
  "antt-lsp",
  "antt-meter",
  "antt-native",
+ "antt-platform",
  "antt-process-sys",
  "antt-terms",
  "antt-text",
