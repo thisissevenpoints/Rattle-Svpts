@@ -13,9 +13,11 @@ from RattleIeee.Arithmetic use Rounding
 use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use acquire_release, seq_cst, strict, wrapping
 from RattleReference.Encoding.Vectors use vector_intrinsics
-from RattleReference.Names.Items use Item, Items, attribute, item, lang
+from RattleReference.Names.Items use Item, Items, an_impl, attribute, item, lang
+from RattleReference.Names.Queries use member, trait_of
+from RattleReference.Encoding.Numbering use methods
 from RattleReference.Prelude use
-    List, Option, String, [], any, filter_map, get_elem?, map, none, only_if, spells, ◌++◌, ◌∷◌
+    List, Option, String, [], any, filter_map, get_elem?, map, none, only_if, some, spells, ◌++◌, ◌∷◌
 
 abbrev intrinsics : List (String × Intrinsic)
 intrinsics =
@@ -121,7 +123,19 @@ lang_items items = record {
   box_dyn = lang items "box_dyn";
   bare_pointers = [ lang items "non_null", lang items "table" ];
   vectors = [ lang items "simd" ];
-  own_method = λ _ _. none;
+  own_method = λ impl index.
+      elim (item items impl).kind [
+        | an_impl it ↦
+            elim it.implements [
+              | some bound ↦
+                  elim (get_elem? (methods items (trait_of items bound).id) index) [
+                    | some declared ↦
+                        elim (member items impl declared.name) [
+                          | some found ↦ some found.id
+                          | none ↦ none ]
+                    | none ↦ none ]
+              | none ↦ none ]
+        | _ ↦ none ];
   intrinsics = λ id. intrinsic_of (item items id);
   free_dyn = lang items "dyn_free";
 }
