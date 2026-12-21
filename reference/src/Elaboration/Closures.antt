@@ -87,9 +87,8 @@ mod _ ⦃inner : Elaborator⦄ where
       traits = traits_of_kind items kind;
     }
     modify λ it. record it { env.closures = known ∷ without (λ old. old.id == id) it.env.closures }
-    when (is_some (← get).draft) do
-      function ← build_function (with_captures kind tuple held plan)
-      let τ = closure_ty id arguments result enclosing
-      modify λ it. record it { output.closures = (τ, function) ∷ it.output.closures }
+    function ← build_function (with_captures kind tuple held plan)
+    let τ = closure_ty id arguments result enclosing
+    modify λ it. record it { output.closures = (τ, function) ∷ it.output.closures }
     try_map held capture_value >>= aggregate tuple 0
   closure_value _ _ _ _ _ = internal_error "a closure has another type"
