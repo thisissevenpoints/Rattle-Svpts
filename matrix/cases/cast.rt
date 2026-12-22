@@ -1,0 +1,1 @@
+fn main() -> u8 { let x: u64 = 4294967297; (x as u32) as u8 }

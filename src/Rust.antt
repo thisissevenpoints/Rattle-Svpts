@@ -1,0 +1,981 @@
+-- A MIR-to-Rust printer: the same MIR the bootstrap backend compiles to x86,
+-- printed as Rust instead. Proofs are erased; this is the `--unproved` shape.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, suc, zero
+from Prim.Native.String use String, ◌++◌, compare
+from native.Compare use is_eq
+from RattleIeee.Float use Format, binary32, binary64
+from native.Bool use eqb, ltb
+from std.Bool use Bool, false, true
+from RattleReference.Prelude use if◌then◌else◌, map
+from std.List use List, [], ◌∷◌, length
+from std.Option use Option, none, some
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Declarations
+
+-- ---- numbers as text -------------------------------------------------------
+-- Four digits, leading zeros kept: `l0001` is a name Rust accepts, and this
+-- avoids needing a terminating decimal conversion.
+
+abbrev pub digit : ℕ → String
+digit zero = "0"
+digit (suc zero) = "1"
+digit (suc (suc zero)) = "2"
+digit (suc (suc (suc zero))) = "3"
+digit (suc (suc (suc (suc zero)))) = "4"
+digit (suc (suc (suc (suc (suc zero))))) = "5"
+digit (suc (suc (suc (suc (suc (suc zero)))))) = "6"
+digit (suc (suc (suc (suc (suc (suc (suc zero))))))) = "7"
+digit (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) = "8"
+digit _ = "9"
+
+abbrev pub num : ℕ → String
+num n =
+  digit (n / 1000 % 10) ++ digit (n / 100 % 10) ++ digit (n / 10 % 10) ++ digit (n % 10)
+
+abbrev pub num_full : ℕ → String
+num_full n =
+  digit (n / 10000000000000000000 % 10) ++ digit (n / 1000000000000000000 % 10)
+    ++ digit (n / 100000000000000000 % 10) ++ digit (n / 10000000000000000 % 10)
+    ++ digit (n / 1000000000000000 % 10) ++ digit (n / 100000000000000 % 10)
+    ++ digit (n / 10000000000000 % 10) ++ digit (n / 1000000000000 % 10)
+    ++ digit (n / 100000000000 % 10) ++ digit (n / 10000000000 % 10)
+    ++ digit (n / 1000000000 % 10) ++ digit (n / 100000000 % 10)
+    ++ digit (n / 10000000 % 10) ++ digit (n / 1000000 % 10)
+    ++ digit (n / 100000 % 10) ++ digit (n / 10000 % 10)
+    ++ digit (n / 1000 % 10) ++ digit (n / 100 % 10)
+    ++ digit (n / 10 % 10) ++ digit (n % 10)
+
+abbrev pub nth : ℕ → List String → String
+nth zero (x ∷ _) = x
+nth (suc n) (_ ∷ xs) = nth n xs
+nth _ [] = ""
+
+abbrev pub count : {A : Type 0} → List A → ℕ
+count [] = zero
+count (_ ∷ xs) = suc (count xs)
+
+abbrev pub nth_term : ℕ → List Mir.Term → Option Mir.Term
+nth_term zero (t ∷ _) = some t
+nth_term (suc n) (_ ∷ ts) = nth_term n ts
+nth_term _ [] = none
+
+-- Ten to the power of a number. Used to print a length in an array type.
+abbrev pub pow10 : ℕ → ℕ
+pow10 zero = 1
+pow10 (suc n) = 10 * pow10 n
+
+-- A plain decimal: no leading zeros, so `[u8; 3]` reads as Rust expects.
+abbrev pub dec_from : Bool → ℕ → ℕ → String
+dec_from _ zero _ = ""
+dec_from started (suc k) n =
+  let d = n / pow10 k % 10 in
+  if started then digit d ++ dec_from true k n
+  else if eqb d zero then dec_from false k n
+  else digit d ++ dec_from true k n
+
+abbrev pub dec : ℕ → String
+dec n = if eqb n zero then "0" else dec_from false 18 n
+
+-- ---- types -----------------------------------------------------------------
+
+abbrev pub int_ty : Mir.IntTy → String
+int_ty Mir.u8 = "u8"
+int_ty Mir.u16 = "u16"
+int_ty Mir.u32 = "u32"
+int_ty Mir.u64 = "u64"
+int_ty Mir.u128 = "u128"
+int_ty Mir.i8 = "i8"
+int_ty Mir.i16 = "i16"
+int_ty Mir.i32 = "i32"
+int_ty Mir.i64 = "i64"
+int_ty Mir.i128 = "i128"
+
+abbrev pub float_ty : Format → String
+float_ty binary32 = "f32"
+float_ty binary64 = "f64"
+
+abbrev pub empty_generics : Mir.Generics
+empty_generics = record { parameter_count = zero; terms = [] }
+
+-- A type with no generics to resolve: `generic` prints as `()`. Used for the terms of
+-- a function's `Generics`, which are earlier terms and cannot mention a later one.
+abbrev pub simple_ty : Mir.Ty → String
+simple_ty Mir.unit = "()"
+simple_ty Mir.bool = "bool"
+simple_ty Mir.usize = "usize"
+simple_ty Mir.isize = "isize"
+simple_ty Mir.raw_pointer = "*mut u8"
+simple_ty Mir.non_null = "*mut u8"
+simple_ty (Mir.int i) = int_ty i
+simple_ty (Mir.float f) = float_ty f
+simple_ty (Mir.maybe_nan f) = float_ty f
+simple_ty (Mir.array t n) = "[" ++ simple_ty t ++ "; " ++ num n ++ "]"
+simple_ty (Mir.simd t n) = "Simd<" ++ simple_ty t ++ ", " ++ num n ++ ">"
+simple_ty (Mir.named id) = "T" ++ num_full id
+simple_ty (Mir.maybe_uninit t) = "MaybeUninit<" ++ simple_ty t ++ ">"
+simple_ty (Mir.generic _) = "()"
+
+abbrev pub underscores_list : ℕ → String
+underscores_list zero = "_"
+underscores_list (suc n) = underscores_list n ++ ", _"
+
+abbrev pub underscores : ℕ → String
+underscores zero = ""
+underscores (suc n) = "<" ++ underscores_list n ++ ">"
+
+-- A term that must be a number, printed as one.
+abbrev pub const_text : Mir.Generics → Mir.TermIndex → String
+const_text g i =
+  elim (nth_term (i - g.parameter_count) g.terms) [ | some (Mir.const_term n) ↦ dec n | _ ↦ "0" ]
+
+abbrev pub simple_term_name : Option Mir.Term → String
+simple_term_name (some (Mir.type_term t)) = simple_ty t
+simple_term_name (some (Mir.named_term id _)) = "T" ++ num_full id
+simple_term_name _ = "()"
+
+-- A term index inside a type application: a parameter prints as `G<n>`, a
+-- concrete term as the term it names. Mixing the two up is what made `Box<T>`
+-- print as `Box<Box<u8>>`.
+abbrev pub type_arg_name : Mir.Generics → ℕ → String
+type_arg_name g i =
+  elim (ltb i g.parameter_count)
+    [ | true ↦ "G" ++ num_full i
+    | false ↦ simple_term_name (nth_term (i - g.parameter_count) g.terms) ]
+
+abbrev pub type_args_rest : Mir.Generics → List ℕ → String
+type_args_rest _ [] = ""
+type_args_rest g (i ∷ []) = type_arg_name g i
+type_args_rest g (i ∷ is) =
+  type_arg_name g i ++ ", " ++ type_args_rest g is
+
+-- `<G0, G1>`: the type's own parameters, for referring to it by name.
+
+-- Only the type parameters are written: a type's `Generics` also carries the
+-- terms its fields mention, such as the `usize` of a length, and those are not
+-- arguments at the call site.
+abbrev pub type_args_take : ℕ → Mir.Generics → List ℕ → String
+type_args_take zero _ _ = ""
+type_args_take (suc n) g (i ∷ rest) =
+  elim n [
+    | zero ↦ type_arg_name g i
+    | suc _ ↦ type_arg_name g i ++ ", " ++ type_args_take n g rest
+  ]
+type_args_take _ _ [] = ""
+
+abbrev pub type_args : Mir.Generics → List ℕ → String
+type_args _ [] = ""
+type_args g (i ∷ is) = "<" ++ type_args_rest g (i ∷ is) ++ ">"
+
+-- `<G0, G1>`: the type's own parameters, for referring to it by name.
+
+-- A type as written in a term, one array layer at a time: a term index is not a
+-- structural part of the term it came from, so the nesting is bounded by fuel.
+-- `index_name g i rec`: a global term index `i` becomes `G<i>` for a parameter,
+-- or `rec (i - parameter_count)` for one of the table's terms.
+abbrev pub index_name : Mir.Generics → Mir.TermIndex → (Mir.TermIndex → String) → String
+index_name g i rec =
+  elim (ltb i g.parameter_count)
+    [ | true ↦ "G" ++ num_full i
+    | false ↦ rec (i - g.parameter_count) ]
+
+-- A term index is global: below `parameter_count` it names one of the function's
+-- own parameters, at or above it one of the table's terms. Reading `terms` with
+-- the raw index is what turned `[T; 3]` into `[(); 0]`.
+abbrev pub term_name_at : ℕ → Mir.Generics → Option Mir.Term → String
+term_name_at zero _ _ = "()"
+term_name_at (suc k) _ (some (Mir.type_term t)) = simple_ty t
+term_name_at (suc k) g (some (Mir.named_term id args)) = "T" ++ num_full id ++ type_args g args
+term_name_at (suc k) g (some (Mir.array_term el len)) =
+  "[" ++ index_name g el (λ i. term_name_at k g (nth_term i g.terms)) ++ "; " ++ const_text g len ++ "]"
+term_name_at (suc k) g (some (Mir.simd_term lane count)) =
+  "Simd<" ++ index_name g lane (λ i. term_name_at k g (nth_term i g.terms)) ++ ", " ++ const_text g count ++ ">"
+term_name_at _ _ _ = "()"
+
+
+abbrev pub term_name : Mir.Generics → Option Mir.Term → String
+term_name g term = term_name_at 8 g term
+
+abbrev pub ty : Mir.Generics → Mir.Ty → String
+ty g Mir.unit = "()"
+ty g Mir.bool = "bool"
+ty g Mir.usize = "usize"
+ty g Mir.isize = "isize"
+ty g Mir.raw_pointer = "*mut u8"
+ty g Mir.non_null = "*mut u8"
+ty g (Mir.int i) = int_ty i
+ty g (Mir.float f) = float_ty f
+ty g (Mir.maybe_nan f) = float_ty f
+ty g (Mir.array t n) = "[" ++ ty g t ++ "; " ++ dec n ++ "]"
+ty g (Mir.simd t n) = "Simd<" ++ ty g t ++ ", " ++ dec n ++ ">"
+ty g (Mir.named id) = "T" ++ num_full id
+ty g (Mir.maybe_uninit t) = "MaybeUninit<" ++ ty g t ++ ">"
+ty g (Mir.generic i) =
+  elim (ltb i g.parameter_count)
+    [ | true ↦ "G" ++ num_full i
+    | false ↦ term_name g (nth_term (i - g.parameter_count) g.terms) ]
+
+abbrev pub as_array_term : Mir.Generics → Option Mir.Term → Option String
+as_array_term g term =
+  elim term [
+    | some (Mir.array_term el len) ↦
+        some ("[" ++ term_name g (nth_term el g.terms) ++ "; " ++ const_text g len ++ "]")
+    | _ ↦ none
+  ]
+
+-- An array type, whether written directly or hidden in a term.
+abbrev pub as_array : Mir.Generics → Mir.Ty → Option String
+as_array g t =
+  elim t [
+    | Mir.array el n ↦ some ("[" ++ ty g el ++ "; " ++ dec n ++ "]")
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count)
+          [ | true ↦ none
+          | false ↦ as_array_term g (nth_term (i - g.parameter_count) g.terms) ]
+    | _ ↦ none
+  ]
+
+-- A table's terms as text, for reading what the front end put there.
+abbrev pub term_kind : Mir.Term → String
+term_kind term =
+  elim term [
+    | Mir.type_term t ↦ "type(" ++ simple_ty t ++ ")"
+    | Mir.named_term id _ ↦ "named(" ++ num_full id ++ ")"
+    | Mir.const_term n ↦ "const(" ++ num n ++ ")"
+    | Mir.array_term _ _ ↦ "array"
+    | Mir.simd_term _ _ ↦ "simd"
+    | Mir.impl_term _ _ ↦ "impl"
+    | Mir.part_term _ _ ↦ "part"
+    | Mir.apply_term _ _ ↦ "apply"
+  ]
+
+abbrev pub term_at_text : Mir.Generics → ℕ → String
+term_at_text g i =
+  "(" ++ num i ++ ")" ++
+    elim (nth_term i g.terms) [ | some t ↦ term_kind t | none ↦ "missing" ]
+
+abbrev pub terms_from : ℕ → Mir.Generics → ℕ → String
+terms_from zero _ _ = ""
+terms_from (suc k) g i = term_at_text g i ++ " " ++ terms_from k g (i + 1)
+
+abbrev pub terms_text : ℕ → Mir.Generics → String
+terms_text n g = terms_from n g 0
+
+-- ---- operands and places ---------------------------------------------------
+
+abbrev pub signed_ty : Mir.IntTy → Bool
+signed_ty Mir.u8 = false
+signed_ty Mir.u16 = false
+signed_ty Mir.u32 = false
+signed_ty Mir.u64 = false
+signed_ty Mir.u128 = false
+signed_ty Mir.i8 = true
+signed_ty Mir.i16 = true
+signed_ty Mir.i32 = true
+signed_ty Mir.i64 = true
+signed_ty Mir.i128 = true
+
+abbrev pub const_str : Mir.Generics → Mir.Ty → ℕ → String
+const_str _ Mir.unit _ = "()"
+const_str _ Mir.bool bits = elim (eqb bits zero) [ | true ↦ "false" | false ↦ "true" ]
+-- (a signed literal goes through u64 first: the bits are two's complement, and `as` wraps)
+const_str g (Mir.int i) bits =
+  elim (signed_ty i)
+    [ | true ↦ "(" ++ num_full bits ++ " as u64 as " ++ int_ty i ++ ")"
+    | false ↦ "(" ++ num_full bits ++ " as " ++ int_ty i ++ ")" ]
+const_str g t bits = "(" ++ num_full bits ++ " as " ++ ty g t ++ ")"
+
+abbrev pub operand : Mir.Generics → Mir.Operand → String
+operand g (Mir.copy l) = "l" ++ num l
+operand g (Mir.constant t bits) = const_str g t bits
+
+-- One lookup for a type: whether it has several variants, and its variants. A type reached
+-- through a `generic` is resolved by the term the generics carry.
+abbrev pub info_of_id : Option Declarations → ℕ → Bool × Option (List (List Mir.Ty))
+info_of_id decls id =
+  elim decls [
+    | some d ↦ elim (d.types id)
+        [ | some def ↦ (ltb 1 (count def.variants), some def.variants)
+        | none ↦ (false, none) ]
+    | none ↦ (false, none) ]
+
+abbrev pub enum_info : Option Declarations → Mir.Generics → Mir.Ty → Bool × Option (List (List Mir.Ty))
+enum_info decls g t =
+  elim t [
+    | Mir.named id ↦ info_of_id decls id
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count) [
+          | true ↦ (false, none)
+          | false ↦ elim (nth_term (i - g.parameter_count) g.terms)
+              [ | some (Mir.named_term id _) ↦ info_of_id decls id
+              | _ ↦ (false, none) ] ]
+    | _ ↦ (false, none) ]
+
+abbrev pub type_is_enum : Option Declarations → Mir.Generics → Mir.Ty → Bool
+type_is_enum decls g t = (enum_info decls g t).0
+
+-- The generics of the type itself, which a `Payload` of it must repeat.
+abbrev pub term_ty : Mir.Generics → Option Mir.Term → Mir.Ty
+term_ty g term =
+  elim term [
+    | some (Mir.named_term id _) ↦ Mir.named id
+    | some (Mir.type_term t) ↦ t
+    | _ ↦ Mir.unit ]
+
+abbrev pub named_id_in : Mir.Generics → Option Mir.Term → ℕ
+named_id_in g term =
+  elim term [ | some (Mir.named_term id _) ↦ id | _ ↦ 0 ]
+
+abbrev pub generics_of_id : Option Declarations → Mir.Generics → ℕ → Mir.Generics
+generics_of_id decls g id =
+  elim decls [
+    | some d ↦ elim (d.types id) [ | some def ↦ def.generics | none ↦ g ]
+    | none ↦ g ]
+
+abbrev pub generics_of_ty : Option Declarations → Mir.Generics → Mir.Ty → Mir.Generics
+generics_of_ty decls g t =
+  elim t [
+    | Mir.named id ↦ generics_of_id decls g id
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count) [ | true ↦ g | false ↦ generics_of_id decls g (named_id_in g (nth_term (i - g.parameter_count) g.terms)) ]
+    | _ ↦ g ]
+
+abbrev pub variants_of_ty : Option Declarations → Mir.Generics → Mir.Ty → Option (List (List Mir.Ty))
+variants_of_ty decls g t = (enum_info decls g t).1
+
+abbrev pub place_is_enum : Mir.Generics → Option Declarations → Mir.Place → Bool
+place_is_enum g decls base =
+  elim base [
+    | Mir.deref _ t ↦ type_is_enum decls g t
+    | Mir.unaligned (Mir.deref _ t) ↦ type_is_enum decls g t
+    | _ ↦ false ]
+
+abbrev pub variant_field : Mir.Generics → Option Declarations → Mir.Place → ℕ → ℕ → String
+variant_field g decls base v i =
+  elim (place_is_enum g decls base)
+    [ | true ↦ "V" ++ num_full v ++ ".unwrap().f" ++ num i
+    | false ↦ "f" ++ num i ]
+
+abbrev pub params_list : ℕ → String
+params_list zero = "G" ++ num_full zero
+params_list (suc n) = params_list n ++ ", G" ++ num_full (suc n)
+
+abbrev pub phantom_tuple : ℕ → String
+phantom_tuple zero = params_list zero
+phantom_tuple (suc n) = "(" ++ params_list (suc n) ++ ")"
+
+abbrev pub phantom_fields : Mir.Generics → String
+phantom_fields g = elim (g.parameter_count) [ | zero ↦ "" | suc n ↦ "_marker: ::core::marker::PhantomData::<" ++ params_list n ++ ">," ]
+
+
+abbrev pub payload_fields_from : Mir.Generics → ℕ → List Mir.Ty → String
+payload_fields_from _ _ [] = ""
+payload_fields_from g i (t ∷ []) = "f" ++ num i ++ ": " ++ ty g t
+payload_fields_from g i (t ∷ ts) = "f" ++ num i ++ ": " ++ ty g t ++ ", " ++ payload_fields_from g (i + 1) ts
+
+-- The arguments a type is used with: `<u8>` for `Option<u8>` at a call site, where the
+-- function's own generics name the type's parameters.
+abbrev pub type_args_of_ty : Option Declarations → Mir.Generics → Mir.Ty → String
+type_args_of_ty decls g t =
+  elim t [
+    | Mir.named id ↦ ""
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count) [
+          | true ↦ "<" ++ params_list (g.parameter_count - 1) ++ ">"
+          | false ↦ elim (nth_term (i - g.parameter_count) g.terms)
+              [ | some (Mir.named_term _ args) ↦ type_args g args
+              | _ ↦ "" ] ]
+    | _ ↦ "" ]
+
+abbrev pub type_args_of : Mir.Generics → String
+type_args_of g = elim (g.parameter_count) [ | zero ↦ "" | suc n ↦ "<" ++ params_list n ++ ">" ]
+
+
+
+abbrev pub payload_fields : Mir.Generics → List Mir.Ty → String
+payload_fields _ [] = ""
+payload_fields g (t ∷ []) = "f" ++ num zero ++ ": " ++ ty g t
+payload_fields g (t ∷ ts) = "f" ++ num zero ++ ": " ++ ty g t ++ ", " ++ payload_fields_from g 1 ts
+
+
+abbrev pub payload_values : Mir.Generics → ℕ → List Mir.Ty → List Mir.Operand → String
+payload_values _ _ [] _ = ""
+payload_values _ _ _ [] = ""
+payload_values g i (t ∷ []) (o ∷ []) = "f" ++ num i ++ ": " ++ operand g o
+payload_values g i (t ∷ ts) (o ∷ os) =
+  "f" ++ num i ++ ": " ++ operand g o ++ ", " ++ payload_values g (i + 1) ts os
+
+-- The `_marker` field of a `Payload`, which keeps the type's parameters used.
+-- The type arguments a type is used with, without the angle brackets.
+abbrev pub args_list : Mir.Generics → List ℕ → String
+args_list _ [] = ""
+args_list g (i ∷ []) = term_name g (nth_term i g.terms)
+args_list g (i ∷ is) = term_name g (nth_term i g.terms) ++ ", " ++ args_list g is
+
+abbrev pub type_args_list_of_ty : Option Declarations → Mir.Generics → Mir.Ty → String
+type_args_list_of_ty decls g t =
+  elim t [
+    | Mir.named id ↦ ""
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count) [
+          | true ↦ params_list (g.parameter_count - 1)
+          | false ↦ elim (nth_term (i - g.parameter_count) g.terms)
+              [ | some (Mir.named_term _ args) ↦ args_list g args
+              | _ ↦ "" ] ]
+    | _ ↦ "" ]
+
+abbrev pub is_empty_string : String → Bool
+is_empty_string s = is_eq (compare s "")
+
+abbrev pub marker_of_ty : Option Declarations → Mir.Generics → Mir.Ty → String
+marker_of_ty decls g t =
+  let args = type_args_list_of_ty decls g t in
+  if is_empty_string args then "" else "_marker: ::core::marker::PhantomData::<" ++ args ++ ">,"
+
+abbrev pub type_id_of : Option Declarations → Mir.Generics → Mir.Ty → ℕ
+type_id_of decls g t =
+  elim t [
+    | Mir.named id ↦ id
+    | Mir.generic i ↦ named_id_in g (nth_term (i - g.parameter_count) g.terms)
+    | _ ↦ 0 ]
+
+abbrev pub payload_args : Option Declarations → Mir.Generics → Mir.Ty → String
+payload_args decls g t =
+  let args = type_args_of_ty decls g t in
+  if is_empty_string args then "" else " :: " ++ args
+
+
+abbrev pub variant_value : Option Declarations → Mir.Generics → Mir.Ty → ℕ → ℕ → List Mir.Ty → List Mir.Operand → String
+variant_value decls g t t_id i fields fs =
+  "Some(Payload" ++ num_full t_id ++ "_" ++ num_full i ++ payload_args decls g t ++ " { " ++ marker_of_ty decls g t ++ payload_values g 0 fields fs ++ " })"
+
+abbrev pub enum_fields_at : Option Declarations → Mir.Generics → Mir.Ty → List (List Mir.Ty) → ℕ → ℕ → List Mir.Operand → String
+enum_fields_at _ _ _ [] _ _ _ = ""
+enum_fields_at decls g t (fields ∷ []) i v fs =
+  "V" ++ num_full i ++ ": "
+    ++ (elim (eqb i v) [ | true ↦ variant_value decls g t (type_id_of decls g t) i fields fs | false ↦ "None" ])
+enum_fields_at decls g t (fields ∷ r ∷ rest) i v fs =
+  "V" ++ num_full i ++ ": "
+    ++ (elim (eqb i v) [ | true ↦ variant_value decls g t (type_id_of decls g t) i fields fs | false ↦ "None" ])
+    ++ ", " ++ enum_fields_at decls g t (r ∷ rest) (i + 1) v fs
+
+abbrev pub enum_fields_of : Option Declarations → Mir.Generics → Mir.Ty → List (List Mir.Ty) → ℕ → List Mir.Operand → String
+enum_fields_of decls g t vs v fs = enum_fields_at decls g t vs 0 v fs
+
+abbrev pub variant_ty : ℕ → Mir.Generics → ℕ → List Mir.Ty → String
+variant_ty t_id g i fields = "Option<Payload" ++ num_full t_id ++ "_" ++ num_full i ++ type_args_of g ++ ">"
+
+abbrev pub variant_fields : ℕ → Mir.Generics → ℕ → List (List Mir.Ty) → String
+variant_fields _ _ _ [] = ""
+variant_fields t_id g i (fields ∷ []) = "V" ++ num_full i ++ ": " ++ variant_ty t_id g i fields
+variant_fields t_id g i (fields ∷ rest) =
+  "V" ++ num_full i ++ ": " ++ variant_ty t_id g i fields ++ ", " ++ variant_fields t_id g (i + 1) rest
+
+abbrev pub place : Mir.Generics → Option Declarations → Mir.Place → String
+place g _ (Mir.deref p t) = "*(((" ++ operand g p ++ ") as *mut " ++ ty g t ++ "))"
+-- A field of a variant: `field_of base variant index`. A type with one variant (a struct) has
+-- plain fields; a type with several has `V0`, `V1`, ... each holding its payload.
+place g decls (Mir.field_of p v i) =
+  "(" ++ place g decls p ++ ")." ++ variant_field g decls p v i
+place g decls (Mir.element_of p i) = "(" ++ place g decls p ++ ")[" ++ operand g i ++ "]"
+place g decls (Mir.further p n) = place g decls p ++ ".add(" ++ operand g n ++ ")"
+place g decls (Mir.unaligned p) = place g decls p
+
+-- ---- rvalues ---------------------------------------------------------------
+
+abbrev pub unary : Mir.Generics → Mir.UnaryOp → Mir.Operand → String
+unary g Mir.neg o = "(-" ++ operand g o ++ ")"
+unary g Mir.not o = "(!" ++ operand g o ++ ")"
+unary g (Mir.abs _) o = operand g o ++ ".abs()"
+unary g Mir.leading_zeros o = operand g o ++ ".leading_zeros()"
+unary g Mir.trailing_zeros o = operand g o ++ ".trailing_zeros()"
+unary g Mir.count_ones o = operand g o ++ ".count_ones()"
+unary g Mir.swap_bytes o = operand g o ++ ".swap_bytes()"
+unary g Mir.reverse_bits o = operand g o ++ ".reverse_bits()"
+unary g (Mir.sqrt _) o = operand g o ++ ".sqrt()"
+unary g _ o = operand g o
+
+abbrev pub binary : Mir.Generics → Mir.BinaryOp → Mir.Operand → Mir.Operand → String
+binary g (Mir.add Mir.wrapping) l r = operand g l ++ ".wrapping_add(" ++ operand g r ++ ")"
+binary g (Mir.sub Mir.wrapping) l r = operand g l ++ ".wrapping_sub(" ++ operand g r ++ ")"
+binary g (Mir.mul Mir.wrapping) l r = operand g l ++ ".wrapping_mul(" ++ operand g r ++ ")"
+binary g (Mir.add _) l r = "(" ++ operand g l ++ " + " ++ operand g r ++ ")"
+binary g (Mir.sub _) l r = "(" ++ operand g l ++ " - " ++ operand g r ++ ")"
+binary g (Mir.mul _) l r = "(" ++ operand g l ++ " * " ++ operand g r ++ ")"
+binary g (Mir.div _) l r = "(" ++ operand g l ++ " / " ++ operand g r ++ ")"
+binary g (Mir.rem _) l r = "(" ++ operand g l ++ " % " ++ operand g r ++ ")"
+binary g (Mir.min _) l r = operand g l ++ ".min(" ++ operand g r ++ ")"
+binary g (Mir.max _) l r = operand g l ++ ".max(" ++ operand g r ++ ")"
+binary g Mir.bit_and l r = "(" ++ operand g l ++ " & " ++ operand g r ++ ")"
+binary g Mir.bit_or l r = "(" ++ operand g l ++ " | " ++ operand g r ++ ")"
+binary g Mir.bit_xor l r = "(" ++ operand g l ++ " ^ " ++ operand g r ++ ")"
+binary g (Mir.shl _) l r = "((" ++ operand g l ++ ") << (" ++ operand g r ++ "))"
+binary g (Mir.shr _) l r = "((" ++ operand g l ++ ") >> (" ++ operand g r ++ "))"
+binary g Mir.eq l r = "(" ++ operand g l ++ " == " ++ operand g r ++ ")"
+binary g Mir.ne l r = "(" ++ operand g l ++ " != " ++ operand g r ++ ")"
+binary g Mir.lt l r = "(" ++ operand g l ++ " < " ++ operand g r ++ ")"
+binary g Mir.le l r = "(" ++ operand g l ++ " <= " ++ operand g r ++ ")"
+binary g Mir.gt l r = "(" ++ operand g l ++ " > " ++ operand g r ++ ")"
+binary g Mir.ge l r = "(" ++ operand g l ++ " >= " ++ operand g r ++ ")"
+binary g _ l r = "(" ++ operand g l ++ " + " ++ operand g r ++ ")"
+
+abbrev pub fields_str : Mir.Generics → List Mir.Operand → String
+fields_str _ [] = ""
+fields_str g (o ∷ []) = operand g o
+fields_str g (o ∷ os) = operand g o ++ ", " ++ fields_str g os
+
+abbrev pub named_fields_at : Mir.Generics → ℕ → List Mir.Operand → String
+named_fields_at _ _ [] = ""
+named_fields_at g i (o ∷ []) = "f" ++ num i ++ ": " ++ operand g o
+named_fields_at g i (o ∷ os) =
+  "f" ++ num i ++ ": " ++ operand g o ++ ", " ++ named_fields_at g (i + 1) os
+
+abbrev pub named_fields : Mir.Generics → List Mir.Operand → String
+named_fields g fs = named_fields_at g zero fs
+
+-- A struct literal infers its generic arguments from the fields, so the type is bare here.
+abbrev pub bare_term_name : Option Mir.Term → String
+bare_term_name (some (Mir.named_term id _)) = "T" ++ num_full id
+bare_term_name _ = "()"
+
+abbrev pub bare_ty : Mir.Generics → Mir.Ty → String
+bare_ty _ (Mir.named id) = "T" ++ num_full id
+bare_ty g (Mir.generic i) =
+  elim (ltb i g.parameter_count)
+    [ | true ↦ "G" ++ num_full i
+    | false ↦ bare_term_name (nth_term (i - g.parameter_count) g.terms) ]
+bare_ty g t = ty g t
+
+abbrev pub construct : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
+construct g decls t v fs =
+  elim (as_array g t)
+    [ | some _ ↦ "[" ++ fields_str g fs ++ "]"
+    | none ↦
+        elim (variants_of_ty decls g t) [
+          | some vs ↦
+              elim (ltb 1 (count vs)) [
+                | true ↦ bare_ty g t ++ " { tag: " ++ num v ++ " as u8, " ++ enum_fields_of decls g t vs v fs ++ " }"
+                | false ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ]
+          | none ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ] ]
+
+-- `ptr::read` moves out of a raw pointer; a plain place is copied or moved directly.
+abbrev pub is_deref_place : Mir.Place → Bool
+is_deref_place (Mir.deref _ _) = true
+is_deref_place _ = false
+
+abbrev pub rvalue : Mir.Generics → Option Declarations → Mir.Rvalue → String
+rvalue g decls (Mir.operand o) = operand g o
+rvalue g decls (Mir.unary op _ o) = unary g op o
+rvalue g decls (Mir.binary op _ l r) = binary g op l r
+rvalue g decls (Mir.mul_add _ _ a b c) =
+  operand g a ++ ".mul_add(" ++ operand g b ++ ", " ++ operand g c ++ ")"
+rvalue g decls (Mir.cast _ to o) = "(" ++ operand g o ++ " as " ++ ty g to ++ ")"
+rvalue g decls (Mir.truncating_cast _ to o) = "(" ++ operand g o ++ " as " ++ ty g to ++ ")"
+rvalue g decls (Mir.saturating_cast _ to o) = "(" ++ operand g o ++ " as " ++ ty g to ++ ")"
+rvalue g decls (Mir.bit_cast _ to o) = "(" ++ operand g o ++ " as " ++ ty g to ++ ")"
+rvalue g decls (Mir.rounding_cast _ _ to o) = "(" ++ operand g o ++ " as " ++ ty g to ++ ")"
+rvalue g decls (Mir.choose_bits _ o) = operand g o
+rvalue g decls (Mir.construct t v fs) = construct g decls t v fs
+rvalue g decls (Mir.extract o _ i) = operand g o ++ ".f" ++ num i
+rvalue g decls (Mir.variant_of o) = operand g o ++ ".variant"
+-- Reading a place behind a raw pointer moves the value, which Rust refuses to
+-- do straight from `*p` unless the type is `Copy`. `ptr::read` is the move.
+-- Every other place is copied or moved from directly, and `unsafe` stays.
+rvalue g decls (Mir.load p) =
+  if◌then◌else◌ (is_deref_place p)
+    ("unsafe { ::core::ptr::read(::core::ptr::addr_of!(" ++ place g decls p ++ ")) }")
+    ("unsafe { " ++ place g decls p ++ " }")
+-- `&mut T as *mut U` is rejected when T is a ZST such as `()`. `&raw mut` gives a pointer of
+-- the place's own type first, and `*mut T as *mut U` is allowed. The place may deref a raw
+-- pointer, so the `unsafe` stays and the unsafe count still matches one `address_of`.
+rvalue g decls (Mir.address_of p) = "unsafe { &raw mut (" ++ place g decls p ++ ") } as *mut _"
+rvalue g decls (Mir.variant_at p) = "unsafe { *(&(" ++ place g decls p ++ ") as *const _ as *const u8) } as u32"
+rvalue g decls (Mir.size_of t) = "size_of::<" ++ ty g t ++ ">()"
+rvalue g decls (Mir.align_of t) = "align_of::<" ++ ty g t ++ ">()"
+rvalue g decls (Mir.const_value i) = "C" ++ num_full i
+rvalue g decls (Mir.function_pointer (Mir.function id _)) = "f" ++ num_full id
+rvalue g decls (Mir.function_pointer (Mir.method _ _ i _)) = "m" ++ num_full i
+rvalue g decls (Mir.function_pointer (Mir.indirect p)) = "(" ++ operand g p ++ ")"
+rvalue g decls (Mir.function_pointer (Mir.indirect_c p)) = "(" ++ operand g p ++ ")"
+rvalue g decls (Mir.static_pointer id) = "&S" ++ num_full id
+rvalue g decls (Mir.thread_local_pointer id) = "&S" ++ num_full id
+rvalue g decls (Mir.table_pointer i) = "table" ++ num_full i
+rvalue g decls (Mir.is_same _ _) = "false"
+rvalue g decls (Mir.size_from _) = "0"
+rvalue g decls (Mir.align_from _) = "1"
+rvalue g decls (Mir.c_function_pointer id) = "f" ++ num_full id
+rvalue g decls (Mir.intrinsic _ _) = "0"
+
+-- The impl whose witness a term index names, and the method at a given index.
+abbrev pub impl_id_at : Mir.Generics → Mir.TermIndex → ℕ
+impl_id_at g n =
+  elim (nth_term n g.terms) [ | some (Mir.impl_term id _) ↦ id | _ ↦ 0 ]
+
+abbrev pub impl_id_of : Mir.Generics → Mir.GenericArg → ℕ
+impl_id_of g arg =
+  elim arg [ | Mir.known n ↦ impl_id_at g n | _ ↦ 0 ]
+
+-- `impl_by` numbers an impl's methods as `nested impl index`.
+abbrev pub nested_id : ℕ → ℕ → ℕ
+nested_id owner index = (owner + 1) * 4294967296 + index
+
+abbrev pub owner_id : ℕ → ℕ
+owner_id id = id / 4294967296 - 1
+
+-- ---- statements ------------------------------------------------------------
+
+-- The function an impl's method is. `Mir.Impl.methods` lists them in the trait's order, so a
+-- `Mir.method witness trait index` is that list's index-th entry.
+abbrev pub methods_at : List (Mir.FunctionId × List Mir.TermIndex) → ℕ → Mir.FunctionId → Mir.FunctionId
+methods_at [] index fallback = fallback
+methods_at (it ∷ rest) zero fallback = it.0
+methods_at (it ∷ rest) (suc n) fallback = methods_at rest n fallback
+
+abbrev pub method_of : Option Declarations → Mir.Generics → Mir.GenericArg → ℕ → Mir.FunctionId
+method_of decls g witness index =
+  let impl_id = impl_id_of g witness in
+  elim decls [
+    | some d ↦
+        elim (d.impls impl_id) [
+          | some impl ↦ methods_at impl.methods index (nested_id impl_id index)
+          | none ↦ nested_id impl_id index ]
+    | none ↦ nested_id impl_id index ]
+
+-- A generic argument as written at a call site. `from_table` and `table_part`
+-- carry a run-time pointer, so they have no static name.
+abbrev pub generic_arg_text : Mir.Generics → Mir.GenericArg → String
+generic_arg_text g a =
+  elim a [
+    | Mir.known i ↦ type_arg_name g i
+    | Mir.from_table _ ↦ "()"
+    | Mir.table_part _ _ ↦ "()"
+  ]
+
+abbrev pub generic_args_tail : Mir.Generics → List Mir.GenericArg → String
+generic_args_tail _ [] = ""
+generic_args_tail g (a ∷ []) = generic_arg_text g a
+generic_args_tail g (a ∷ rest) = generic_arg_text g a ++ ", " ++ generic_args_tail g rest
+
+abbrev pub generic_args : Mir.Generics → List Mir.GenericArg → String
+generic_args _ [] = ""
+generic_args g args = "::<" ++ generic_args_tail g args ++ ">"
+
+abbrev pub funcref : Option Declarations → Mir.Generics → Mir.FunctionRef → String
+funcref _ g (Mir.function id args) = "f" ++ num_full id ++ generic_args g args
+funcref decls g (Mir.indirect p) = "(" ++ operand g p ++ ")"
+funcref decls g (Mir.indirect_c p) = "(" ++ operand g p ++ ")"
+funcref decls g (Mir.method witness _ index _) = "f" ++ num_full (method_of decls g witness index)
+
+abbrev pub args_str : Mir.Generics → List Mir.Operand → String
+args_str _ [] = ""
+args_str g (o ∷ []) = operand g o
+args_str g (o ∷ os) = operand g o ++ ", " ++ args_str g os
+
+abbrev pub keys_text : List ℕ → String
+keys_text [] = "_"
+keys_text (k ∷ []) = num k
+keys_text (k ∷ ks) = num k ++ " | " ++ keys_text ks
+
+abbrev pub nl : String
+nl = "\n"
+
+abbrev mutual
+  pub rust_body : Mir.Generics → Option Declarations → List String → ℕ → Mir.Body → String × ℕ
+  rust_body _ _ _ next Mir.skip = ("", next)
+  rust_body g decls labels next (Mir.seq s rest) =
+    let (a, next1) = statement g decls labels next s in
+    let (b, next2) = rust_body g decls labels next1 rest in
+    (a ++ b, next2)
+
+  pub arms : Mir.Generics → Option Declarations → List String → ℕ → Mir.Arms → String × ℕ
+  arms g decls labels next (Mir.arm keys body rest) =
+    let (inner, next1) = rust_body g decls labels next body in
+    let (tail, next2) = arms g decls labels next1 rest in
+    (keys_text keys ++ " => {\n" ++ inner ++ "}\n" ++ tail, next2)
+  arms g decls labels next (Mir.otherwise body) =
+    let (inner, next1) = rust_body g decls labels next body in
+    ("_ => {\n" ++ inner ++ "}\n", next1)
+
+  pub statement : Mir.Generics → Option Declarations → List String → ℕ → Mir.Statement → String × ℕ
+  statement g decls _ next (Mir.assign l rv) = ("l" ++ num l ++ " = " ++ rvalue g decls rv ++ ";\n", next)
+  statement g decls _ next (Mir.store p o) =
+    ("unsafe { " ++ place g decls p ++ " = " ++ operand g o ++ "; }\n", next)
+  statement g decls _ next (Mir.call d f arguments) =
+    ("l" ++ num d ++ " = " ++ funcref decls g f ++ "(" ++ args_str g arguments ++ ");\n", next)
+  statement g decls labels next (Mir.cond c t f) =
+    let (a, next1) = rust_body g decls labels next t in
+    let (b, next2) = rust_body g decls labels next1 f in
+    ("if " ++ operand g c ++ " {\n" ++ a ++ "} else {\n" ++ b ++ "}\n", next2)
+  statement g decls labels next (Mir.switch o arms_) =
+    let (a, next1) = arms g decls labels next arms_ in
+    ("match " ++ operand g o ++ " {\n" ++ a ++ "}\n", next1)
+  statement g decls labels next (Mir.block b) =
+    let label = "b" ++ num next in
+    let (inner, next1) = rust_body g decls (label ∷ labels) (next + 1) b in
+    ("'" ++ label ++ ": {\n" ++ inner ++ "}\n", next1)
+  statement g decls labels next (Mir.loop b) =
+    let label = "b" ++ num next in
+    let (inner, next1) = rust_body g decls (label ∷ labels) (next + 1) b in
+    ("'" ++ label ++ ": loop {\n" ++ inner ++ "}\n", next1)
+  statement _ decls labels next (Mir.exit n) = ("break '" ++ nth n labels ++ ";\n", next)
+  statement g decls _ next (Mir.return o) = ("return " ++ operand g o ++ ";\n", next)
+  statement _ decls _ next (Mir.label _) = ("", next)
+  statement _ decls _ next (Mir.abort _) = ("panic!(\"abort\");\n", next)
+  statement _ decls _ next Mir.unreachable = ("unreachable!();\n", next)
+  statement g decls _ next (Mir.vector d _) = ("l" ++ num d ++ " = Default::default();\n", next)
+  statement g decls _ next (Mir.bulk d _ _) = ("l" ++ num d ++ " = Default::default();\n", next)
+  statement g decls _ next (Mir.read_constant d _ _ _) =
+    ("l" ++ num d ++ " = Default::default();\n", next)
+  statement g decls labels next (Mir.with_storage p t b) =
+    let label = "s" ++ num next in
+    let (inner, next1) = rust_body g decls labels (next + 1) b in
+    ("let mut " ++ label ++ " = MaybeUninit::<" ++ ty g t ++ ">::uninit();\n"
+      ++ "l" ++ num p ++ " = " ++ label ++ ".as_mut_ptr() as *mut u8;\n" ++ "{\n" ++ inner ++ "}\n", next1)
+  statement g decls labels next (Mir.with_witness _ _ _ _ b) = rust_body g decls labels next b
+
+
+-- ---- functions -------------------------------------------------------------
+
+abbrev pub params_from : Mir.Generics → ℕ → List Mir.Ty → String
+params_from _ _ [] = ""
+params_from g i (t ∷ []) = "l" ++ num i ++ ": " ++ ty g t
+params_from g i (t ∷ ts) = "l" ++ num i ++ ": " ++ ty g t ++ ", " ++ params_from g (i + 1) ts
+
+abbrev pub locals_str : Mir.Generics → ℕ → List Mir.Ty → String
+locals_str _ _ [] = ""
+locals_str g from (t ∷ ts) =
+  "    let mut l" ++ num from ++ ": " ++ ty g t ++ ";\n" ++ locals_str g (from + 1) ts
+
+-- ---- type definitions ------------------------------------------------------
+
+abbrev pub fields_struct_at : Mir.Generics → ℕ → List Mir.Ty → String
+fields_struct_at _ _ [] = ""
+fields_struct_at g i (t ∷ []) = "f" ++ num i ++ ": " ++ ty g t
+fields_struct_at g i (t ∷ ts) =
+  "f" ++ num i ++ ": " ++ ty g t ++ ", " ++ fields_struct_at g (i + 1) ts
+
+abbrev pub fields_struct : Mir.Generics → List Mir.Ty → String
+fields_struct g fields = fields_struct_at g zero fields
+
+abbrev pub fields_str_ty : Mir.Generics → List Mir.Ty → String
+fields_str_ty _ [] = ""
+fields_str_ty g (t ∷ []) = ty g t
+fields_str_ty g (t ∷ ts) = ty g t ++ ", " ++ fields_str_ty g ts
+
+abbrev pub count_variants : List (List Mir.Ty) → ℕ
+count_variants [] = 0
+count_variants (_ ∷ rest) = suc (count_variants rest)
+
+abbrev pub variants_tuple_at : Mir.Generics → ℕ → List (List Mir.Ty) → String
+variants_tuple_at _ _ [] = ""
+variants_tuple_at g i (fields ∷ []) = "V" ++ num_full i ++ "(" ++ fields_str_ty g fields ++ ")"
+variants_tuple_at g i (fields ∷ rest) =
+  "V" ++ num_full i ++ "(" ++ fields_str_ty g fields ++ "), "
+    ++ variants_tuple_at g (i + 1) rest
+
+abbrev pub variants_tuple : Mir.Generics → List (List Mir.Ty) → String
+variants_tuple g vs = variants_tuple_at g zero vs
+
+abbrev pub type_params_list : ℕ → String
+type_params_list zero = "G" ++ num_full zero
+type_params_list (suc n) = type_params_list n ++ ", G" ++ num_full (suc n)
+
+-- A const parameter (`const N: usize`) takes a slot in `terms` but not a name in
+-- `<...>`, so walk the terms and name only the type parameters.
+abbrev pub type_params_rest : ℕ → Bool → List Mir.Term → String
+type_params_rest _ _ [] = ""
+type_params_rest i first (t ∷ ts) =
+  elim t [
+    | Mir.const_term _ ↦ type_params_rest i first ts
+    | _ ↦ (if◌then◌else◌ first "" ", ") ++ "G" ++ num_full i ++ type_params_rest (i + 1) false ts
+  ]
+
+abbrev pub type_params : Mir.Generics → String
+type_params g = elim (g.parameter_count) [ | zero ↦ "" | suc n ↦ "<" ++ type_params_list n ++ ">" ]
+
+
+-- A variant's payload as one Rust type: `()` for none, the type itself for one field, a tuple
+-- for several. So a whole type is a struct whose fields are named `V0`, `V1`, ... and every
+-- place in it is a plain field, which Rust reads without a `match`.
+-- Each variant's payload is its own struct, so `T::V0`'s field is `Payload0 { f0: .. }` and a
+-- place in it is a plain field. One per variant, named after its index.
+
+
+abbrev pub payload_def : ℕ → Mir.Generics → ℕ → List Mir.Ty → String
+payload_def t_id g i fields =
+  "#[derive(Clone, Copy)]" ++ nl ++ "pub struct Payload" ++ num_full t_id ++ "_" ++ num_full i ++ type_params g ++ " { "
+    ++ phantom_fields g ++ payload_fields g fields ++ " }" ++ nl
+
+abbrev pub payload_defs_from : ℕ → Mir.Generics → ℕ → List (List Mir.Ty) → String
+payload_defs_from _ _ _ [] = ""
+payload_defs_from t_id g i (fields ∷ rest) =
+  payload_def t_id g i fields ++ payload_defs_from t_id g (i + 1) rest
+
+abbrev pub payload_defs : ℕ → Mir.Generics → List (List Mir.Ty) → String
+payload_defs _ _ [] = ""
+payload_defs t_id g (fields ∷ rest) = payload_def t_id g 0 fields ++ payload_defs_from t_id g 1 rest
+
+abbrev pub type_def : Mir.TypeId → Mir.TypeDefinition → String
+type_def id def =
+  elim def.variants
+    [ | [] ↦ "#[derive(Clone, Copy)]" ++ nl ++ "pub struct T" ++ num_full id ++ type_params def.generics ++ " {}" ++ nl
+    | (fields ∷ []) ↦
+        "#[derive(Clone, Copy)]" ++ nl ++ "pub struct T" ++ num_full id ++ type_params def.generics ++ " { " ++ fields_struct def.generics fields ++ " }" ++ nl
+    | (fields ∷ rest) ↦
+        "#[repr(C)]" ++ nl ++ "#[derive(Clone, Copy)]" ++ nl ++ "pub struct T" ++ num_full id ++ type_params def.generics
+          ++ " { tag: u8, " ++ variant_fields id def.generics 0 (fields ∷ rest) ++ " }" ++ nl
+          ++ payload_defs id def.generics (fields ∷ rest) ]
+
+abbrev pub collect_type_ids : List Mir.Term → List Mir.TypeId
+collect_type_ids [] = []
+collect_type_ids (Mir.named_term id _ ∷ rest) = id ∷ collect_type_ids rest
+collect_type_ids (_ ∷ rest) = collect_type_ids rest
+
+abbrev pub generics_type_ids : Mir.Generics → List Mir.TypeId
+generics_type_ids g = collect_type_ids g.terms
+
+abbrev mutual
+  pub elem_id : ℕ → List ℕ → Bool
+  elem_id _ [] = false
+  elem_id x (y ∷ ys) = elim (eqb x y) [ | true ↦ true | false ↦ elem_id x ys ]
+
+  pub nub_ids : List ℕ → List ℕ
+  nub_ids [] = []
+  nub_ids (x ∷ xs) = elim (elem_id x xs) [ | true ↦ nub_ids xs | false ↦ x ∷ nub_ids xs ]
+
+abbrev pub types_for_ids_from : Declarations → List Mir.TypeId → String
+types_for_ids_from _ [] = ""
+types_for_ids_from decls (id ∷ rest) =
+  (elim (decls.types id) [ | some def ↦ type_def id def | none ↦ "" ])
+    ++ types_for_ids_from decls rest
+
+abbrev pub types_for_ids : Declarations → List Mir.TypeId → String
+types_for_ids decls ids = types_for_ids_from decls (nub_ids ids)
+
+abbrev pub types_for : Option Declarations → Mir.Generics → String
+types_for none _ = ""
+types_for (some decls) g = types_for_ids decls (generics_type_ids g)
+
+
+
+abbrev pub function : Option Declarations → Mir.FunctionId → Mir.Function → String
+function decls id f =
+  let g = f.generics in
+  let (body, _) = rust_body g decls [] zero f.body in
+  "pub fn f" ++ num_full id ++ type_params g ++ "(" ++ params_from g zero f.parameters ++ ") -> "
+    ++ ty g f.result ++ " {\n" ++ locals_str g (count f.parameters) f.variables ++ body ++ "}\n"
+
+-- A function with the types it mentions, for looking at one function on its own.
+abbrev pub function_with_types : Option Declarations → Mir.FunctionId → Mir.Function → String
+function_with_types decls id f = types_for decls f.generics ++ function decls id f
+
+
+abbrev pub types_rust : Declarations → Mir.TypeId → String
+types_rust _ zero = ""
+types_rust decls (suc n) =
+  types_rust decls n
+    ++ (elim (decls.types n) [ | some def ↦ type_def n def | none ↦ "" ])
+
+abbrev pub append_ids : List Mir.FunctionId → List Mir.FunctionId → List Mir.FunctionId
+append_ids [] ys = ys
+append_ids (x ∷ xs) ys = x ∷ append_ids xs ys
+
+-- ---- the functions a body calls ------------------------------------------------
+-- (a closure's body is a function of its own, at an id the emitter cannot guess)
+
+abbrev mutual
+  pub called_ids : Mir.Generics → Mir.Body → List Mir.FunctionId
+  called_ids _ Mir.skip = []
+  called_ids g (Mir.seq s rest) = append_ids (called_statement g s) (called_ids g rest)
+
+  pub called_arms : Mir.Generics → Mir.Arms → List Mir.FunctionId
+  called_arms g (Mir.arm _ body rest) = append_ids (called_ids g body) (called_arms g rest)
+  called_arms g (Mir.otherwise body) = called_ids g body
+
+  pub called_statement : Mir.Generics → Mir.Statement → List Mir.FunctionId
+  called_statement _ (Mir.call _ (Mir.function id _) _) = [ id ]
+  called_statement g (Mir.call _ (Mir.method witness _ index _) _) = [ method_of none g witness index ]
+  called_statement g (Mir.cond _ t f) = append_ids (called_ids g t) (called_ids g f)
+  called_statement g (Mir.switch _ arms) = called_arms g arms
+  called_statement g (Mir.block b) = called_ids g b
+  called_statement g (Mir.loop b) = called_ids g b
+  called_statement g (Mir.with_storage _ _ b) = called_ids g b
+  called_statement g (Mir.with_witness _ _ _ _ b) = called_ids g b
+  called_statement _ _ = []
+
+
+abbrev pub called_function : Mir.Function → List Mir.FunctionId
+called_function f = called_ids f.generics f.body
+
+-- Reading the impl table, to see which method id an impl records for an index.
+abbrev pub impl_methods_text : Declarations → ℕ → List ℕ
+impl_methods_text decls id =
+  elim (decls.impls id) [
+    | some impl ↦ map (λ it. it.0) impl.methods
+    | none ↦ [] ]
+
+abbrev pub own_method_at : List (Mir.FunctionId × List Mir.TermIndex) → ℕ → Option Mir.FunctionId
+own_method_at [] _ = none
+own_method_at (it ∷ rest) zero = some it.0
+own_method_at (it ∷ rest) (suc n) = own_method_at rest n
+
+abbrev pub own_method_text : Declarations → ℕ → ℕ → Option ℕ
+own_method_text decls id index =
+  elim (decls.impls id) [ | some impl ↦ own_method_at impl.methods index | none ↦ none ]
+abbrev pub impl_trait_of : Declarations → ℕ → Option ℕ
+impl_trait_of decls id =
+  elim (decls.impls id) [ | some impl ↦ some impl.trait | none ↦ none ]
+
+abbrev pub all_impl_ids : Declarations → ℕ → List ℕ
+all_impl_ids _ zero = []
+all_impl_ids decls (suc n) =
+  append_ids (all_impl_ids decls n)
+    (elim (decls.impls n) [ | some _ ↦ [ n ] | none ↦ [] ])
+
+abbrev pub all_fn_ids : RattleDenotation.Program.Program → ℕ → List ℕ
+all_fn_ids _ zero = []
+all_fn_ids program (suc n) =
+  append_ids (all_fn_ids program n)
+    (elim (program.functions n) [ | some _ ↦ [ n ] | none ↦ [] ])
+
+-- ---- the unsafe invariant --------------------------------------------------
+-- Every `unsafe {` in the printed Rust comes from one of these three MIR operations, and
+-- nothing else. `verify.py` counts both sides.
+
+abbrev pub unsafe_ops_rvalue : Mir.Rvalue → ℕ
+unsafe_ops_rvalue (Mir.load _) = 1
+unsafe_ops_rvalue (Mir.address_of _) = 1
+unsafe_ops_rvalue _ = 0
+
+abbrev mutual
+  pub unsafe_ops : Mir.Body → ℕ
+  unsafe_ops Mir.skip = 0
+  unsafe_ops (Mir.seq s rest) = unsafe_ops_statement s + unsafe_ops rest
+
+  pub unsafe_ops_statement : Mir.Statement → ℕ
+  unsafe_ops_statement (Mir.assign _ rv) = unsafe_ops_rvalue rv
+  unsafe_ops_statement (Mir.store _ _) = 1
+  unsafe_ops_statement (Mir.call _ _ _) = 0
+  unsafe_ops_statement (Mir.read_constant _ _ _ _) = 0
+  unsafe_ops_statement (Mir.vector _ _) = 0
+  unsafe_ops_statement (Mir.bulk _ _ _) = 0
+  unsafe_ops_statement (Mir.with_storage _ _ b) = unsafe_ops b
+  unsafe_ops_statement (Mir.with_witness _ _ _ _ b) = unsafe_ops b
+  unsafe_ops_statement (Mir.cond _ t f) = unsafe_ops t + unsafe_ops f
+  unsafe_ops_statement (Mir.switch _ arms) = unsafe_ops_arms arms
+  unsafe_ops_statement (Mir.block b) = unsafe_ops b
+  unsafe_ops_statement (Mir.loop b) = unsafe_ops b
+  unsafe_ops_statement (Mir.exit _) = 0
+  unsafe_ops_statement (Mir.return _) = 0
+  unsafe_ops_statement (Mir.label _) = 0
+  unsafe_ops_statement (Mir.abort _) = 0
+  unsafe_ops_statement Mir.unreachable = 0
+
+  pub unsafe_ops_arms : Mir.Arms → ℕ
+  unsafe_ops_arms (Mir.arm _ body rest) = unsafe_ops body + unsafe_ops_arms rest
+  unsafe_ops_arms (Mir.otherwise body) = unsafe_ops body
+
+
+
+
+abbrev pub unsafe_ops_function : Mir.Function → ℕ
+unsafe_ops_function f = unsafe_ops f.body

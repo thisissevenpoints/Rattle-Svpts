@@ -1,0 +1,1 @@
+fn main() -> u8 { let x: u8 = 5; if x > 3 { 100 } else { 200 } }

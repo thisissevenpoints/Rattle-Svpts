@@ -1,0 +1,1 @@
+use alloc::boxed::Box; fn main() -> u8 { *Box::new(5) }

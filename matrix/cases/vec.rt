@@ -1,0 +1,1 @@
+use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v[0] }

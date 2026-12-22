@@ -1,0 +1,19 @@
+{
+  "name": "RustBackendMatrix",
+  "mounts": {
+    "RattleLanguage": "../../Rattle/logic/semantics/language",
+    "RattleIeee": "../../Rattle/logic/semantics/ieee",
+    "RattleIntegers": "../../Rattle/logic/semantics/integers",
+    "RattleDenotation": "../../Rattle/logic/semantics/denotation",
+    "RattleReference": "../../Rattle/reference",
+    "RattleTrees": "../../Rattle/logic/semantics/trees",
+    "std": "../../AnTT/lib",
+    "native": "../../AnTT/lib/native",
+    "RustBackend": ".."
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

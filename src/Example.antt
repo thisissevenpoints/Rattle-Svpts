@@ -1,0 +1,92 @@
+from Prim.Native.Nat use zero
+from Prim.Native.String use String
+from std.List use [], ◌∷◌
+use RattleLanguage.Syntax as Mir
+use RustBackend.Rust as R
+
+abbrev pub ty : Mir.Ty
+ty = Mir.int Mir.u64
+
+-- fact(n: u64) -> u64: acc = 1; i = n; loop { if i == 0 break; acc *= i; i -= 1 } return acc
+abbrev pub fact : Mir.Function
+fact = record {
+  generics = record { parameter_count = zero; terms = [] };
+  parameters = [ ty ];
+  result = ty;
+  variables = [ ty, ty, Mir.bool ];
+  body =
+    Mir.seq
+      (Mir.assign 1 (Mir.operand (Mir.constant ty 1)))
+      (Mir.seq
+        (Mir.assign 2 (Mir.operand (Mir.copy 0)))
+        (Mir.seq
+          (Mir.loop
+            (Mir.seq
+              (Mir.assign 3 (Mir.binary Mir.eq ty (Mir.copy 2) (Mir.constant ty 0)))
+              (Mir.seq
+                (Mir.cond (Mir.copy 3)
+                  (Mir.seq (Mir.exit 0) Mir.skip)
+                  (Mir.seq
+                    (Mir.assign 1 (Mir.binary (Mir.mul Mir.wrapping) ty (Mir.copy 1) (Mir.copy 2)))
+                    (Mir.seq
+                      (Mir.assign 2 (Mir.binary (Mir.sub Mir.wrapping) ty (Mir.copy 2) (Mir.constant ty 1)))
+                      Mir.skip)))
+                Mir.skip)))
+          (Mir.seq (Mir.return (Mir.copy 1)) Mir.skip)))
+}
+
+-- main() -> u64: return fact(5)
+abbrev pub main : Mir.Function
+main = record {
+  generics = record { parameter_count = zero; terms = [] };
+  parameters = [];
+  result = ty;
+  variables = [ ty ];
+  body =
+    Mir.seq
+      (Mir.call 0 (Mir.function 0 []) [ Mir.constant ty 5 ])
+      (Mir.seq (Mir.return (Mir.copy 0)) Mir.skip)
+}
+
+abbrev pub fact_rust : String
+fact_rust = R.function 0 fact
+
+abbrev pub main_rust : String
+main_rust = R.function 1 main
+
+-- A struct T0 { f0: u64, f1: u64 }, and a function that reads its second field.
+abbrev pub pair_ty : Mir.Ty
+pair_ty = Mir.named 0
+
+abbrev pub make : Mir.Function
+make = record {
+  generics = record { parameter_count = zero; terms = [] };
+  parameters = [];
+  result = pair_ty;
+  variables = [ pair_ty ];
+  body =
+    Mir.seq
+      (Mir.assign 0
+        (Mir.construct pair_ty 0 [ Mir.constant ty 1, Mir.constant ty 2 ]))
+      (Mir.seq (Mir.return (Mir.copy 0)) Mir.skip)
+}
+
+abbrev pub get : Mir.Function
+get = record {
+  generics = record { parameter_count = zero; terms = [] };
+  parameters = [];
+  result = ty;
+  variables = [ pair_ty, ty ];
+  body =
+    Mir.seq
+      (Mir.call 0 (Mir.function 0 []) [])
+      (Mir.seq
+        (Mir.assign 1 (Mir.extract (Mir.copy 0) 0 1))
+        (Mir.seq (Mir.return (Mir.copy 1)) Mir.skip))
+}
+
+abbrev pub make_rust : String
+make_rust = R.function 0 make
+
+abbrev pub get_rust : String
+get_rust = R.function 1 get

@@ -1,0 +1,104 @@
+[
+  {
+    "name": "add",
+    "expected": 42,
+    "args": []
+  },
+  {
+    "name": "sub",
+    "expected": 42,
+    "args": []
+  },
+  {
+    "name": "mul",
+    "expected": 42,
+    "args": []
+  },
+  {
+    "name": "div_rem",
+    "expected": 51,
+    "args": []
+  },
+  {
+    "name": "shl",
+    "expected": 32,
+    "args": []
+  },
+  {
+    "name": "bit_and",
+    "expected": 15,
+    "args": []
+  },
+  {
+    "name": "if_then",
+    "expected": 100,
+    "args": []
+  },
+  {
+    "name": "loop_sum",
+    "expected": 55,
+    "args": []
+  },
+  {
+    "name": "nested_exit",
+    "expected": 5,
+    "args": []
+  },
+  {
+    "name": "switch",
+    "expected": 30,
+    "args": []
+  },
+  {
+    "name": "cast",
+    "expected": 1,
+    "args": []
+  },
+  {
+    "name": "fib",
+    "expected": 55,
+    "args": [
+      10
+    ]
+  },
+  {
+    "name": "pointer",
+    "expected": 77,
+    "args": []
+  },
+  {
+    "name": "inner_make",
+    "expected": null,
+    "args": []
+  },
+  {
+    "name": "outer_make",
+    "expected": null,
+    "args": []
+  },
+  {
+    "name": "nested_get",
+    "expected": 2,
+    "args": []
+  },
+  {
+    "name": "call_target",
+    "expected": null,
+    "args": []
+  },
+  {
+    "name": "call_site",
+    "expected": 42,
+    "args": []
+  },
+  {
+    "name": "struct_make",
+    "expected": null,
+    "args": []
+  },
+  {
+    "name": "struct_get",
+    "expected": 2,
+    "args": []
+  }
+]
