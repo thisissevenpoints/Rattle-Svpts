@@ -52,9 +52,11 @@ constant_named here (Ast.plain_path written) = do
   ]
 constant_named _ _ = undecided "a length is computed"
 
+-- A type parameter lives in the `types` namespace; asking the `values` one only
+-- finds const parameters, so a written `[T; N]` lost its `T` here.
 abbrev as_parameter : (here : Item) → Ast Sort.path → Option Ty
 as_parameter here path = elim (lone path) [
-  | some name ↦ parameter_named here values name
+  | some name ↦ parameter_named here types name
   | none ↦ none
 ]
 
