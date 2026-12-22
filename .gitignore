@@ -1,6 +1,5 @@
 # generated: real.py / verify.py / matrix/run.py write these from a template + the program
 src/Real.antt
-src/Lib.antt
 src/Tests.antt
 matrix/src/Real.antt
 matrix/src/Lib.antt
