@@ -50,5 +50,5 @@ fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
   }
   best
 }
-pub fn shanten(c: [u8; 34]) -> i32 { dfs(c, 0usize, 0u8, 0u8, 0u8) }
-fn main() -> u8 { shanten([3u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 3u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]) as u8 }
+pub fn shanten(c: [u8; 34], k: u8) -> i32 { dfs(c, 0usize, k, 0u8, 0u8) }
+fn main() -> u8 { shanten([3u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 3u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0u8) as u8 }

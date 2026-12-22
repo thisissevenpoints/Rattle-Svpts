@@ -58,6 +58,17 @@ pub fn is_win(c: &mut [u8; 34]) -> bool {
     false
 }
 
+/// Seven pairs: seven tile kinds with at least two copies.
+pub fn is_chiitoi_win(counts: &[u8; 34]) -> bool {
+    counts.iter().filter(|&&c| c >= 2).count() == 7
+}
+
+/// Thirteen orphans: all thirteen terminal and honour kinds, one of them twice.
+pub fn is_kokushi_win(counts: &[u8; 34]) -> bool {
+    const YAOCHU: [usize; 13] = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+    YAOCHU.iter().all(|&i| counts[i] >= 1) && YAOCHU.iter().any(|&i| counts[i] >= 2)
+}
+
 /// The tiles that would complete a 13-tile hand, by this independent path.
 pub fn waits(counts: &[u8; 34]) -> Vec<usize> {
     let mut out = Vec::new();

@@ -3,9 +3,9 @@
     python build.py
 
 The detector is `mahjong.rt`: a Rattle function `shanten` over a 34-entry tile
-count. This script drives the transpiler (the same front end and printer that
-`real.py` uses) to turn it into Rust, then compiles that Rust together with
-`main.rs`, which does the command-line work.
+count, plus the number of kongs. This script drives the transpiler (the same
+front end and printer that `real.py` uses) to turn it into Rust, then compiles
+that Rust together with `main.rs`, which does the command-line work.
 
 The CLI is Rust because this transpiler's runtime has no I/O yet: an
 `Intrinsic::system_call` prints as 0. The algorithm, the part with content, is
@@ -27,6 +27,9 @@ import real  # noqa: E402
 
 OUT = ROOT / "temp" / "mahjong"
 
+ENTRY = "\npub fn shanten_entry(c: [u8; 34], k: u8) -> i32 { "
+HEAD = "use std::mem::MaybeUninit;\n\n"
+
 
 def main():
     source = (HERE / "mahjong.rt").read_text(encoding="utf-8")
@@ -42,17 +45,15 @@ def main():
 
     # The printer emits one function per Rattle function; find the one that is
     # `shanten`, and give it a stable name for the shell to call.
-    m = re.search(r"pub fn (f[0-9]+)\(l[0-9]+: \[u8; 34\]\) -> i32", rust)
+    m = re.search(r"pub fn (f[0-9]+)\(l[0-9]+: \[u8; 34\], l[0-9]+: u8\) -> i32", rust)
     if not m:
-        raise SystemExit("the emitted Rust has no `fn([u8; 34]) -> i32`; "
+        raise SystemExit("the emitted Rust has no `fn([u8; 34], u8) -> i32`; "
                          "has the Rattle source changed?")
     shanten_fn = m.group(1)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "shanten.rs").write_bytes(
-        ("use std::mem::MaybeUninit;\n\n" + rust
-         + "\npub fn shanten_entry(c: [u8; 34]) -> i32 { " + shanten_fn + "(c) }\n"
-         ).encode("utf-8"))
+    text = HEAD + rust + ENTRY + shanten_fn + "(c, k) }\n"
+    (OUT / "shanten.rs").write_bytes(text.encode("utf-8"))
 
     shutil.copyfile(HERE / "main.rs", OUT / "main.rs")
     exe = OUT / "mahjong.exe"

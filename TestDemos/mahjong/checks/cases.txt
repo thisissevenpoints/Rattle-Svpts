@@ -23,3 +23,21 @@
 1m9m1p9p1s9s1z2z3z4z5z7z7z
 1m2m3m7m8m9m1p2p3p7p8p9p1s
 1z1z2z2z3z3z4z4z5z5z6z6z7z
+
+# --- seven pairs -----------------------------------------------------------
+1m1m2m2m3m3m4m4m5m5m6m6m7m7m
+1z1z2z2z3z3z4z4z5z5z6z6z7z7z
+1m1m2m2m3m3m4m4m5m5m6m6m7m
+1z1z2z2z3z3z4z4z5z5z6z6z7z
+
+# --- thirteen orphans ------------------------------------------------------
+1m9m1p9p1s9s1z2z3z4z5z6z7z
+1m9m1p9p1s9s1z2z3z4z5z6z7z1m
+
+# --- kongs ------------------------------------------------------------------
+# A kong is declared, never inferred from the tiles. These two differ: the
+# first holds four 3m in the hand, the second has a declared kong and so the
+# hand is three tiles shorter.
+1m1m1m2m3m3m3m3m4m4m4m5m5m5m
+1m1m1m2m3m4m4m4m5m5m5m --kan 3m
+1m1m1m2m3m4m4m4m5m5m --kan 3m

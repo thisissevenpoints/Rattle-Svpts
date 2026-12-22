@@ -9,13 +9,13 @@
 
 | 目录 | 是什么 |
 |---|---|
-| `mahjong/` | 日麻向听检测器：算法用 Rattle 写，CLI 外壳用 Rust（转译器的 runtime 还没有 I/O） |
+| `mahjong/` | 日麻向听检测器：面子手用 Rattle 写，七对/国士与 CLI 外壳用 Rust（转译器的 runtime 还没有 I/O）。杠显式 `--kan`，不从牌面推断 |
 
 每个子项目自己构建，产物落在库根的 `temp/` 下（见顶层 README）。
 
 每个子项目还应带一条**独立的验证路径**，也就是换一种算法回答同一个问题，
-两边对拍。`mahjong/checks/` 是例子：`win.rs` 枚举雀头 + 回溯 4 面子，
-`crosscheck.py` 把它和 Rattle 的向听公式编译在一起逐手对拍。
+两边对拍。`mahjong/checks/` 是例子：面子手枚举雀头 + 回溯 4 面子，七对数
+对子，国士查 13 种幺九；`crosscheck.py` 运行**最终 exe** 逐手比对。
 
 理由是实战教训：`mahjong` 一度被断定有打印器缺陷，证据看着很硬，其实三处都错
 （见顶层 `LOCAL-CHANGES.md` 第 6 节）。只有另一条算法路径能证伪。
