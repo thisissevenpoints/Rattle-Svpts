@@ -16,6 +16,30 @@ lines of `compiler/`. The price is the verification: the backend theorem is abou
 not this one. The safety argument is the one TypeScript makes — the source was checked, the output
 still has to pass `rustc`'s borrow checker, and the transpiler is the new trusted base.
 
+## Running it needs the two upstream trees beside it
+
+`antt-project.json` mounts the front end and the standard library by relative path:
+
+| Mount | Path |
+|---|---|
+| `RattleReference` | `../Rattle/reference` |
+| `RattleLanguage` | `../Rattle/logic/semantics/language` |
+| `RattleDenotation` | `../Rattle/logic/semantics/denotation` |
+| `RattleTrees` | `../Rattle/logic/semantics/trees` |
+| `std`, `native` | `../AnTT/lib`, `../AnTT/lib/native` |
+
+So this folder is cloned **next to** `Rattle/` and `AnTT/`:
+
+```
+anthropic-repos/
+├── Rattle/         anthropics/rattle  (subtree: rattle/)
+├── AnTT/           anthropics/rattle  (subtree: antt/)
+└── rust-backend/   this repository
+```
+
+It also needs `antt.exe` built from `AnTT` (`AnTT\target\debug\antt.exe`) and
+`rustc`. The upstream trees are Apache-2.0 and are not part of this repository.
+
 ## What runs
 
 ```powershell
