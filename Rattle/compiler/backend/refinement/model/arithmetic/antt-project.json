@@ -8,8 +8,8 @@
     "RattleLists": "../../../../base/lists",
     "RattleX86Words": "../words",
     "X86": "../source/x86",
-    "native": "../../../../../antt/lib/native",
-    "std": "../../../../../antt/lib"
+    "native": "../../../../../../AnTT/lib/native",
+    "std": "../../../../../../AnTT/lib"
   },
   "native-extensions": ["nat", "char", "string"]
 }

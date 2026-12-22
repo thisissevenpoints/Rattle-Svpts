@@ -4,8 +4,8 @@
     "Rattle.assembler.specs": ".",
     "Rattle.base.specs": "../base",
     "Rattle.object.specs": "../object",
-    "std": "../../../antt/lib",
-    "native": "../../../antt/lib/native",
+    "std": "../../../../AnTT/lib",
+    "native": "../../../../AnTT/lib/native",
     "Rattle.assembler.types": "../assembler_types",
     "RattleLemmas": "../lemmas",
     "RattleIntegers": "../../../logic/semantics/integers"

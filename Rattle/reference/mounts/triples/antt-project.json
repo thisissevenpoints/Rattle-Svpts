@@ -1,7 +1,7 @@
 {
   "name": "MountedTriples",
   "mounts": {
-    "std": "../../../antt/lib"
+    "std": "../../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

@@ -5,7 +5,7 @@
     "RattleLanguage": "../../logic/semantics/language",
     "RattleMini": "../../bootstrap/backend",
     "RattleReference": "..",
-    "std": "../../antt/lib"
+    "std": "../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

@@ -13,9 +13,9 @@
     "RattleMachine": "../logic/semantics/machine",
     "RattleMemory": "../logic/semantics/memory",
     "RattleTrees": "../logic/semantics/trees",
-    "std": "../antt/lib",
-    "native": "../antt/lib/native",
-    "text": "../antt/lib/native-text",
+    "std": "../../AnTT/lib",
+    "native": "../../AnTT/lib/native",
+    "text": "../../AnTT/lib/native-text",
     "Rattle.syntax.types": "mounts/syntax_types",
     "RattleLemmas": "mounts/lemmas"
   },

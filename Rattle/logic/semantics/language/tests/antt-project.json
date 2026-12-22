@@ -4,8 +4,8 @@
     "RattleIeee": "../../ieee",
     "RattleIntegers": "../../integers",
     "RattleLanguage": "..",
-    "native": "../../../../antt/lib/native",
-    "std": "../../../../antt/lib"
+    "native": "../../../../../AnTT/lib/native",
+    "std": "../../../../../AnTT/lib"
   },
   "native-extensions": ["nat", "char", "string"]
 }

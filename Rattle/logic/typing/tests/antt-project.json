@@ -17,9 +17,9 @@
     "RattleTypeCheck": "../../guarantees/typecheck",
     "RattleTypes": "../../types",
     "RattleTyping": "..",
-    "native": "../../../antt/lib/native",
+    "native": "../../../../AnTT/lib/native",
     "seplogic": "../../../antt/port/seplogic",
-    "std": "../../../antt/lib"
+    "std": "../../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

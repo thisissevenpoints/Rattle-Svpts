@@ -14,7 +14,7 @@
     "RattleSpecs": "../../specs",
     "RattleStatements": "../../statements",
     "RattleTypes": "../../types",
-    "std": "../../../antt/lib"
+    "std": "../../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

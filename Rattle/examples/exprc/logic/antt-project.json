@@ -9,8 +9,8 @@
     "RattleX86Words": "../../../compiler/backend/refinement/model/words",
     "X86": "../../../compiler/backend/refinement/model/source/x86",
     "X86User": "../../../compiler/backend/refinement/model/source/x86-user",
-    "native": "../../../antt/lib/native",
-    "std": "../../../antt/lib"
+    "native": "../../../../AnTT/lib/native",
+    "std": "../../../../AnTT/lib"
   },
   "native-extensions": ["nat", "char", "string"]
 }

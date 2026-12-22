@@ -14,9 +14,9 @@
     "RattleTrees": "../semantics/trees",
     "RattleTriples": "../triples",
     "collections": "../../antt/port/collections",
-    "native": "../../antt/lib/native",
+    "native": "../../../AnTT/lib/native",
     "seplogic": "../../antt/port/seplogic",
-    "std": "../../antt/lib"
+    "std": "../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

@@ -18,8 +18,8 @@
     "RattleListing": "../../build/mounts/listing",
     "RattleLinux": "../../logic/linux/calls",
     "RattleMachine": "../../logic/semantics/machine",
-    "native": "../../antt/lib/native",
-    "std": "../../antt/lib"
+    "native": "../../../AnTT/lib/native",
+    "std": "../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

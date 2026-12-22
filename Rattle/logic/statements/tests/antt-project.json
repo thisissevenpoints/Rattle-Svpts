@@ -27,10 +27,10 @@
     "RattleTriples": "../../triples",
     "RattleTypeCheck": "../../guarantees/typecheck",
     "RattleTypes": "../../types",
-    "native": "../../../antt/lib/native",
+    "native": "../../../../AnTT/lib/native",
     "seplogic": "../../../antt/port/seplogic",
-    "std": "../../../antt/lib",
-    "text": "../../../antt/lib/native-text"
+    "std": "../../../../AnTT/lib",
+    "text": "../../../../AnTT/lib/native-text"
   },
   "native-extensions": [
     "nat",

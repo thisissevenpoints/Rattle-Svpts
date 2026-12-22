@@ -9,8 +9,8 @@
     "RattleMachine": "..",
     "RattleMemory": "../../memory",
     "RattleTrees": "../../trees",
-    "native": "../../../../antt/lib/native",
-    "std": "../../../../antt/lib"
+    "native": "../../../../../AnTT/lib/native",
+    "std": "../../../../../AnTT/lib"
   },
   "native-extensions": ["nat", "char", "string"]
 }

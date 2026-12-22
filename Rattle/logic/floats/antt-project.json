@@ -5,9 +5,9 @@
     "RattleIntegers": "../semantics/integers",
     "RattleSep": "../sep",
     "RattleTriples": "../triples",
-    "native": "../../antt/lib/native",
-    "reals": "../../antt/lib/reals",
-    "std": "../../antt/lib"
+    "native": "../../../AnTT/lib/native",
+    "reals": "../../../AnTT/lib/reals",
+    "std": "../../../AnTT/lib"
   },
   "native-extensions": [
     "nat"

@@ -13,8 +13,8 @@
     "RattleSpecs": "../specs",
     "RattleStatements": "../statements",
     "RattleTriples": "../triples",
-    "native": "../../antt/lib/native",
-    "std": "../../antt/lib"
+    "native": "../../../AnTT/lib/native",
+    "std": "../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",

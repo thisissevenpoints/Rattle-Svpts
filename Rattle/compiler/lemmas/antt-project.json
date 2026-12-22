@@ -9,9 +9,9 @@
     "RattleLists": "../base/lists",
     "RattleSep": "../../logic/sep",
     "RattleTriples": "../../logic/triples",
-    "native": "../../antt/lib/native",
-    "std": "../../antt/lib",
-    "text": "../../antt/lib/native-text"
+    "native": "../../../AnTT/lib/native",
+    "std": "../../../AnTT/lib",
+    "text": "../../../AnTT/lib/native-text"
   },
   "native-extensions": ["nat", "char", "string"]
 }

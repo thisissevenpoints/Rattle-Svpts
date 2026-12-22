@@ -2,7 +2,7 @@
   "name": "RattleObjectSpecs",
   "mounts": {
     "Rattle.object.specs": ".",
-    "std": "../../../antt/lib"
+    "std": "../../../../AnTT/lib"
   },
   "native-extensions": [
     "nat",
