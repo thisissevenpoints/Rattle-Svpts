@@ -1,0 +1,89 @@
+// Riichi shanten, with the tile counts packed into two u64.
+// Tiles 0..20 live in `lo`, 21..33 in `hi`, three bits each.
+fn get(lo: u64, hi: u64, i: usize) -> u8 {
+  if i < 21usize { ((lo >> (i * 3usize)) & 7u64) as u8 }
+  else { ((hi >> ((i - 21usize) * 3usize)) & 7u64) as u8 }
+}
+fn sub(lo: u64, hi: u64, i: usize, k: u8) -> (u64, u64) {
+  if i < 21usize {
+    let s = i * 3usize;
+    let cur = ((lo >> s) & 7u64) << s;
+    let v = (lo >> s) & 7u64;
+    let nv = v - (k as u64);
+    ((lo - cur) + (nv << s), hi)
+  } else {
+    let s = (i - 21usize) * 3usize;
+    let cur = ((hi >> s) & 7u64) << s;
+    let v = (hi >> s) & 7u64;
+    let nv = v - (k as u64);
+    (lo, (hi - cur) + (nv << s))
+  }
+}
+fn dfs(lo: u64, hi: u64, i: usize, m: u8, d: u8, h: u8) -> i32 {
+  if m > 4u8 { return 99i32; }
+  if m + d + h > 5u8 { return 99i32; }
+  if i >= 34usize {
+    let cap = if 4u8 > m { 4u8 - m } else { 0u8 };
+    let dm = if d < cap { d } else { cap };
+    return 8i32 - 2i32 * (m as i32) - (dm as i32) - (h as i32);
+  }
+  let ci = get(lo, hi, i);
+  if ci == 0u8 { return dfs(lo, hi, i + 1usize, m, d, h); }
+  let mut best = dfs(lo, hi, i + 1usize, m, d, h);
+  let num = i % 9usize;
+  let is_suit = i < 27usize;
+  if ci >= 3u8 {
+    let p = sub(lo, hi, i, 3u8);
+    let v = dfs(p.0, p.1, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && get(lo, hi, i + 1usize) > 0u8 && get(lo, hi, i + 2usize) > 0u8 {
+    let p = sub(lo, hi, i, 1u8);
+    let q = sub(p.0, p.1, i + 1usize, 1u8);
+    let r = sub(q.0, q.1, i + 2usize, 1u8);
+    let v = dfs(r.0, r.1, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if ci >= 2u8 {
+    let p = sub(lo, hi, i, 2u8);
+    if h == 0u8 {
+      let v = dfs(p.0, p.1, i, m, d, 1u8);
+      if v < best { best = v; }
+    }
+    let v = dfs(p.0, p.1, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 7usize && get(lo, hi, i + 1usize) > 0u8 {
+    let p = sub(lo, hi, i, 1u8);
+    let q = sub(p.0, p.1, i + 1usize, 1u8);
+    let v = dfs(q.0, q.1, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && get(lo, hi, i + 2usize) > 0u8 {
+    let p = sub(lo, hi, i, 1u8);
+    let q = sub(p.0, p.1, i + 2usize, 1u8);
+    let v = dfs(q.0, q.1, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  best
+}
+fn pack(cs: [u8; 34]) -> (u64, u64) {
+  let mut lo = 0u64;
+  let mut hi = 0u64;
+  let mut i = 0usize;
+  while i < 34usize {
+    let c = cs[i];
+    if i < 21usize { lo = lo | ((c as u64) << (i * 3usize)); }
+    else { hi = hi | ((c as u64) << ((i - 21usize) * 3usize)); }
+    i = i + 1usize;
+  }
+  (lo, hi)
+}
+pub fn shanten(c: [u8; 34]) -> i32 {
+  let p = pack(c);
+  dfs(p.0, p.1, 0usize, 0u8, 0u8, 0u8)
+}
+fn main() -> u8 {
+  let c = [3u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 3u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  shanten(c) as u8
+}
