@@ -1,0 +1,25 @@
+# Hands for crosscheck.py, one per line, as 1m2p3s4z...
+# 13 tiles = ready or approaching; 14 tiles = complete or one away.
+# The script skips a line whose tile count is neither 13 nor 14.
+
+# --- complete, 14 tiles -----------------------------------------------------
+1m1m1m2m3m4m5m6m7m8m9m9m9m
+1m1m1m1m2m3m4m5m6m7m8m9m9m9m
+1m2m3m4m5m6m7m8m9m1p2p3p1s1s
+1m1m1m2m2m2m3m3m3m4m4m4m5m5m
+1m1m1m2m3m4m5m6m7m8m9m9m9m1p
+
+# --- ready, 13 tiles --------------------------------------------------------
+1m1m1m2m3m4m5m6m7m8m9m9m9m
+1m2m3m4m5m6m7m8m9m1p2p3p9s9s
+1m9m1p9p1s9s1z2z3z4z5z6z7z
+
+# --- one away, 13 tiles -----------------------------------------------------
+1m1m1m2m3m4m5m6m7m8m9m9m9s
+1m1m2m3m4m5m6m7m8m9m9m9m9s
+1m2m3m4m5m6m1p2p3p1s2s3s9s
+
+# --- scattered, 13 tiles ----------------------------------------------------
+1m9m1p9p1s9s1z2z3z4z5z7z7z
+1m2m3m7m8m9m1p2p3p7p8p9p1s
+1z1z2z2z3z3z4z4z5z5z6z6z7z
