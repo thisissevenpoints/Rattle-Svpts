@@ -8,7 +8,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).parent
-ANTT = ROOT.parent / "AnTT" / "target" / "debug" / "antt.exe"
+TEMP = ROOT.parent / "temp"
+ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
@@ -211,14 +212,14 @@ def main(source):
         raise SystemExit("front end: " + rust)
     fid = int(nf_raw("main_id"))
     wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"main = {}\", f%020d()); }\n" % fid
-    (ROOT / "out").mkdir(exist_ok=True)
-    (ROOT / "out" / "real.rs").write_bytes((rust + wrapper).encode("utf-8"))
-    build = subprocess.run([str(RUSTC), "--edition", "2021", str(ROOT / "out" / "real.rs"),
-                            "-o", str(ROOT / "out" / "real.exe")], capture_output=True, text=True)
+    (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
+    (TEMP / "rust-backend" / "out" / "real.rs").write_bytes((rust + wrapper).encode("utf-8"))
+    build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "real.rs"),
+                            "-o", str(TEMP / "rust-backend" / "out" / "real.exe")], capture_output=True, text=True)
     if build.returncode != 0:
         print(rust)
         raise SystemExit(build.stderr)
-    run = subprocess.run([str(ROOT / "out" / "real.exe")], capture_output=True, text=True)
+    run = subprocess.run([str(TEMP / "rust-backend" / "out" / "real.exe")], capture_output=True, text=True)
     print(run.stdout.strip())
 
 

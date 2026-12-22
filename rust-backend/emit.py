@@ -2,7 +2,8 @@
 import json, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).parent
-ANTT = ROOT.parent / "AnTT" / "target" / "debug" / "antt.exe"
+TEMP = ROOT.parent / "temp"
+ANTT = TEMP / "antt" / "debug" / "antt.exe"
 
 def emit(module: str, name: str) -> str:
     out = subprocess.run(

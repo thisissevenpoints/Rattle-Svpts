@@ -1,0 +1,6 @@
+# Keep the build products out of the source tree, in the repository's temp/.
+# Cargo resolves target-dir relative to the directory it is invoked from, and
+# this workspace is always built from AnTT/, so ../temp/antt is the repository's
+# temp/antt. The transpiler's scripts read antt.exe from there too.
+[build]
+target-dir = "../temp/antt"

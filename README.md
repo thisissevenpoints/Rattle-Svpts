@@ -15,11 +15,25 @@ Rattle-Svpts/
 ├── rust-backend/   新增：MIR → Rust 转译器
 ├── skills/         上游 skills/
 ├── tools/          解包脚本（处理 Windows 非法文件名/符号链接）
+├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
 ├── sync.ps1        重新拉取上游并覆盖三个项目
 ├── LOCAL-CHANGES.md   本地相对上游的全部改动
 ├── UPSTREAM-README.md / UPSTREAM-AGENTS.md   上游文档
 └── LICENSE / NOTICE   上游 Apache-2.0 许可
 ```
+
+## temp/ —— 编译结果与中间产物
+
+所有构建产物都集中在库根的 `temp/`，源码树里不留：
+
+| 位置 | 内容 |
+|---|---|
+| `temp/antt/` | AnTT 的 cargo 产物（`antt.exe` 在 `temp/antt/debug/`）。由 `AnTT/.cargo/config.toml` 的 `target-dir` 指定 |
+| `temp/rattle/` | Rattle 的 x86 构建树（`Rattle/build` 不入库） |
+| `temp/rust-backend/out/` | `real.py` / `verify.py` / `run_tests.py` / `matrix/run.py` 生成的 `.rs` 与 `.exe` |
+| `temp/rust-backend/miri/` | Miri 的构建产物。`rust-backend/miri/target` 是指向这里的 junction，因为 cargo-miri 的 runner 把依赖写死在 `<workspace>/target` |
+
+`temp/` 整目录被 `.gitignore` 忽略。
 
 ## 跑 rust-backend
 

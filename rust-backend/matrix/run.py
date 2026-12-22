@@ -15,7 +15,8 @@ from cases import CASES
 
 ROOT = pathlib.Path(__file__).parent
 BACKEND = ROOT.parent
-ANTT = BACKEND.parent / "AnTT" / "target" / "debug" / "antt.exe"
+TEMP = BACKEND.parent / "temp"
+ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
 import sys
@@ -65,15 +66,15 @@ def check(name, source):
         return "emit", None
 
     wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % int(fid)
-    (ROOT / "out").mkdir(exist_ok=True)
-    (ROOT / "out" / "case.rs").write_bytes((rust + wrapper).encode("utf-8"))
-    built = subprocess.run([str(RUSTC), "--edition", "2021", str(ROOT / "out" / "case.rs"),
-                            "-o", str(ROOT / "out" / "case.exe")], capture_output=True, text=True, timeout=180)
+    (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
+    (TEMP / "rust-backend" / "out" / "case.rs").write_bytes((rust + wrapper).encode("utf-8"))
+    built = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "case.rs"),
+                            "-o", str(TEMP / "rust-backend" / "out" / "case.exe")], capture_output=True, text=True, timeout=180)
     if built.returncode != 0:
         first = next((l for l in built.stderr.splitlines() if l.startswith("error")), "rustc")
         return "rustc", first[:70]
 
-    run = subprocess.run([str(ROOT / "out" / "case.exe")], capture_output=True, text=True, timeout=30)
+    run = subprocess.run([str(TEMP / "rust-backend" / "out" / "case.exe")], capture_output=True, text=True, timeout=30)
     return None, run.stdout.strip()
 
 

@@ -170,6 +170,12 @@ The unsafe count is `unsafe_ops` in `src/Rust.antt`: it walks the MIR and counts
 and `address_of`. The emitter emits exactly one `unsafe {` for each, so the two numbers must
 match. A transpiler that invented an `unsafe` block, or dropped one, fails here.
 
+Build products go to the repository's `temp/`, not into the source tree:
+`../temp/antt` for AnTT (set in `AnTT/.cargo/config.toml`), `../temp/rust-backend/out`
+for these scripts, and `../temp/rust-backend/miri` for Miri (`miri/target` is a junction
+to it, because cargo-miri's runner writes to `<workspace>/target` regardless of
+`CARGO_TARGET_DIR`).
+
 Miri needs `rust-src` and the `miri` component of the pinned nightly:
 
 ```powershell

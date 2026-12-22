@@ -13,7 +13,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).parent
-ANTT = ROOT.parent / "AnTT" / "target" / "debug" / "antt.exe"
+TEMP = ROOT.parent / "temp"
+ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 NIGHTLY = pathlib.Path.home() / ".rustup/toolchains/nightly-2026-08-15-x86_64-pc-windows-msvc/bin"
 
@@ -168,15 +169,15 @@ def main():
         rust = nf("all_rust")
         fid = int(nf_raw("main_id"))
         wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
-        (ROOT / "out").mkdir(exist_ok=True)
-        (ROOT / "out" / "verify.rs").write_bytes((rust + wrapper).encode("utf-8"))
-        build = subprocess.run([str(RUSTC), "--edition", "2021", str(ROOT / "out" / "verify.rs"),
-                                "-o", str(ROOT / "out" / "verify.exe")], capture_output=True, text=True)
+        (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
+        (TEMP / "rust-backend" / "out" / "verify.rs").write_bytes((rust + wrapper).encode("utf-8"))
+        build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "verify.rs"),
+                                "-o", str(TEMP / "rust-backend" / "out" / "verify.exe")], capture_output=True, text=True)
         if build.returncode != 0:
             print(f"FAIL {name:<14} rustc refused")
             failed += 1
             continue
-        run = subprocess.run([str(ROOT / "out" / "verify.exe")], capture_output=True, text=True)
+        run = subprocess.run([str(TEMP / "rust-backend" / "out" / "verify.exe")], capture_output=True, text=True)
         got = run.stdout.strip()
 
         # Miri: the same Rust must run with no undefined behavior.

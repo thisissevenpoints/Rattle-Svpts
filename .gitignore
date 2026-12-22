@@ -1,13 +1,9 @@
-# Rust build products
-/target/
-AnTT/target/
-rust-backend/miri/target/
+# Build products and intermediate files, all under temp/
+temp/
 
-# the transpiler's generated files
-rust-backend/out/
+# the transpiler's generated sources (inputs to a run, not products)
 rust-backend/src/Real.antt
 rust-backend/src/Tests.antt
-rust-backend/matrix/out/
 rust-backend/matrix/src/Real.antt
 rust-backend/matrix/src/Lib.antt
 rust-backend/miri/src/main.rs
@@ -15,9 +11,6 @@ rust-backend/miri/src/main.rs
 # Python
 __pycache__/
 *.pyc
-
-# the Rattle x86 build tree
-Rattle/build/
 
 # editor
 .vscode/

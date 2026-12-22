@@ -6,7 +6,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).parent
-ANTT = ROOT.parent / "AnTT" / "target" / "debug" / "antt.exe"
+TEMP = ROOT.parent / "temp"
+ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
 subprocess.run([sys.executable, str(ROOT / "gen_tests.py")], check=True)
@@ -36,11 +37,11 @@ for i, test in enumerate(tests):
 
 
 main = "\nfn main() {\n" + "\n".join(calls) + "\n}\n"
-(ROOT / "out").mkdir(exist_ok=True)
-(ROOT / "out" / "tests.rs").write_text("\n".join(parts) + main, encoding="utf-8")
+(TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
+(TEMP / "rust-backend" / "out" / "tests.rs").write_text("\n".join(parts) + main, encoding="utf-8")
 
-exe = ROOT / "out" / "tests.exe"
-build = subprocess.run([str(RUSTC), "--edition", "2021", str(ROOT / "out" / "tests.rs"),
+exe = TEMP / "rust-backend" / "out" / "tests.exe"
+build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "tests.rs"),
                         "-o", str(exe)], capture_output=True, text=True)
 if build.returncode != 0:
     print(build.stderr)
