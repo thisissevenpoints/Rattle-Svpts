@@ -1,0 +1,220 @@
+# 本地相对上游的全部改动
+
+上游：`anthropics/rattle` @ `3237c1496bb7566637d2bacf51c67d8c984d4e56`（main，2026-12-18）。
+三个仓库的初始提交都记录了这个 SHA。本文件是**这台机器上做的每一处改动的权威清单**，
+包括改了什么、为什么、以及取舍。
+
+改动分三类：
+
+1. **AnTT 的 Windows 移植** —— 让证明助手在本机跑起来。上游只支持 unix。
+2. **修 bug** —— 有的是上游 issue 里报的，有的是在跑通管线时撞出来的真 bug。
+3. **新增的转译器** —— `rust-backend/`，上游没有的东西。
+
+---
+
+## 1. AnTT：Windows 移植（`AnTT/`）
+
+| 提交 | 主题 |
+|---|---|
+| `ff7b45ca` | Port AnTT to Windows |
+| `c8583646` | Windows: a real build id, and process memory from the Win32 API |
+| `e8fd6a3e` | Silence the ELF build id reader on Windows |
+
+### `ff7b45ca` —— 平台抽象
+
+所有平台调用收拢到新的 `antt-platform` crate：unix 用 `libc`，Windows 用 Win32。其余代码
+照旧写 `antt_platform::mmap` 等等。
+
+新增的 `antt-platform` 覆盖：`mmap`/`munmap`/`mprotect`/`madvise`、`getrlimit`/`sysconf`、
+`_exit`、`signal`/`raise`、`write`、`kill`、`getpgrp`/`tcgetpgrp`、`prctl`、`FileExt`、
+`file_number`。
+
+**一处非等价实现，是故意的**：Windows 对每个已提交页收 commit 费，所以一个 ≥16 MiB 的映射
+整体保留、用 vectored exception handler 每次提交 4 MiB；`PROT_NONE` 的映射在 `mprotect` 里
+提交。这样 `antt-appendvec` 的保留语义不变。
+
+同时 `antt-facade` 也改用 `antt_platform::FileExt`（提交 `45333e67` 一并做的），否则它
+在 Windows 上编译不过。
+
+结果：`antt check` 在 `x86_64-pc-windows-msvc` 上接受标准库和 Rattle 的 logic 库。
+见 `AnTT/WINDOWS.md`。
+
+### `c8583646` —— 缓存需要稳定的构建 id
+
+缓存要给正在运行的可执行文件一个稳定 id。Windows 没有 GNU build id note 可读，
+所以 id 改成**可执行文件自身的 SHA-256**（`antt_bytes::hash::Sha256`），每进程算一次。
+
+`antt-meter` 读 `/proc` 拿 resident、空闲内存和机器内存，Windows 上全返回 `None`，
+于是什么都没监控。`antt-platform` 改用 `GetProcessMemoryInfo` 和 `GlobalMemoryStatusEx`
+回答这些；`antt-cli` 的 peak RSS 改用峰值工作集，而不是 0。
+
+效果：同一文件第二次 `antt check` 会说 `from the cache ON TRUST`。
+
+### `e8fd6a3e`
+
+Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件哈希，不需要它）。
+
+---
+
+## 2. AnTT：两个上游 issue（`AnTT/`）
+
+| 提交 | 主题 |
+|---|---|
+| `edb2918e` | Two reported bugs: antt fmt's replacement, and control characters in project names |
+
+### #167 `antt fmt` 的替换
+
+原来 `antt fmt` 把新文本写到临时文件再改名覆盖原文件，于是文件丢了 owner/group，
+硬链接被拆开；名字接近长度上限时直接失败。
+
+现在：文件有别的名字时**原地写**（别的名字也能看到新文本）；临时名做短；
+连短临时名都太长时回退到原地写。unix 上临时文件会 chown 回原 owner/group。
+
+### #223 项目名里的控制字符
+
+`antt check` 直接引用项目文件的名字，于是 `"name"` 或 mounts 键里的控制字符
+被原样送到终端。`check_module_segment` 和 `check_segment` 现在像别的项目文件报错一样
+把名字**写出来**。
+
+---
+
+## 3. Rattle 参考前端：四个修复（`Rattle/`）
+
+| 提交 | 主题 |
+|---|---|
+| `bde79816` | reference: resolve a trait method call to the impl's own function |
+| `f8e333ec` | reference: build a closure's body function on every pass |
+| `45333e67` | antt-facade: three reported bugs |
+| `4d2211cc` | reference: look for a type parameter in the types namespace |
+
+### `bde79816` ——  trait 方法调用解析不到函数
+
+`LangItems.own_method` 恒为 `λ _ _. none`。通过已知 impl 调用方法时，降级到
+`Mir.method`，而 `Mir.method` 不命名任何函数，调用就一直是「未解析」。
+
+按真编译器实现：impl 的 trait → trait 的第 index 个方法 → impl 里同名的成员。
+`reference/src/Encoding/Lang.antt`。
+
+### `f8e333ec` —— 闭包体从没被建出来
+
+`closure_value` 只在 builder 有 draft 时建闭包体。而一个函数的第一遍没有 draft，
+于是 `Bodies.closures` 是空的，`lower_closure` 没东西可降级。
+
+真编译器把闭包体放在 drafting 之后的独立阶段建（`compiler/elaborate/src/lib.rt` 的
+`add_closures`）。参考前端现在**每一遍都建**。`reference/src/Elaboration/Closures.antt`。
+
+### `45333e67` —— 两个上游 issue + facade 的 Windows
+
+- **#187** `public_functions` 把 `pub` block 里的私有函数也列成 public。block 里的声明
+  由自己的标记决定 public，不由 block 决定：`Decl::Mutual` 和 `Decl::Module` 现在传
+  `false` 下去，而不是 block 的 `is_public`。
+- **#193** `binds_elsewhere` 给每个 λ 的 binder 从 0 编号，于是「一个 λ 是另一个的整个
+  体」时内层不接着外层的位置走。antt 把 `λ a. λ b. t` 读成 `λ a b. t`，所以内层的位置
+  现在接着外层的。
+- `interface.rs` 也改用 `antt_platform::FileExt`。
+
+### `4d2211cc` —— 类型参数问错了命名空间
+
+`as_parameter` 用 `values` 命名空间查，那里只有 const 参数，于是写 `[T; N]` 时 `T`
+丢失了。改成问 `types`。`reference/src/Names/WrittenTypes.antt`。
+
+这个修复是 `vec` 用例能不能过前端的关键。
+
+---
+
+## 4. 新增：`rust-backend/` —— MIR → Rust 转译器
+
+上游没有的东西。详见 `rust-backend/README.md`。这里记**与上游的设计差异和取舍**。
+
+### 路线选择：转译，而不是后端
+
+上游的 `compiler/` 有 83 万行，后端定理是关于 x86 后端的。这里**复用 AnTT 前端**
+（`Rattle/reference/`，用 AnTT 写的），把它的 MIR 打印成 Rust，交给 `rustc`。
+
+- **得到**：不碰 `compiler/`；任何能跑 `rustc` 的平台都能出原生二进制。
+- **失去**：后端定理不覆盖这条路。安全论证变成 TypeScript 那种——源码查过，
+  产物仍要过 `rustc` 的借用检查，转译器本身成了新的可信基座。
+- **证明被擦掉**，这是 `--unproved` 形态：产出一个没有定理在背后的原生二进制。
+
+### 前端修复与转译器修复的分工
+
+有些 bug 在前端（第 3 节），有些在打印器。判断依据是：**前端拒绝，就是前端的 bug；
+前端接受但 Rust 编译不过，就是打印器的 bug。**
+
+打印器（`rust-backend/src/Rust.antt`）修的四处：
+
+| 问题 | 修法 |
+|---|---|
+| 调用点不打类型实参，`Box::new` 打成 `fn new<G0>(…) -> Box<Box<u8>>` | `Mir.function` 带 `List GenericArg`；`funcref` 打 `::<…>`；`type_arg_name` 区分「函数自己的参数」和「表里的项」。 |
+| `[T; 3]` 打成 `[(); 0]` | term index 是**全局编号**：`< parameter_count` 是参数，`≥` 是表项。`ty`、`type_arg_name`、`const_text`、`term_name_at` 全部减 `parameter_count`。 |
+| 裸指针的 `load` 移动了非 `Copy` 值，Rust 拒绝 | `deref` 打 `::core::ptr::read(::core::ptr::addr_of!(…))`。 |
+| 普通 place 也走 `ptr::read` 时，`closure`/`for_loop` 报 `cannot take address of a temporary` | 只有 `deref` 走 `ptr::read`，普通 place 保持 `unsafe { place }`。 |
+
+### `real.py` 里两处硬编码上界
+
+`functions_rust`、`all_type_ids_from`、`all_called_from`、`called_rust`、`unsafe_program_from`
+原来都写死 `64`（「前 64 个是核心库」）。加入 `mystd` 后 `main` 的 id 超过 64：
+函数缺失（`cannot find function f64`），unsafe 计数偏少（AnTT 317 vs Rust 37 ——
+实际是只数了前 256 个函数）。现在是 256 / 512。
+
+**取舍**：这仍是上界，不是原则性极限。应该改成程序真实的函数数。
+
+### 一处 MIR 的表达限制（不是 bug）
+
+`define_in` 对 `a_data_type`：
+
+```
+| a_data_type _ variants ↦
+    if is_empty owner.generics.parameters
+    then define_plain_type variants      -- 具体类型：字段保留写下的类型
+    else pure [ data_type owner.id (repr_of variants)
+                  (map (λ variant. length variant.fields) variants) … ]
+```
+
+**有泛型参数的类型走 `data_type`**，字段类型一律是 `Mir.generic (字段序号)`，
+**字段里写的 `[T; 3]` 在 MIR 层就丢了**。
+
+所以 `struct Vec<T> { data: [T; 3] }` 无法表达（`Vec { data: a }` 的 `data` 期望 `T`）。
+可用形态是字段本身就是参数类型：`struct Vec<T> { data: T }` + `from(x: T)` + `Index`。
+`matrix` 的 `vec` 用例用的就是这个。
+
+---
+
+## 5. 当前状态与验证
+
+| 套件 | 结果 |
+|---|---|
+| `rust-backend/run_tests.py`（MIR 语料，16 个手写 MIR 程序） | 16 / 16 |
+| `rust-backend/verify.py`（9 个程序 × 5 道门，含 Miri） | 9 / 9 |
+| `rust-backend/matrix/run.py`（38 个特性用例） | 38 / 38 |
+| `antt check reference` | 22 库 / 385 模块 / 7289 声明 / 0 not |
+
+五道门：AnTT 前端 verdict → `rustc` → Miri → unsafe 计数（MIR 的 `load`/`store`/`address_of`
+数 = Rust 的 `unsafe {` 数）→ 期望值。
+
+`matrix` 的 `combined` 是唯一「特性会相遇」的用例：一个程序里同时用结构体+方法、枚举+match、
+递归、多参调用、数组、元组、闭包、for、while、位运算、cast、Box、Vec、裸指针，
+16 类特性，端到端 131，Miri 干净，unsafe 37/37。
+
+## 6. 还没解决的
+
+1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
+   而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
+   随后需要约 2 G 步——是资源问题，不是 bug。前端随后以 `invalid "a slice or a dyn needs a
+   pointer"` 拒绝真 `core`：`Names/WrittenTypes.antt` 没有 `macro_type` 分支，库里任何
+   宏写的类型都会落到兜底分支。
+2. **泛型类型的字段提到自身参数**（第 4 节末）。
+3. **运行时**。`Intrinsic::system_call`、`map_pages`、`spawn`、`wait`、`wake` 和
+   `library/os` 仍打印为 `0`。需要 `std::fs`/`thread`/`sync`/`alloc`。
+4. **`dyn`、协程、SIMD、原子、函数指针**是占位。
+5. **证明被擦掉**（设计如此）。
+
+---
+
+## 附：怎么重新验证
+
+```powershell
+cd D:\simpletasks\anthropic-repos\AnTT; cargo build -p antt
+cd ..\rust-backend; python run_tests.py; python verify.py
+cd matrix; python run.py
+```
