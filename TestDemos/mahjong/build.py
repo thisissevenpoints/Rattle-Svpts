@@ -11,22 +11,20 @@ The CLI is Rust because this transpiler's runtime has no I/O yet: an
 `Intrinsic::system_call` prints as 0. The algorithm, the part with content, is
 Rattle; the shell around it is a few dozen lines of Rust.
 
-Products go to ../../temp/mahjong/.
+Products go to the repository's temp/mahjong/.
 """
-import json
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
 
-HERE = pathlib.Path(__file__).parent
-BACKEND = HERE.parent
+HERE = pathlib.Path(__file__).parent          # TestDemos/mahjong
+BACKEND = HERE.parent.parent / "rust-backend"
 ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 import real  # noqa: E402
 
-RUSTC = real.RUSTC
 OUT = ROOT / "temp" / "mahjong"
 
 
@@ -58,7 +56,7 @@ def main():
 
     shutil.copyfile(HERE / "main.rs", OUT / "main.rs")
     exe = OUT / "mahjong.exe"
-    build = subprocess.run([str(RUSTC), "--edition", "2021", str(OUT / "main.rs"),
+    build = subprocess.run([str(real.RUSTC), "--edition", "2021", str(OUT / "main.rs"),
                             "-o", str(exe)], capture_output=True, text=True,
                            encoding="utf-8", errors="replace")
     if build.returncode != 0:

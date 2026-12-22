@@ -1,10 +1,11 @@
 # Re-pull anthropics/rattle and refresh Rattle / AnTT / x86-model in place.
 # Keeps each project's .git, rebuilds the NTFS junctions, then cleans up.
 #
-#   ./sync.ps1
+#   ./sync.ps1        (from this directory)
 #
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# this script lives in DevTools/, the repository root is one level up
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $tar  = Join-Path $root 'rattle.tar.gz'
 $tmp  = Join-Path $root '_sync_tmp'
 

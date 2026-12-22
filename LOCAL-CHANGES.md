@@ -196,7 +196,29 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 递归、多参调用、数组、元组、闭包、for、while、位运算、cast、Box、Vec、裸指针，
 16 类特性，端到端 131，Miri 干净，unsafe 37/37。
 
-## 6. 还没解决的
+## 6. 一个被真实工具抓到的打印器缺陷
+
+`TestDemos/mahjong/`（日麻向听检测器，算法用 Rattle 写）暴露了打印器的一个
+真 bug：**数组索引访问没有生成**。
+
+证据（对 `mahjong.rt` 生成的 Rust）：
+
+```
+$ awk 'NR>7282' temp/mahjong/shanten.rs | grep -c ")\["      → 0
+$ grep -c ")\[" temp/mahjong/shanten.rs                       → 390
+```
+
+dfs 函数体内 `)[` 出现 **0 次**，同一文件其它地方 390 次。也就是 `c[i]` 的读
+和 `c2[i] = ...` 的写被丢掉了，DFS 拿不到计数。`src/Rust.antt` 的 `place`
+是有 `Mir.element_of` 分支的（第 479 行），所以问题在到达那个分支的路径上，
+或前端的 MIR 把数组索引表示成了别的东西。
+
+matrix 的 38 个用例全是小函数，永远碰不到它 —— 这正是"非测试目的的工具"
+的价值。
+
+修它之前，`TestDemos/mahjong/` 不给正确答案。
+
+## 7. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

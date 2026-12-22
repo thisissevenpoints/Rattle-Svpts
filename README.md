@@ -13,14 +13,19 @@ Rattle-Svpts/
 ├── AnTT/           antt/ 的内容        （上游子树 + Windows 移植 + 本地修复）
 ├── x86-model/      x86-model/ 的内容   （上游子树）
 ├── rust-backend/   新增：MIR → Rust 转译器
+├── TestDemos/      测试子项目（每个一个目录，与组件平级）
+│   └── mahjong/        日麻向听检测器（算法用 Rattle，CLI 外壳用 Rust）
+├── DevTools/       工具脚本（上游解包、同步，以及本次的诊断/构建脚本）
 ├── skills/         上游 skills/
-├── tools/          解包脚本（处理 Windows 非法文件名/符号链接）
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
-├── sync.ps1        重新拉取上游并覆盖三个项目
 ├── LOCAL-CHANGES.md   本地相对上游的全部改动
 ├── UPSTREAM-README.md / UPSTREAM-AGENTS.md   上游文档
 └── LICENSE / NOTICE   上游 Apache-2.0 许可
 ```
+
+`DevTools/` 与 `TestDemos/` 是这次整理的产物：工具脚本不再散落在各组件根
+（`sync.ps1` 从顶层移入 `DevTools/`，一次性诊断脚本用完即删，不入库），
+测试子项目不再塞进 `rust-backend/`（`mahjong/` 移到 `TestDemos/`，与四个组件平级）。
 
 ## temp/ —— 编译结果与中间产物
 
