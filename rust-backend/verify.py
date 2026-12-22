@@ -18,6 +18,31 @@ ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 NIGHTLY = pathlib.Path.home() / ".rustup/toolchains/nightly-2026-08-15-x86_64-pc-windows-msvc/bin"
 
+# A system call names a C entry point whose signature differs per platform, and
+# `libc` does not carry the Windows CRT's `_write`. The shim gives the emitted
+# code one name to call, over the standard library.
+SHIM = """
+unsafe fn write(fd: u32, buf: *const u8, len: usize) -> isize {
+    let bytes = std::slice::from_raw_parts(buf, len);
+    let result = match fd {
+        1 => std::io::Write::write_all(&mut std::io::stdout(), bytes),
+        2 => std::io::Write::write_all(&mut std::io::stderr(), bytes),
+        _ => return -1,
+    };
+    match result { Ok(()) => len as isize, Err(_) => -1 }
+}
+unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
+    if fd != 0 {
+        return -1;
+    }
+    let bytes = std::slice::from_raw_parts_mut(buf, len);
+    match std::io::Read::read(&mut std::io::stdin(), bytes) {
+        Ok(n) => n as isize,
+        Err(_) => -1,
+    }
+}
+"""
+
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
 from Prim.Native.String use String, ◌++◌
 from std.List use List, [], ◌∷◌
@@ -168,7 +193,7 @@ def main():
 
         rust = nf("all_rust")
         fid = int(nf_raw("main_id"))
-        wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
+        wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
         (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
         (TEMP / "rust-backend" / "out" / "verify.rs").write_bytes((rust + wrapper).encode("utf-8"))
         build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "verify.rs"),

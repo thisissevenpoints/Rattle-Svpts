@@ -288,6 +288,11 @@ abbrev pub operand : Mir.Generics → Mir.Operand → String
 operand g (Mir.copy l) = "l" ++ num l
 operand g (Mir.constant t bits) = const_str g t bits
 
+abbrev pub args_str : Mir.Generics → List Mir.Operand → String
+args_str _ [] = ""
+args_str g (o ∷ []) = operand g o
+args_str g (o ∷ os) = operand g o ++ ", " ++ args_str g os
+
 -- One lookup for a type: whether it has several variants, and its variants. A type reached
 -- through a `generic` is resolved by the term the generics carry.
 abbrev pub info_of_id : Option Declarations → ℕ → Bool × Option (List (List Mir.Ty))
@@ -603,6 +608,12 @@ rvalue g decls (Mir.is_same _ _) = "false"
 rvalue g decls (Mir.size_from _) = "0"
 rvalue g decls (Mir.align_from _) = "1"
 rvalue g decls (Mir.c_function_pointer id) = "f" ++ num_full id
+-- A system call names a C library function of the same name. The shim that
+-- defines it is emitted with the file, because the C signature differs per
+-- platform (Linux `write` takes a `size_t`; the Windows CRT's `_write` takes
+-- an `i32` and returns one).
+rvalue g decls (Mir.intrinsic (Mir.system_call name) args) =
+  "unsafe { " ++ name ++ "(" ++ args_str g args ++ ") }"
 rvalue g decls (Mir.intrinsic _ _) = "0"
 
 -- The impl whose witness a term index names, and the method at a given index.
@@ -664,11 +675,6 @@ funcref _ g (Mir.function id args) = "f" ++ num_full id ++ generic_args g args
 funcref decls g (Mir.indirect p) = "(" ++ operand g p ++ ")"
 funcref decls g (Mir.indirect_c p) = "(" ++ operand g p ++ ")"
 funcref decls g (Mir.method witness _ index _) = "f" ++ num_full (method_of decls g witness index)
-
-abbrev pub args_str : Mir.Generics → List Mir.Operand → String
-args_str _ [] = ""
-args_str g (o ∷ []) = operand g o
-args_str g (o ∷ os) = operand g o ++ ", " ++ args_str g os
 
 abbrev pub keys_text : List ℕ → String
 keys_text [] = "_"
@@ -944,6 +950,7 @@ all_fn_ids program (suc n) =
 abbrev pub unsafe_ops_rvalue : Mir.Rvalue → ℕ
 unsafe_ops_rvalue (Mir.load _) = 1
 unsafe_ops_rvalue (Mir.address_of _) = 1
+unsafe_ops_rvalue (Mir.intrinsic (Mir.system_call _) _) = 1
 unsafe_ops_rvalue _ = 0
 
 abbrev mutual

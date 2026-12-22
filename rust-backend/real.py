@@ -12,6 +12,31 @@ TEMP = ROOT.parent / "temp"
 ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
+# The C entry points a system call names differ per platform, and `libc` does
+# not carry the Windows CRT's `_write`. These shims give the emitted code one
+# name to call, over the standard library, so no C library is needed.
+SHIM = """
+unsafe fn write(fd: u32, buf: *const u8, len: usize) -> isize {
+    let bytes = std::slice::from_raw_parts(buf, len);
+    let result = match fd {
+        1 => std::io::Write::write_all(&mut std::io::stdout(), bytes),
+        2 => std::io::Write::write_all(&mut std::io::stderr(), bytes),
+        _ => return -1,
+    };
+    match result { Ok(()) => len as isize, Err(_) => -1 }
+}
+unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
+    if fd != 0 {
+        return -1;
+    }
+    let bytes = std::slice::from_raw_parts_mut(buf, len);
+    match std::io::Read::read(&mut std::io::stdin(), bytes) {
+        Ok(n) => n as isize,
+        Err(_) => -1,
+    }
+}
+"""
+
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
 from Prim.Native.String use String, ◌++◌
 from native.Bool use ltb
@@ -43,7 +68,8 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
-    ([], text "#![total]\\n\\npub mod boxed;\\n"),
+    ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
+    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
@@ -212,10 +238,18 @@ def main(source):
         raise SystemExit("front end: " + rust)
     fid = int(nf_raw("main_id"))
     wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"main = {}\", f%020d()); }\n" % fid
+    # A system call needs a C entry point, and the C signature differs per
+    # platform, so the file carries a shim for the names it uses. The shim uses
+    # `libc`, which rustc alone will not find, so the file goes to cargo.
+    uses_libc = any(n in rust for n in ("write(", "read("))
+    if uses_libc:
+        wrapper = SHIM + wrapper
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
     (TEMP / "rust-backend" / "out" / "real.rs").write_bytes((rust + wrapper).encode("utf-8"))
-    build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "real.rs"),
-                            "-o", str(TEMP / "rust-backend" / "out" / "real.exe")], capture_output=True, text=True)
+    build = subprocess.run([str(RUSTC), "--edition", "2021",
+                            str(TEMP / "rust-backend" / "out" / "real.rs"),
+                            "-o", str(TEMP / "rust-backend" / "out" / "real.exe")],
+                           capture_output=True, text=True)
     if build.returncode != 0:
         print(rust)
         raise SystemExit(build.stderr)

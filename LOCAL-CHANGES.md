@@ -246,7 +246,43 @@ Rattle 源码 → 前端 → MIR → Rust → rustc → 原生 exe，读命令�
 （面子手枚举雀头 + 回溯 4 面子；七对数对子；国士查幺九）。
 用例 23 手，覆盖 60+ 个杠读法，全过；每个读法单独比对。
 
-## 8. 还没解决的
+## 8. 系统调用：Rattle 程序现在能直接 I/O
+
+`src/Rust.antt` 里 `Mir.intrinsic _ _ = "0"` 把一切 intrinsic 打成 0。现在
+`system_call` 有了实现：
+
+```
+rvalue ... (Mir.intrinsic (Mir.system_call name) args) = "unsafe { " ++ name ++ "(" ++ args_str g args ++ ") }"
+```
+
+`unsafe_ops_rvalue` 也把它计入（一个操作一个 unsafe）。
+
+Rust 侧的入口是一个 shim（`real.py`/`verify.py`/`matrix/run.py` 的 wrapper
+都会注入）：`write`/`read` 走 `std::io`，因为 `libc` 在 Windows 上没有
+`_write`，签名也和 Linux 不同（`count: u32`、返回 `i32`）。
+
+跑通：
+
+```
+$ python real.py 'use alloc::sys; fn main() -> u8 { let b=[104u8,105u8]; let p=&b[0]; unsafe { sys::write(1u32,p,2usize) }; 0u8 }'
+himain = 0
+```
+
+Rattle 源码直接写 stdout，没有手写外壳。
+
+两个查清的事实：
+
+* `#[system_call]` 不是随便哪个 crate 都能用。`Names/Attributes.antt` 的
+  `attributes_of in_core` 只在 crate 名为 `alloc`/`os`/`std`（或 crate 0）时把它
+  列入白名单；放在 `mystd` 里会被拒（`an unknown attribute`）。
+* **argv 还不行。** `env::args()` 的底层是 `core::operations::inputs()`
+  （`#[intrinsic = "inputs"]`）。它在 `Encoding/Lang.antt` 的 intrinsic 表里是
+  body 的 `Intrinsic`，**没有 `of_mir` 映射**（只有 `addr`/`with_addr` 等才有），
+  降级发生在 `compiler/body/specs/Intrinsics.antt` 的 `expand inputs`，需要
+  后端的 `input_bounds_id` —— 参考前端没有。实测返回类型换 `usize`/`u8`/
+  `*const u8`/`*const *const u8` 都被拒（`not a type`）。
+
+## 9. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

@@ -19,6 +19,31 @@ TEMP = BACKEND.parent / "temp"
 ANTT = TEMP / "antt" / "debug" / "antt.exe"
 RUSTC = pathlib.Path.home() / ".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
+# A system call names a C entry point whose signature differs per platform, and
+# `libc` does not carry the Windows CRT's `_write`. The shim gives the emitted
+# code one name to call, over the standard library.
+SHIM = """
+unsafe fn write(fd: u32, buf: *const u8, len: usize) -> isize {
+    let bytes = std::slice::from_raw_parts(buf, len);
+    let result = match fd {
+        1 => std::io::Write::write_all(&mut std::io::stdout(), bytes),
+        2 => std::io::Write::write_all(&mut std::io::stderr(), bytes),
+        _ => return -1,
+    };
+    match result { Ok(()) => len as isize, Err(_) => -1 }
+}
+unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
+    if fd != 0 {
+        return -1;
+    }
+    let bytes = std::slice::from_raw_parts_mut(buf, len);
+    match std::io::Read::read(&mut std::io::stdin(), bytes) {
+        Ok(n) => n as isize,
+        Err(_) => -1,
+    }
+}
+"""
+
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
@@ -65,7 +90,7 @@ def check(name, source):
     if not rust or rust in ("none", "refused") or fid is None:
         return "emit", None
 
-    wrapper = "\nuse std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % int(fid)
+    wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % int(fid)
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
     (TEMP / "rust-backend" / "out" / "case.rs").write_bytes((rust + wrapper).encode("utf-8"))
     built = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "case.rs"),
