@@ -1,0 +1,24 @@
+# Rust build products
+/target/
+AnTT/target/
+rust-backend/miri/target/
+
+# the transpiler's generated files
+rust-backend/out/
+rust-backend/src/Real.antt
+rust-backend/src/Tests.antt
+rust-backend/matrix/out/
+rust-backend/matrix/src/Real.antt
+rust-backend/matrix/src/Lib.antt
+rust-backend/miri/src/main.rs
+
+# Python
+__pycache__/
+*.pyc
+
+# the Rattle x86 build tree
+Rattle/build/
+
+# editor
+.vscode/
+.idea/
