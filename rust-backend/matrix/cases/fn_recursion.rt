@@ -1,0 +1,1 @@
+fn fib(n: u8) -> u8 { if n < 2u8 { n } else { fib(n - 1u8) + fib(n - 2u8) } } fn main() -> u8 { fib(10) }

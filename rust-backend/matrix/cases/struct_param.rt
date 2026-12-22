@@ -1,0 +1,1 @@
+struct P { a: u8, b: u8 } fn sum(p: P) -> u8 { p.a + p.b } fn main() -> u8 { sum(P { a: 3, b: 4 }) }

@@ -1,0 +1,1 @@
+struct P { a: u8 } impl P { fn get(self) -> u8 { self.a } } fn main() -> u8 { P { a: 7 }.get() }

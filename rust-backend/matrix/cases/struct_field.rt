@@ -1,0 +1,1 @@
+struct P { a: u8, b: u8 } fn make() -> P { P { a: 3, b: 4 } } fn main() -> u8 { make().b }

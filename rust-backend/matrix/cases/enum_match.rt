@@ -1,0 +1,1 @@
+enum K { A, B } fn main() -> u8 { let k = K::B; match k { K::A => 1, K::B => 2 } }

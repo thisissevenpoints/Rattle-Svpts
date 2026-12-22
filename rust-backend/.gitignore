@@ -1,0 +1,15 @@
+# generated: real.py / verify.py / matrix/run.py write these from a template + the program
+src/Real.antt
+src/Tests.antt
+matrix/src/Real.antt
+matrix/src/Lib.antt
+
+# build products
+out/
+matrix/out/
+__pycache__/
+matrix/__pycache__/
+
+# the Miri crate's own build, and the Rust dropped into it for checking
+miri/target/
+miri/src/main.rs

@@ -1,0 +1,1 @@
+fn main() -> u8 { let x: i32 = -5; if x < 0 { 1 } else { 0 } }

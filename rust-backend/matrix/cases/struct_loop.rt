@@ -1,0 +1,1 @@
+struct P { a: u8, b: u8 } fn main() -> u8 { let mut p = P { a: 0, b: 0 }; let mut i: u8 = 0; while i < 5u8 { p = P { a: p.a + i, b: p.b + 1 }; i = i + 1; } p.a }

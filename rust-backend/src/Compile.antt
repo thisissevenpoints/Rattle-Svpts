@@ -1,0 +1,66 @@
+from Prim.Native.Nat use ℕ, zero
+from Prim.Native.String use String, ◌++◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none
+from RattleLanguage.Limits use CompilationConfig
+from RattleReference.Names.Crates use Crate
+from RattleReference.Names.Items use EffortConfig
+from RattleReference.Prelude use Text, Result, accepted, none, refused, some, suc, text, zero
+use RattleLanguage.Syntax as Mir
+use RattleReference.Program.Crates as Crates
+from RustBackend.Rust use generics_type_ids, nub_ids, types_for_ids
+use RustBackend.Rust as R
+
+abbrev pub core_crate : Crate
+core_crate = record { name = text "core"; dependencies = []; files = [ ([], text "#![total]") ] }
+
+abbrev pub prog_crate : Crate
+prog_crate =
+  record
+    { name = text "prog";
+      dependencies = [];
+      files = [ ([], text "fn main() -> u8 { 42 }") ]
+    }
+
+abbrev pub config : CompilationConfig
+config = record { max_type_depth = 128 }
+
+abbrev pub effort : EffortConfig
+effort = record { search_depth = 128; max_macro_depth = 128 }
+
+abbrev pub compiled : Result (RattleDenotation.Program.Program × Mir.FunctionId)
+compiled = Crates.compile config effort (λ _. none) [ core_crate, prog_crate ]
+
+abbrev pub main_rust : String
+main_rust =
+  elim (compiled tt)
+    [ | accepted ((program, main_id), _) ↦
+        elim (program.functions main_id)
+          [ | some f ↦ R.function (some program.declarations) main_id f
+          | none ↦ "none" ]
+    | refused _ ↦ "refused" ]
+
+abbrev pub functions_rust :
+    RattleDenotation.Program.Program → Mir.FunctionId → String
+functions_rust _ zero = ""
+functions_rust program (suc n) =
+  functions_rust program n
+    ++ (elim (program.functions n) [ | some f ↦ R.function none n f | none ↦ "" ])
+
+abbrev pub append_ids : List ℕ → List ℕ → List ℕ
+append_ids [] ys = ys
+append_ids (x ∷ xs) ys = x ∷ append_ids xs ys
+
+abbrev pub all_type_ids_from : RattleDenotation.Program.Program → ℕ → List ℕ
+all_type_ids_from _ zero = []
+all_type_ids_from program (suc n) =
+  append_ids (all_type_ids_from program n)
+    (elim (program.functions n) [ | some f ↦ generics_type_ids f.generics | none ↦ [] ])
+
+abbrev pub all_rust : String
+all_rust =
+  elim (compiled tt)
+    [ | accepted ((program, _), _) ↦
+        types_for_ids program.declarations (nub_ids (all_type_ids_from program 64))
+          ++ functions_rust program 64
+    | refused _ ↦ "refused" ]

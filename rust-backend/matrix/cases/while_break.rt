@@ -1,0 +1,1 @@
+fn main() -> u8 { let mut i: u8 = 0; while i < 10u8 { if i == 5u8 { return i; } i = i + 1; } 99 }
