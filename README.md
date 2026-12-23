@@ -20,8 +20,8 @@ Rattle-Svpts/
 ├── skills/         上游 skills/
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
 ├── LOCAL-CHANGES.md   本地相对上游的全部改动
-├── UPSTREAM-README.md / UPSTREAM-AGENTS.md   上游文档
-└── LICENSE / NOTICE   上游 Apache-2.0 许可
+├── Legacy/            上游的根 README / AGENTS / NOTICE
+└── LICENSE            上游 Apache-2.0 许可
 ```
 
 `DevTools/` 与 `TestDemos/` 是这次整理的产物：工具脚本不再散落在各组件根
