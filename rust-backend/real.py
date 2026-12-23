@@ -35,6 +35,18 @@ unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
         Err(_) => -1,
     }
 }
+unsafe fn rattle_arg_byte(i: usize) -> u8 {
+    static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let v = ARGS.get_or_init(|| {
+        let mut b = Vec::new();
+        for a in std::env::args() {
+            b.extend_from_slice(a.as_bytes());
+            b.push(0);
+        }
+        b
+    });
+    if i < v.len() { v[i] } else { 0 }
+}
 unsafe fn rattle_args() -> *mut u8 {
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let v = ARGS.get_or_init(|| {
@@ -87,7 +99,7 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
     ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
-    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n"),
+    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
@@ -259,7 +271,7 @@ def main(source):
     # A system call needs a C entry point, and the C signature differs per
     # platform, so the file carries a shim for the names it uses. The shim uses
     # `libc`, which rustc alone will not find, so the file goes to cargo.
-    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args("))
+    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte("))
     if uses_libc:
         wrapper = SHIM + wrapper
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
