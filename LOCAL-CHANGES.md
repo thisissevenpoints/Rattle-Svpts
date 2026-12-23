@@ -141,7 +141,7 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 有些 bug 在前端（第 3 节），有些在打印器。判断依据是：**前端拒绝，就是前端的 bug；
 前端接受但 Rust 编译不过，就是打印器的 bug。**
 
-打印器（`rust-backend/src/Rust.antt`）修的四处：
+打印器（`rust-backend/src/Rust.antt`）修的六处：
 
 | 问题 | 修法 |
 |---|---|
@@ -149,6 +149,17 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 | `[T; 3]` 打成 `[(); 0]` | term index 是**全局编号**：`< parameter_count` 是参数，`≥` 是表项。`ty`、`type_arg_name`、`const_text`、`term_name_at` 全部减 `parameter_count`。 |
 | 裸指针的 `load` 移动了非 `Copy` 值，Rust 拒绝 | `deref` 打 `::core::ptr::read(::core::ptr::addr_of!(…))`。 |
 | 普通 place 也走 `ptr::read` 时，`closure`/`for_loop` 报 `cannot take address of a temporary` | 只有 `deref` 走 `ptr::read`，普通 place 保持 `unsafe { place }`。 |
+| `[value; n]` 打成 `[value; 0]` —— repeat 的长度在类型里 | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` 从类型里取 `n`。 |
+| 一切 intrinsic 打成 `0` | `Mir.intrinsic (Mir.system_call name) args` 打 `unsafe { name(args) }`，unsafe 计数也计它。 |
+
+### 三个 crate
+
+`real.py` 给程序三个 crate：`core`（marker traits、`Fn`/`FnMut`/`FnOnce`、`Deref`/`Index`/`From`、
+`Option`/`Iterator`/`IntoIterator`/`Range`）、`alloc`（`Box`）、`mystd`（`Vec`）。
+名字不叫 `std` 是因为项目已挂载 `std`（→ `AnTT/lib`），重名会被拒。
+
+`alloc` 里另有一个 `sys` 模块放系统调用声明（`#[system_call]` 只在 crate 名为
+`alloc`/`os`/`std` 时被接受）。
 
 ### `real.py` 里两处硬编码上界
 
@@ -196,7 +207,7 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 
 `matrix` 的 `combined` 是唯一「特性会相遇」的用例：一个程序里同时用结构体+方法、枚举+match、
 递归、多参调用、数组、元组、闭包、for、while、位运算、cast、Box、Vec、裸指针，
-16 类特性，端到端 131，Miri 干净，unsafe 37/37。
+16 类特性，端到端 131，Miri 干净，unsafe 51/51。
 
 ## 6. 一次误判，以及交叉验证的价值
 
@@ -309,9 +320,17 @@ D:\...\real.exe\0\0\0...
   且需要后端的 `input_bounds_id`（=2001）—— 参考前端没有。四种返回类型都被拒
   （`not a type`）。
 
-  所以改用 `system_call` 加一个自定义名字 `rattle_args`（已加进 `Encoding/Lang.antt`
-  的白名单），其 shim 返回 `std::env::args()` 拼成的 4096 字节静态缓冲（`\0` 分隔）。
-  这是本地对上游的一处扩展，因为上游的 `inputs` 只能由后端给。
+  所以改用 `system_call` 加自定义名字。目前白名单里多了四个：
+
+  | 名字 | shim 做什么 |
+  |---|---|
+  | `rattle_args` | `std::env::args()` 拼成的 4096 字节静态缓冲，`\0` 分隔 |
+  | `rattle_arg_byte(i)` | 取上面那个缓冲的第 `i` 个字节 |
+  | `rattle_count(tile)` | 直接给某牌的计数（C 侧解析牌面） |
+  | `rattle_kongs()` | 数 `--kan` |
+
+  这四个都是本地对上游的扩展，理由同上：上游对应的机制要么需要后端
+  （`inputs`），要么在参考前端不可达（指针遍历）。
 
 ## 9. 指针不能走，`[value; n]` 曾经丢掉长度
 
@@ -346,15 +365,18 @@ rvalue ... (Mir.intrinsic (Mir.repeat (Mir.array _ n)) args) =
 3. 跑 `antt nf all_rust`，把 Rust 拿回来；
 4. 写 `program.rs`，调 `rustc`。
 
-`template.antt` 是从 `real.py` 提取的项目。程序用到 `write`/`read`/`rattle_args`/
-`rattle_arg_byte`/`rattle_count`/`rattle_kongs` 时，注入 shim；再补一个 `main`
-调程序自己的 `main`，于是退出码就是它的答案。
+`template.antt` 是从 `real.py` 提取的项目。程序生成代码里出现 `write(` 或
+`rattle_args(` 时，注入 shim（shim 里含 `write`/`read`/`rattle_args`/`rattle_arg_byte`/
+`rattle_count`/`rattle_kongs`）；再补一个 `main` 调程序自己的 `main`，于是退出码
+就是它的答案。
 
 纯 Rust、无依赖，`cargo build --offline` 即可。
 
 路上修掉的实现细节（都已提交）：`antt` 要求文件在库的 `src/` 下；项目 JSON 里
 Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc` 的 `-o` 要绝对
 路径（它的 cwd 是 `build/`）；模板里 Rattle 文本字面量的 `\\n` 要还原成 `\n`。
+
+验证：`rattlec simple.rt -o simple.exe` → 运行返回 42。
 
 ## 11. 还没解决的
 
@@ -364,8 +386,9 @@ Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc`
    pointer"` 拒绝真 `core`：`Names/WrittenTypes.antt` 没有 `macro_type` 分支，库里任何
    宏写的类型都会落到兜底分支。
 2. **泛型类型的字段提到自身参数**（第 4 节末）。
-3. **运行时**。`Intrinsic::system_call`、`map_pages`、`spawn`、`wait`、`wake` 和
+3. **除 `system_call` 之外的 runtime**。`map_pages`、`spawn`、`wait`、`wake` 和
    `library/os` 仍打印为 `0`。需要 `std::fs`/`thread`/`sync`/`alloc`。
+   `system_call` 已经能用（第 8 节）。
 4. **`dyn`、协程、SIMD、原子、函数指针**是占位。
 5. **证明被擦掉**（设计如此）。
 

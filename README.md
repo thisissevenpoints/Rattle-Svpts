@@ -35,7 +35,8 @@ Rattle-Svpts/
 | 位置 | 内容 |
 |---|---|
 | `temp/antt/` | AnTT 的 cargo 产物（`antt.exe` 在 `temp/antt/debug/`）。由 `AnTT/.cargo/config.toml` 的 `target-dir` 指定 |
-| `temp/rattle/` | Rattle 的 x86 构建树（`Rattle/build` 不入库） |
+| `temp/rattle/` | Rattle 的 x86 构建树（尚未构建过，空） |
+| `temp/mahjong/` | `TestDemos/mahjong` 的产物（`mahjong.exe`、`main.rs`） |
 | `temp/rust-backend/out/` | `real.py` / `verify.py` / `run_tests.py` / `matrix/run.py` 生成的 `.rs` 与 `.exe` |
 | `temp/rust-backend/miri/` | Miri 的构建产物。`rust-backend/miri/target` 是指向这里的 junction，因为 cargo-miri 的 runner 把依赖写死在 `<workspace>/target` |
 
@@ -57,7 +58,8 @@ cd rust-backend/rattlec; cargo build --offline
 rattlec.exe input.rt -o output.exe
 ```
 
-它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。挂载路径见 `rust-backend/antt-project.json`。
+它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。中间文件写在输出旁边的 `build/`
+（AnTT 项目、生成的 Rust），挂载路径用绝对路径写在 `build/src/antt-project.json`。
 
 ## 上游实况（背景）
 
