@@ -21,6 +21,28 @@ no dependencies, so `cargo build --offline` is enough.
 * a `main` that calls the program's own `main`, so the binary's exit code is
   its answer.
 
+## The window
+
+    rattlec input.rt --gui
+
+opens a native window instead of an exe. The Rattle side declares the
+controls by name: a function called `label` returns a `u32` of up to four
+characters (big-endian, NUL-padded) that the window shows, and a function
+called `on_run` is what the button calls. So
+
+    fn label() -> u32 { 1919510880u32 }   -- "run"
+    fn on_run() -> u32 { 42u32 }
+    fn main() -> u8 { 0u8 }
+
+shows the line `run` above a button that displays `42`. Without a `label`
+the window shows just the heading, and without `on_run` the button calls
+`main`.
+
+The names come from `Program.function_names`, which the linker fills from
+the item each function was written as. `--names` prints the same table:
+
+    rattlec input.rt --names
+
 ## Limits it inherits
 
 * The program must pass the front end's checks.
