@@ -8,6 +8,8 @@
 //! and a status bar with the last run. Nothing is downloaded; the crates are
 //! already in the local cargo cache.
 
+use std::env;
+
 use eframe::egui;
 use egui::{Color32, RichText};
 
@@ -114,6 +116,16 @@ impl Default for App {
 }
 
 impl App {
+    fn new(selected: usize, tiles: Vec<usize>) -> Self {
+        let mut this = Self::default();
+        this.selected = selected;
+        this.tiles = tiles;
+        if !this.tiles.is_empty() {
+            this.verdict = Some(shanten(&this.tiles));
+        }
+        this
+    }
+
     /// The mahjong panel: a tile picker, the hand, and what it is worth.
     fn mahjong_panel(&mut self, ui: &mut egui::Ui) {
         ui.heading("日麻向听");
@@ -320,7 +332,57 @@ fn shanten(tiles: &[usize]) -> String {
     }
 }
 
+/// "1m1m1m2m3m4m5m6m7m8m9m9m9m" into tile indices.
+fn parse_hand(text: &str) -> Vec<usize> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if !(b'1'..=b'9').contains(&b[i]) {
+            i += 1;
+            continue;
+        }
+        let base = match b[i + 1] {
+            b'm' => 0usize,
+            b'p' => 9,
+            b's' => 18,
+            b'z' => 27,
+            _ => {
+                i += 2;
+                continue;
+            }
+        };
+        out.push(base + (b[i] - b'0') as usize - 1);
+        i += 2;
+    }
+    out
+}
+
 fn main() -> eframe::Result<()> {
+    // A `--hand` argument fills the tiles instead of clicking them: the window
+    // is meant to be used, but a check should not need a mouse.
+    let args: Vec<String> = env::args().skip(1).collect();
+    // `--hand` fills the tiles, `--select` picks a tree entry: a check should
+    // not need a mouse.
+    let mut start = 0usize;
+    let mut tiles_start: Vec<usize> = Vec::new();
+    if let Some(at) = args.iter().position(|a| a == "--select") {
+        if let Some(name) = args.get(at + 1) {
+            start = ENTRIES
+                .iter()
+                .position(|e| e.name == name)
+                .unwrap_or(start);
+        }
+    }
+    let has_select = args.iter().any(|a| a == "--select");
+    if let Some(at) = args.iter().position(|a| a == "--hand") {
+        let text = args.get(at + 1).cloned().unwrap_or_default();
+        if !has_select {
+            println!("{}", shanten(&parse_hand(&text)));
+            return Ok(());
+        }
+        tiles_start = parse_hand(&text);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([820.0, 560.0])
@@ -330,7 +392,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Guienv",
         options,
-        Box::new(|_cc| Ok(Box::new(App::default()))),
+        Box::new(|_cc| Ok(Box::new(App::new(start, tiles_start)))),
     )
 }
 
