@@ -47,6 +47,28 @@ unsafe fn rattle_arg_byte(i: usize) -> u8 {
     });
     if i < v.len() { v[i] } else { 0 }
 }
+fn parse_one(text: &str) -> usize {
+    let b = text.as_bytes();
+    let mut i = 0usize;
+    while i + 1 < b.len() {
+        if (b'1'..=b'9').contains(&b[i]) {
+            let base = match b[i + 1] {
+                b'm' => 0usize,
+                b'p' => 9,
+                b's' => 18,
+                b'z' => 27,
+                _ => {
+                    i += 2;
+                    continue;
+                }
+            };
+            return base + (b[i] - b'0') as usize - 1;
+        }
+        i += 2;
+    }
+    34
+}
+
 unsafe fn rattle_count(tile: usize) -> u8 {
     static COUNTS: std::sync::OnceLock<[u8; 34]> = std::sync::OnceLock::new();
     let c = COUNTS.get_or_init(|| {
@@ -71,9 +93,27 @@ unsafe fn rattle_count(tile: usize) -> u8 {
             }
             i += 2;
         }
+        // A declared kong's tiles are not in the hand: three leave per kong.
+        let mut j = 2usize;
+        while j + 1 < args.len() {
+            if args[j] == "--kan" {
+                let k = parse_one(&args[j + 1]);
+                if k < 34 && c[k] >= 3 {
+                    c[k] -= 3;
+                }
+            }
+            j += 1;
+        }
         c
     });
     if tile < 34 { c[tile] } else { 0 }
+}
+unsafe fn rattle_kongs() -> u8 {
+    let mut n = 0u8;
+    for a in std::env::args() {
+        if a == "--kan" { n += 1; }
+    }
+    n
 }
 unsafe fn rattle_args() -> *mut u8 {
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
@@ -127,7 +167,7 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
     ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
-    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n"),
+    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \\"rattle_kongs\\"]\\npub unsafe fn kongs() -> u8;\\n"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
@@ -299,7 +339,7 @@ def main(source):
     # A system call needs a C entry point, and the C signature differs per
     # platform, so the file carries a shim for the names it uses. The shim uses
     # `libc`, which rustc alone will not find, so the file goes to cargo.
-    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count("))
+    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs("))
     if uses_libc:
         wrapper = SHIM + wrapper
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)

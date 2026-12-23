@@ -68,6 +68,7 @@ fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
 }
 
 fn shanten(c: [u8; 34]) -> i32 { dfs(c, 0usize, 0u8, 0u8, 0u8) }
+fn shanten_k(c: [u8; 34], k: u8) -> i32 { dfs(c, 0usize, k, 0u8, 0u8) }
 
 fn count_pairs(c: [u8; 34]) -> u8 {
   let mut n = 0u8;
@@ -105,8 +106,8 @@ fn kokushi(c: [u8; 34]) -> i32 {
   else { 12i32 - (present as i32) }
 }
 
-fn best_of(c: [u8; 34]) -> i32 {
-  let mut best = shanten(c);
+fn best_of(c: [u8; 34], k: u8) -> i32 {
+  let mut best = shanten_k(c, k);
   let p = chiitoi(c);
   let k = kokushi(c);
   if p < best { best = p; }
@@ -127,6 +128,9 @@ fn put(n: i32) {
     let b = 49u8;
     unsafe { sys::write(1u32, &a, 1usize) };
     unsafe { sys::write(1u32, &b, 1usize) };
+  } else if n < 10i32 {
+    let only = 48u8 + (n as u8);
+    unsafe { sys::write(1u32, &only, 1usize) };
   } else {
     let hi = 48u8 + ((n as u8) / 10u8);
     let lo = 48u8 + ((n as u8) % 10u8);
@@ -139,6 +143,7 @@ fn put(n: i32) {
 
 fn main() -> u8 {
   let c = counts_of();
-  put(best_of(c));
+  let k = unsafe { sys::kongs() };
+  put(best_of(c, k));
   0u8
 }

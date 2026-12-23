@@ -34,8 +34,10 @@ def main():
         raise SystemExit("front end: " + str(real.nf_raw("refusal")))
 
     OUT.mkdir(parents=True, exist_ok=True)
+    fid = int(real.nf_raw("main_id"))
+    wrapper = "\nfn main() { std::process::exit(f%020d() as i32); }\n" % fid
     (OUT / "main.rs").write_bytes(
-        (real.SHIM + "\nuse std::mem::MaybeUninit;\n" + rust).encode("utf-8"))
+        (real.SHIM + "\nuse std::mem::MaybeUninit;\n" + rust + wrapper).encode("utf-8"))
     exe = OUT / "mahjong.exe"
     build = subprocess.run([str(real.RUSTC), "--edition", "2021", str(OUT / "main.rs"),
                             "-o", str(exe)], capture_output=True, text=True,

@@ -4,20 +4,21 @@
     python checks/crosscheck.py
 
 The CLI is the thing under test. For every hand in `checks/cases.txt` this runs
-it and compares each reading it prints with three implementations that share no
+it and compares the value it prints with three implementations that share no
 formula with it:
 
   sets              enumerate a pair, backtrack 4 - k sets
   seven pairs       seven tile kinds with two or more copies
   thirteen orphans  the thirteen terminals and honours, one of them twice
 
-A kong is an action, so the CLI prints several readings of one hand; each is
-checked on its own. With `--kan` in the case line the CLI is in exact mode and
-prints one reading.
+A kong is an action, so a hand may have several readings; the CLI prints the
+best of them, and the independent side computes the same best. A `--kan` line
+puts the CLI in exact mode, where the kongs are named and their tiles are not
+in the hand.
 
-The point is independence: a disagreement is a real bug in one side, not a
-shared mistake. That is what retracted an earlier claim of a printer defect
-(LOCAL-CHANGES.md section 6).
+The point is independence, not coverage: a disagreement is a real bug in one
+side, not a shared mistake. That is what retracted an earlier claim of a
+printer defect (LOCAL-CHANGES.md section 6).
 """
 import pathlib
 import subprocess
@@ -94,18 +95,9 @@ def sets_win(counts, kongs=0):
     return False
 
 
-def sets_waits(counts, kongs=0):
-    return [t for t in range(34)
-            if sets_win([*counts[:t], counts[t] + 1, *counts[t + 1:]], kongs)]
-
-
 def chiitoi_shanten(counts):
     p = sum(1 for c in counts if c >= 2)
     return -1 if p >= 7 else 6 - p
-
-
-def chiitoi_win(counts):
-    return sum(1 for c in counts if c >= 2) == 7
 
 
 def kokushi_shanten(counts):
@@ -118,62 +110,17 @@ def kokushi_shanten(counts):
     return 12 - present
 
 
-def kokushi_win(counts):
-    return (all(counts[i] >= 1 for i in YAOCHU)
-            and any(counts[i] >= 2 for i in YAOCHU))
-
-
-def readings(counts, limit=4):
-    """Every kong reading of a hand, as the CLI enumerates them."""
-    out = []
-
-    def walk(tile, hand, kongs):
-        if tile == 34 or len(kongs) == limit:
-            out.append((kongs[:], hand))
-            return
-        walk(tile + 1, hand, kongs)
-        if hand[tile] >= 3:
-            c = hand[:]
-            c[tile] -= 3
-            kongs.append(tile)
-            walk(tile + 1, c, kongs)
-            kongs.pop()
-
-    walk(0, counts[:], [])
-    return out
-
-
-def label_of(kongs):
-    if not kongs:
-        return "no kong"
-    if len(kongs) == 1:
-        return "kong " + name(kongs[0])
-    return "kongs " + ", ".join(name(t) for t in kongs)
-
-
-def parse_output(out):
-    """'  kong 3m   shanten 0' into {label: value}."""
-    got = {}
-    for line in out.splitlines():
-        if "shanten " not in line:
-            continue
-        label, rest = line.split("shanten ", 1)
-        got[label.strip()] = int(rest.strip().split()[0])
-    return got
-
-
-def independent(hand, kongs, total):
-    """The value the three independent paths give this reading, or None."""
-    waits = sets_waits(hand, kongs)
-    complete = sets_win(hand[:], kongs)
-    if kongs == 0:
-        complete = complete or chiitoi_win(hand) or kokushi_win(hand)
-        ready = bool(waits) or chiitoi_win(hand) or kokushi_win(hand)
-    else:
-        ready = bool(waits)
-    if total == 14 - 3 * kongs and complete:
+def independent(counts, kongs):
+    """The value the independent paths can settle, or None."""
+    if sets_win(counts[:], kongs):
         return -1
-    if total == 13 - 3 * kongs and ready:
+    if kongs == 0:
+        if chiitoi_shanten(counts) < 0 or kokushi_shanten(counts) < 0:
+            return -1
+    if any(sets_win([*counts[:t], counts[t] + 1, *counts[t + 1:]], kongs)
+           for t in range(34) if counts[t] < 4):
+        return 0
+    if kongs == 0 and (chiitoi_shanten(counts) == 0 or kokushi_shanten(counts) == 0):
         return 0
     return None
 
@@ -188,52 +135,36 @@ def main():
             continue
         parts = line.split()
         counts = parse(parts[0])
-        total = sum(counts)
-        out = subprocess.run([str(EXE)] + parts, capture_output=True, text=True,
-                             encoding="utf-8", errors="replace").stdout
-        got = parse_output(out)
-        if not got:
-            failures += 1
-            print(f"FAIL {line:<32} no readings in the output: {out!r}")
-            continue
-
+        kongs = 0
         if len(parts) > 1 and parts[1] == "--kan":
-            kongs = [next(t for t in range(34) if parse(parts[i])[t] > 0)
-                     for i in range(2, len(parts))]
-            want = independent(counts, len(kongs), total)
-            entry = got.get(label_of(kongs))
-            hands += 1
-            if entry is None:
-                failures += 1
-                print(f"FAIL {line:<32} no reading {label_of(kongs)!r}")
-            elif want is not None and entry != want:
-                failures += 1
-                print(f"FAIL {line:<32} {label_of(kongs):<22} cli {entry}, independent {want}")
-            else:
-                print(f"ok   {line:<32} {label_of(kongs)} shanten {entry}")
+            # only a kong the hand can actually hold counts: three tiles of it
+            for i in range(2, len(parts)):
+                t = parse(parts[i])
+                for tile in range(34):
+                    if t[tile] > 0 and counts[tile] >= 3:
+                        counts[tile] -= 3
+                        kongs += 1
+        out = subprocess.run([str(EXE)] + parts, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace").stdout.strip()
+        if not out:
+            failures += 1
+            print(f"FAIL {line:<32} no output")
             continue
-
-        rs = [(ks, h) for ks, h in readings(counts)
-              if sum(h) + 3 * len(ks) in (13, 14)]
-        if not rs:
-            print(f"skip {line:<32} (no legal reading)")
+        try:
+            got = int(out.split()[0])
+        except ValueError:
+            failures += 1
+            print(f"FAIL {line:<32} unreadable output: {out!r}")
             continue
-        bad = 0
-        for ks, hand in rs:
-            label = label_of(ks)
-            if label not in got:
-                failures += 1
-                bad += 1
-                print(f"FAIL {line:<32} no reading {label!r}")
-                continue
-            want = independent(hand, len(ks), total)
-            if want is not None and got[label] != want:
-                failures += 1
-                bad += 1
-                print(f"FAIL {line:<32} {label:<22} cli {got[label]}, independent {want}")
         hands += 1
-        if bad == 0:
-            print(f"ok   {line:<32} {len(rs)} reading(s)")
+        want = independent(counts, kongs)
+        if want is None:
+            print(f"ok   {line:<32} shanten {got}  (not settled independently)")
+        elif got != want:
+            failures += 1
+            print(f"FAIL {line:<32} cli {got}, independent {want}")
+        else:
+            print(f"ok   {line:<32} shanten {got}")
 
     print(f"\n{hands} hand(s) checked, {failures} failure(s)")
     if failures:

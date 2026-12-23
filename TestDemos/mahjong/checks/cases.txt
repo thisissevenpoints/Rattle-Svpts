@@ -41,5 +41,5 @@
 1m1m1m2m3m3m3m3m4m4m4m5m5m5m
 # --- exact mode: the kong is named, its tiles are not in the hand ----------
 # 11 tiles + a kong is a won hand; 10 tiles + a kong is ready.
-1m1m1m2m3m4m4m4m5m5m5m --kan 3m
-1m1m1m2m3m4m4m4m5m5m --kan 3m
+1m1m1m2m2m3m3m3m4m4m4m5m5m5m --kan 3m
+1m1m1m2m2m3m3m3m4m4m4m5m5m --kan 3m

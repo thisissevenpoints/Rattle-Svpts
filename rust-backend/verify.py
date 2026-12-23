@@ -53,6 +53,28 @@ unsafe fn rattle_arg_byte(i: usize) -> u8 {
     });
     if i < v.len() { v[i] } else { 0 }
 }
+fn parse_one(text: &str) -> usize {
+    let b = text.as_bytes();
+    let mut i = 0usize;
+    while i + 1 < b.len() {
+        if (b'1'..=b'9').contains(&b[i]) {
+            let base = match b[i + 1] {
+                b'm' => 0usize,
+                b'p' => 9,
+                b's' => 18,
+                b'z' => 27,
+                _ => {
+                    i += 2;
+                    continue;
+                }
+            };
+            return base + (b[i] - b'0') as usize - 1;
+        }
+        i += 2;
+    }
+    34
+}
+
 unsafe fn rattle_count(tile: usize) -> u8 {
     static COUNTS: std::sync::OnceLock<[u8; 34]> = std::sync::OnceLock::new();
     let c = COUNTS.get_or_init(|| {
@@ -77,9 +99,27 @@ unsafe fn rattle_count(tile: usize) -> u8 {
             }
             i += 2;
         }
+        // A declared kong's tiles are not in the hand: three leave per kong.
+        let mut j = 2usize;
+        while j + 1 < args.len() {
+            if args[j] == "--kan" {
+                let k = parse_one(&args[j + 1]);
+                if k < 34 && c[k] >= 3 {
+                    c[k] -= 3;
+                }
+            }
+            j += 1;
+        }
         c
     });
     if tile < 34 { c[tile] } else { 0 }
+}
+unsafe fn rattle_kongs() -> u8 {
+    let mut n = 0u8;
+    for a in std::env::args() {
+        if a == "--kan" { n += 1; }
+    }
+    n
 }
 unsafe fn rattle_args() -> *mut u8 {
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
@@ -251,7 +291,7 @@ def main():
 
         rust = nf("all_rust")
         fid = int(nf_raw("main_id"))
-        wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
+        wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
         (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
         (TEMP / "rust-backend" / "out" / "verify.rs").write_bytes((rust + wrapper).encode("utf-8"))
         build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "verify.rs"),

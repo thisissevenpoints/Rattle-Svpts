@@ -608,6 +608,10 @@ rvalue g decls (Mir.is_same _ _) = "false"
 rvalue g decls (Mir.size_from _) = "0"
 rvalue g decls (Mir.align_from _) = "1"
 rvalue g decls (Mir.c_function_pointer id) = "f" ++ num_full id
+-- `[value; n]`: the repeat form, whose length lives in the type.
+rvalue g decls (Mir.intrinsic (Mir.repeat (Mir.array _ n)) args) =
+  "[" ++ args_str g args ++ "; " ++ dec n ++ "]"
+rvalue g decls (Mir.intrinsic (Mir.repeat _) args) = "[" ++ args_str g args ++ "; 0]"
 -- A system call names a C library function of the same name. The shim that
 -- defines it is emitted with the file, because the C signature differs per
 -- platform (Linux `write` takes a `size_t`; the Windows CRT's `_write` takes
