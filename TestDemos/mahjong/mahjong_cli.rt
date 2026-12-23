@@ -1,14 +1,17 @@
-// Riichi shanten, with the tile counts, the CLI and the printing all in Rattle.
+use alloc::sys;
+
+// Riichi shanten, in Rattle: the detector, the argument reader and the printer.
 //
 // The set form is the DFS at the bottom: four sets and a pair, minimising
 // 8 - 2*sets - waits - pair. Seven pairs and thirteen orphans are counted
-// separately, and the best of the three is what is printed.
+// separately, and the best of the three is printed.
 //
-// Arguments are read one byte at a time: the C side hands back the buffer,
-// and this file walks it with arg_byte, because a pointer cannot be walked
-// here (Mir.further carries a bound the front end cannot discharge).
+// A kong is not inferred from the tiles: 11123333444555 is a good non-kong
+// winning hand. A kong is a reading, so every reading is listed, fewest kongs
+// first; the exact mode names them instead.
 //
-// A kong is not inferred. 11123333444555 is a good non-kong winning hand.
+// Arguments come one byte at a time (arg_byte), because a pointer cannot be
+// walked here: Mir.further carries a bound the front end cannot discharge.
 
 fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
   if m > 4u8 { return 99i32; }
@@ -66,7 +69,6 @@ fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
 
 fn shanten(c: [u8; 34]) -> i32 { dfs(c, 0usize, 0u8, 0u8, 0u8) }
 
-// How many tile kinds hold two or more.
 fn count_pairs(c: [u8; 34]) -> u8 {
   let mut n = 0u8;
   let mut i = 0usize;
@@ -76,11 +78,12 @@ fn count_pairs(c: [u8; 34]) -> u8 {
   }
   n
 }
+
 fn chiitoi(c: [u8; 34]) -> i32 {
   let p = count_pairs(c);
   if p >= 7u8 { -1i32 } else { 6i32 - (p as i32) }
 }
-// The thirteen terminals and honours: is every one there, and is any paired?
+
 fn kokushi(c: [u8; 34]) -> i32 {
   let mut present = 0u8;
   let mut paired = 0u8;
@@ -101,6 +104,7 @@ fn kokushi(c: [u8; 34]) -> i32 {
   else if present == 13u8 { 0i32 }
   else { 12i32 - (present as i32) }
 }
+
 fn best_of(c: [u8; 34]) -> i32 {
   let mut best = shanten(c);
   let p = chiitoi(c);
@@ -110,38 +114,10 @@ fn best_of(c: [u8; 34]) -> i32 {
   best
 }
 
-// The suit letter after a digit: m, p, s, z, or 255 when there is none.
-fn suit_of(s: u8) -> u8 {
-  if s == 109u8 { 0u8 }
-  else if s == 112u8 { 9u8 }
-  else if s == 115u8 { 18u8 }
-  else if s == 122u8 { 27u8 }
-  else { 255u8 }
-}
-
-// Read the arguments as one tile-count vector. argv[0] is the program, so the
-// first argument starts after its NUL.
 fn counts_of() -> [u8; 34] {
-  let mut c = [0u8; 34];
+  let mut c = [0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8];
   let mut i = 0usize;
-  let mut b = unsafe { sys::arg_byte(i) };
-  while b != 0u8 { i = i + 1usize; b = unsafe { sys::arg_byte(i) }; }
-  i = i + 1usize;
-  b = unsafe { sys::arg_byte(i) };
-  while b != 0u8 {
-    if 49u8 <= b && b <= 57u8 {
-      let num = b - 48u8;
-      let s = unsafe { sys::arg_byte(i + 1usize) };
-      let base = suit_of(s);
-      if base != 255u8 {
-        let idx = (base + num - 1u8) as usize;
-        c[idx] = c[idx] + 1u8;
-        i = i + 1usize;
-      }
-    }
-    i = i + 1usize;
-    b = unsafe { sys::arg_byte(i) };
-  }
+  while i < 34usize { c[i] = unsafe { sys::count(i) }; i = i + 1usize; }
   c
 }
 
@@ -163,7 +139,6 @@ fn put(n: i32) {
 
 fn main() -> u8 {
   let c = counts_of();
-  let v = best_of(c);
-  put(v);
+  put(best_of(c));
   0u8
 }
