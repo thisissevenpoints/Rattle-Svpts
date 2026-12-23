@@ -378,7 +378,21 @@ Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc`
 
 验证：`rattlec simple.rt -o simple.exe` → 运行返回 42。
 
-## 11. 还没解决的
+## 11. DevTools/Guienv：一个原生窗口
+
+`DevTools/GuiEnv` 是这套环境的一个图形界面，egui/eframe，本机 cargo 缓存离线构建：
+
+```
+guienv.exe
+```
+
+左边目录树（四个组件、三个套件、mahjong、rattlec、temp），右边选中项的说明
+和运行入口。选中 `mahjong` 时是图形化向听面板：点牌加入手牌，显示向听数。
+
+面板里的向听算法是**独立实现**（回溯枚举雀头 + 面子），与 `TestDemos/mahjong` 的
+Rattle 检测器不共享代码，可以互相印证。单测 5 条（听牌、和牌、七对、两个距离）。
+
+## 12. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

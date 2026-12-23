@@ -1,0 +1,9 @@
+[package]
+name = "guienv"
+version = "0.1.0"
+edition = "2021"
+description = "A native window onto the Rattle / AnTT working copy"
+
+[dependencies]
+eframe = "0.29"
+egui = "0.29"

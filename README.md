@@ -16,7 +16,7 @@ Rattle-Svpts/
 ├── rust-backend/   新增：MIR → Rust 转译器
 ├── TestDemos/      测试子项目（每个一个目录，与组件平级）
 │   └── mahjong/        日麻向听检测器（整个程序都是 Rattle）
-├── DevTools/       工具脚本（上游解包、同步，以及本次的诊断/构建脚本）
+├── DevTools/       工具脚本（上游解包、同步），以及 Guienv（原生窗口）
 ├── skills/         上游 skills/
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
 ├── LOCAL-CHANGES.md   本地相对上游的全部改动
@@ -60,6 +60,18 @@ rattlec.exe input.rt -o output.exe
 
 它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。中间文件写在输出旁边的 `build/`
 （AnTT 项目、生成的 Rust），挂载路径用绝对路径写在 `build/src/antt-project.json`。
+
+## 图形界面
+
+`DevTools/GuiEnv` 是一个原生窗口（egui/eframe），把这套环境放进一个界面：
+
+```powershell
+cd DevTools/GuiEnv; cargo build --release --offline
+.\target\release\guienv.exe
+```
+
+左边目录树，右边选中项的说明和运行入口。选中 `mahjong` 时是图形化向听面板
+（点牌加入手牌，显示向听），其算法是**独立实现**，与 Rattle 检测器互相印证。
 
 ## 上游实况（背景）
 
