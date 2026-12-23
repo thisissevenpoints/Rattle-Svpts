@@ -392,6 +392,23 @@ guienv.exe
 面板里的向听算法是**独立实现**（回溯枚举雀头 + 面子），与 `TestDemos/mahjong` 的
 Rattle 检测器不共享代码，可以互相印证。单测 5 条（听牌、和牌、七对、两个距离）。
 
+`--select mahjong --hand 1m1m1m2m3m4m5m6m7m8m9m9m9m` 直接打开面板并填好手牌，
+`--hand ...` 单独用则只打印向听后退出 —— 这样验证不需要鼠标。
+
+### 从 Rattle 到原生窗口，还差什么
+
+**A 已经做了**：`rattlec --gui hello.rt` 打开一个原生窗口，窗口里显示 Rattle 程序的
+返回值，一个 run 按钮重新计算。Rattle 写 `fn main() -> u8`，窗口就出来了。
+
+**B（声明控件）还差**：让 Rattle 写 `label("...")` / `button("...")`，而不只是返回一个数。
+障碍是**名字**：Rattle 的 `Function` 没有名字，`Declarations` 里也没有函数表
+（函数在 `Program.functions : FunctionId → Option Function`），所以打印器只能输出 `f<id>`。
+Rattle 侧要声明控件，就得先让打印器把名字带出来。
+
+**C（完整 UI 库）还差**：声明式控件 + 事件回调 + 可变状态。那需要给 Rattle 写一个 UI 库
+（现在 `library/` 里只有 core/alloc/std/os），以及让前端支持事件与闭包捕获。
+* 要真正交互，得先给 Rattle 写一个 UI 库（声明控件 + 事件回调），那是独立的一轮。
+
 ## 12. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽

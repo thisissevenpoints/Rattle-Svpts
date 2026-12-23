@@ -131,16 +131,52 @@ unsafe fn rattle_kongs() -> u8 {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
-        eprintln!("usage: rattlec <input.rt> [-o <output.exe>]");
+        eprintln!("usage: rattlec <input.rt> [-o <output.exe>] [--gui]");
         return ExitCode::from(2);
     }
-    let input = PathBuf::from(&args[0]);
+    let gui = args.iter().any(|a| a == "--gui");
+    let input = match args.iter().find(|a| !a.starts_with('-')) {
+        Some(name) => PathBuf::from(name),
+        None => {
+            eprintln!("usage: rattlec <input.rt> [-o <output.exe>] [--gui]");
+            return ExitCode::from(2);
+        }
+    };
     let output = args
         .iter()
         .position(|a| a == "-o")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from)
         .unwrap_or_else(|| input.with_extension("exe"));
+
+    // `--gui` builds a native window for the program instead of an exe that
+    // prints and exits: the program's own main decides what the window shows.
+    if gui {
+        let dir = match window(&input) {
+            Ok(dir) => dir,
+            Err(message) => {
+                eprintln!("rattlec: {message}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let built = std::process::Command::new("cargo")
+            .args(["build", "--release", "--offline"])
+            .current_dir(&dir)
+            .output();
+        if let Err(e) = built {
+            eprintln!("rattlec: cannot run cargo: {e}");
+            return ExitCode::FAILURE;
+        }
+        let exe = PathBuf::from(dir)
+            .join("target")
+            .join("release")
+            .join("rattle-window.exe");
+        if let Err(e) = std::process::Command::new(exe).spawn() {
+            eprintln!("rattlec: cannot open the window: {e}");
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
 
     match compile(&input, &output) {
         Ok(()) => ExitCode::SUCCESS,
@@ -150,12 +186,14 @@ fn main() -> ExitCode {
         }
     }
 }
-
 fn compile(input: &Path, output: &Path) -> Result<(), String> {
-    let source = fs::read_to_string(input)
-        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
-    // rustc runs with the build directory as its cwd, so an output path must
-    // be absolute to land where the caller asked.
+    let rust = emit(input)?;
+    let root = repo_root();
+    let build = root.join("temp").join("rattlec");
+    fs::create_dir_all(&build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
+    let build = fs::canonicalize(&build).unwrap_or(build);
+    let rs = build.join("program.rs");
+    fs::write(&rs, &rust).map_err(|e| format!("cannot write {}: {e}", rs.display()))?;
     let output = if output.is_absolute() {
         output.to_path_buf()
     } else {
@@ -163,14 +201,22 @@ fn compile(input: &Path, output: &Path) -> Result<(), String> {
             .unwrap_or_else(|_| PathBuf::from("."))
             .join(output)
     };
+    let rustc = rustc_path();
+    run(
+        &rustc,
+        &["--edition", "2021", rs.to_str().unwrap(), "-o", output.to_str().unwrap()],
+        Path::new("."),
+        &[],
+    )?;
+    Ok(())
+}
 
+/// The pipeline up to Rust: the front end, then the printer.
+fn emit(input: &Path) -> Result<String, String> {
+    let source = fs::read_to_string(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
     let root = repo_root();
-    let build = output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("build");
+    let build = root.join("temp").join("rattlec");
     fs::create_dir_all(&build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
     let build = fs::canonicalize(&build).unwrap_or(build);
 
@@ -200,6 +246,16 @@ fn compile(input: &Path, output: &Path) -> Result<(), String> {
         &[],
     )?;
     let rust = unquote(&emitted)?;
+    // the front end answers "refused" through the same channel as the Rust
+    if rust.trim() == "refused" {
+        let why = run(
+            &antt,
+            &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "refusal"],
+            &build,
+            &[],
+        )?;
+        return Err(format!("the front end refused the program: {why}"));
+    }
     let main_id: u64 = run(
         &antt,
         &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "main_id"],
@@ -211,27 +267,105 @@ fn compile(input: &Path, output: &Path) -> Result<(), String> {
     .parse()
     .map_err(|e| format!("cannot read main_id: {e}"))?;
 
-    let rs = build.join("program.rs");
     let shim = if rust.contains("write(") || rust.contains("rattle_args(") {
         format!("{}\n", SHIM)
     } else {
         String::new()
     };
-    let text = format!(
+    // The shell around the program: it calls the program's own main, so the
+    // exit code is its answer.
+    Ok(format!(
         "use std::mem::MaybeUninit;\nuse std::io::Write as _;\n{}{}\nfn main() {{ std::process::exit(f{:020}() as i32); }}\n",
         shim, rust, main_id
-    );
-    fs::write(&rs, text).map_err(|e| format!("cannot write {}: {e}", rs.display()))?;
+    ))
+}
 
-    // 4. rustc
-    let rustc = rustc_path();
-    run(
-        &rustc,
-        &["--edition", "2021", rs.to_str().unwrap(), "-o", output.to_str().unwrap()],
-        Path::new("."),
-        &[],
-    )?;
-    Ok(())
+/// A window for a Rattle program: the program's main decides what it shows.
+///
+/// The Rattle side writes an ordinary `fn main() -> u8`; the printer wraps it
+/// in egui. The layout lives here, in Rust, because a UI library is a large
+/// thing to port and the program's part — what it computes — is what Rattle
+/// is for.
+pub fn window(input: &Path) -> Result<String, String> {
+    let root = repo_root();
+    let build = root.join("temp").join("rattle-window");
+    let src = build.join("src");
+    fs::create_dir_all(&src).map_err(|e| format!("cannot create {}: {e}", src.display()))?;
+
+    // the transpiler emits the program; its own main is what the window runs
+    let program = emit(input)?;
+    let id = main_id_of(input)?;
+    fs::write(src.join("program.rs"), program)
+        .map_err(|e| format!("cannot write program.rs: {e}"))?;
+
+    // a shell that shows the value, and recomputes it on demand
+    let shell = format!(
+        "use std::mem::MaybeUninit;\n\
+         mod program;\n\
+         struct Shell {{ value: i32 }}\n\
+         impl eframe::App for Shell {{\n\
+             fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {{\n\
+                 egui::CentralPanel::default().show(ctx, |ui| {{\n\
+                     ui.heading(\"Rattle window\");\n\
+                     if ui.button(\"run\").clicked() {{\n\
+                         self.value = unsafe {{ program::f{:020}() as i32 }};\n\
+                     }}\n\
+                     ui.label(format!(\"{{}}\", self.value));\n\
+                 }});\n\
+             }}\n\
+         }}\n\
+         fn main() -> eframe::Result<()> {{\n\
+             eframe::run_native(\"Rattle\", eframe::NativeOptions::default(),\n\
+                 Box::new(|_| Ok(Box::new(Shell {{ value: 0 }}))))\n\
+         }}\n",
+        id
+    );
+    fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
+    fs::write(
+        build.join("Cargo.toml"),
+        "[package]\nname = \"rattle-window\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\neframe = \"0.29\"\negui = \"0.29\"\n",
+    )
+    .map_err(|e| format!("cannot write Cargo.toml: {e}"))?;
+    Ok(build.to_string_lossy().into_owned())
+}
+
+/// The id of the program's own main, which the window calls.
+fn main_id_of(input: &Path) -> Result<u64, String> {
+    let source = fs::read_to_string(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let root = repo_root();
+    let build = root.join("temp").join("rattle-window");
+    let src = build.join("src");
+    fs::create_dir_all(&src).map_err(|e| format!("cannot create {}: {e}", src.display()))?;
+    let project = fs::canonicalize(&src)
+        .unwrap_or(src.clone())
+        .join("Real.antt");
+    fs::write(&project, render(&source))
+        .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
+    copy_project(&build, &root)?;
+    let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
+    if !antt.exists() {
+        return Err(format!("{} is missing; build AnTT first", antt.display()));
+    }
+    let out = std::process::Command::new(&antt)
+        .args(["nf", "--step-limit", "400000000", "--memory-limit", "32GiB"])
+        .arg(project.to_str().unwrap())
+        .arg("main_id")
+        .current_dir(&build)
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", antt.display()))?;
+    if !out.status.success() {
+        return Err(format!(
+            "the front end refused {}:\n{}",
+            input.display(),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .trim_matches('"')
+        .parse()
+        .map_err(|e| format!("cannot read main_id: {e}"))
 }
 
 /// The template with the program in place. The program is a text literal in

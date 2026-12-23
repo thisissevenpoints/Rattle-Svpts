@@ -16,3 +16,4 @@ __pycache__/
 .vscode/
 .idea/
 DevTools/GuiEnv/target/
+rust-backend/rattlec/target/
