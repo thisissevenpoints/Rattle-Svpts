@@ -270,17 +270,28 @@ himain = 0
 
 Rattle 源码直接写 stdout，没有手写外壳。
 
+argv 也通：`sys::args()` 给出 `std::env::args()` 的静态缓冲，下列程序把第一个参数
+（可执行文件路径）写到 stdout：
+
+```
+$ python real.py 'use alloc::sys; fn main() -> u8 { let p = unsafe { sys::args() }; unsafe { sys::write(1u32, p, 4096usize) }; 0u8 }'
+D:\...\real.exe\0\0\0...
+```
+
 两个查清的事实：
 
 * `#[system_call]` 不是随便哪个 crate 都能用。`Names/Attributes.antt` 的
   `attributes_of in_core` 只在 crate 名为 `alloc`/`os`/`std`（或 crate 0）时把它
   列入白名单；放在 `mystd` 里会被拒（`an unknown attribute`）。
-* **argv 还不行。** `env::args()` 的底层是 `core::operations::inputs()`
-  （`#[intrinsic = "inputs"]`）。它在 `Encoding/Lang.antt` 的 intrinsic 表里是
-  body 的 `Intrinsic`，**没有 `of_mir` 映射**（只有 `addr`/`with_addr` 等才有），
-  降级发生在 `compiler/body/specs/Intrinsics.antt` 的 `expand inputs`，需要
-  后端的 `input_bounds_id` —— 参考前端没有。实测返回类型换 `usize`/`u8`/
-  `*const u8`/`*const *const u8` 都被拒（`not a type`）。
+* **argv 走一条自己的路。** `env::args()` 的底层是 `core::operations::inputs()`
+  （`#[intrinsic = "inputs"]`），它在 `Encoding/Lang.antt` 里映射到 body 的
+  `Intrinsic`，**没有 `of_mir` 映射**，降级在 `compiler/body/specs/Intrinsics.antt`
+  且需要后端的 `input_bounds_id`（=2001）—— 参考前端没有。四种返回类型都被拒
+  （`not a type`）。
+
+  所以改用 `system_call` 加一个自定义名字 `rattle_args`（已加进 `Encoding/Lang.antt`
+  的白名单），其 shim 返回 `std::env::args()` 拼成的 4096 字节静态缓冲（`\0` 分隔）。
+  这是本地对上游的一处扩展，因为上游的 `inputs` 只能由后端给。
 
 ## 9. 还没解决的
 

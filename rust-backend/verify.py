@@ -41,6 +41,24 @@ unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
         Err(_) => -1,
     }
 }
+unsafe fn rattle_args() -> *mut u8 {
+    static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let v = ARGS.get_or_init(|| {
+        let mut b = vec![0u8; 4096];
+        let mut at = 0usize;
+        for a in std::env::args() {
+            let bytes = a.as_bytes();
+            for &byte in bytes {
+                if at == 4096 { break; }
+                b[at] = byte;
+                at += 1;
+            }
+            if at < 4096 { b[at] = 0; at += 1; }
+        }
+        b
+    });
+    v.as_ptr() as *mut u8
+}
 """
 
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
@@ -193,7 +211,7 @@ def main():
 
         rust = nf("all_rust")
         fid = int(nf_raw("main_id"))
-        wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
+        wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(", "rattle_args(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % fid
         (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
         (TEMP / "rust-backend" / "out" / "verify.rs").write_bytes((rust + wrapper).encode("utf-8"))
         build = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "verify.rs"),

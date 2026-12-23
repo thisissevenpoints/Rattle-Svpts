@@ -42,6 +42,24 @@ unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
         Err(_) => -1,
     }
 }
+unsafe fn rattle_args() -> *mut u8 {
+    static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let v = ARGS.get_or_init(|| {
+        let mut b = vec![0u8; 4096];
+        let mut at = 0usize;
+        for a in std::env::args() {
+            let bytes = a.as_bytes();
+            for &byte in bytes {
+                if at == 4096 { break; }
+                b[at] = byte;
+                at += 1;
+            }
+            if at < 4096 { b[at] = 0; at += 1; }
+        }
+        b
+    });
+    v.as_ptr() as *mut u8
+}
 """
 
 import sys
@@ -90,7 +108,7 @@ def check(name, source):
     if not rust or rust in ("none", "refused") or fid is None:
         return "emit", None
 
-    wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % int(fid)
+    wrapper = ("\n" + SHIM if any(n in rust for n in ("write(", "read(", "rattle_args(")) else "\n") + "use std::mem::MaybeUninit;\nfn main() { println!(\"{}\", f%020d()); }\n" % int(fid)
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
     (TEMP / "rust-backend" / "out" / "case.rs").write_bytes((rust + wrapper).encode("utf-8"))
     built = subprocess.run([str(RUSTC), "--edition", "2021", str(TEMP / "rust-backend" / "out" / "case.rs"),
