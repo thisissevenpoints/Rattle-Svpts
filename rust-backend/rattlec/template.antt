@@ -144,12 +144,41 @@ called_rust program (id ∷ rest) =
       (elim (program.functions id) [ | some f ↦ R.function (some program.declarations) id f | none ↦ "" ]) ])
     ++ called_rust program rest
 
+-- `id=name` for each function, one per line, up to `up_to` of them.
+abbrev pub digits_of : List ℕ → String
+digits_of [] = ""
+digits_of (n ∷ []) = R.num_full n
+digits_of (n ∷ ns) = R.num_full n ++ digits_of ns
+
+
+abbrev pub name_of : Mir.FunctionId → String
+name_of id =
+  elim (compiled tt)
+    [ | accepted ((program, _), _) ↦
+        elim (program.function_names id)
+          [ | some ns ↦ digits_of ns
+          | none ↦ "" ]
+    | refused _ ↦ "" ]
+
+
+abbrev pub names_from :
+    RattleDenotation.Program.Program → Mir.FunctionId → Mir.FunctionId → String
+names_from _ _ zero = ""
+names_from program low (suc high) =
+  names_from program low high
+    ++ (elim (program.functions high)
+          [ | some _ ↦
+              R.num_full high ++ "=" ++ name_of high ++ "\n"
+          | none ↦ "" ])
+
+-- `id=name` for each function, one per line.
 abbrev pub names_rust : String
 names_rust =
   elim (compiled tt)
-    [ | accepted ((program, _), _) ↦ functions_rust program 256
+    [ | accepted ((program, _), _) ↦ names_from program 0 256
     | refused _ ↦ "refused" ]
 
+-- The name of one function, as digits: `view` or `on_run`.
 abbrev pub all_called_from : RattleDenotation.Program.Program → ℕ → List ℕ
 all_called_from _ zero = []
 all_called_from program (suc n) =

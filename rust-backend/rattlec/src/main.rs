@@ -306,28 +306,72 @@ pub fn window(input: &Path) -> Result<String, String> {
     fs::write(src.join("program.rs"), program)
         .map_err(|e| format!("cannot write program.rs: {e}"))?;
 
-    // a shell that shows the value, and recomputes it on demand
-    let shell = format!(
-        "use std::mem::MaybeUninit;\n\
-         mod program;\n\
-         struct Shell {{ value: i32 }}\n\
-         impl eframe::App for Shell {{\n\
-             fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {{\n\
-                 egui::CentralPanel::default().show(ctx, |ui| {{\n\
-                     ui.heading(\"Rattle window\");\n\
-                     if ui.button(\"run\").clicked() {{\n\
-                         self.value = unsafe {{ program::f{:020}() as i32 }};\n\
-                     }}\n\
-                     ui.label(format!(\"{{}}\", self.value));\n\
-                 }});\n\
-             }}\n\
-         }}\n\
-         fn main() -> eframe::Result<()> {{\n\
-             eframe::run_native(\"Rattle\", eframe::NativeOptions::default(),\n\
-                 Box::new(|_| Ok(Box::new(Shell {{ value: 0 }}))))\n\
-         }}\n",
-        id
-    );
+    // the Rattle side declares the controls by name: `label` is a line of text
+    // (a u32 of up to four characters), and `on_run` is the button.
+    let names = emit_names(input)?;
+    let label_id = find_function(&names, "label");
+    let on_run_id = find_function(&names, "on_run");
+    // The label is optional: without a `label` we show the heading alone.
+    let label = match label_id {
+        Some(at) => format!("            ui.label(unsafe {{ decode(program::f{:020}()) }});
+", at),
+        None => String::new(),
+    };
+    let on_run = on_run_id.unwrap_or(id);
+
+    // concat!, not a format string: the pieces carry their own braces
+    let mut pieces: Vec<String> = vec![
+        "use std::mem::MaybeUninit;
+".into(),
+        "mod program;
+".into(),
+        "fn decode(v: u32) -> String {
+".into(),
+        "    let b = [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8];
+".into(),
+        "    b.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
+".into(),
+        "}
+".into(),
+        "struct Shell { value: i32 }
+".into(),
+        "impl eframe::App for Shell {
+".into(),
+        "    fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+".into(),
+        "        egui::CentralPanel::default().show(ctx, |ui| {
+".into(),
+        "            ui.heading(\"Rattle window\");
+".into(),
+    ];
+    pieces.push(label);
+    pieces.push("
+            if ui.button(\"run\").clicked() {
+".into());
+    pieces.push(format!(
+        "                self.value = unsafe {{ program::f{:020}() as i32 }};
+",
+        on_run
+    ));
+    pieces.push("            }
+".into());
+    pieces.push("            ui.label(format!(\"{}\", self.value));
+".into());
+    pieces.push("        });
+".into());
+    pieces.push("    }
+".into());
+    pieces.push("}
+".into());
+    pieces.push("fn main() -> eframe::Result<()> {
+".into());
+    pieces.push("    eframe::run_native(\"Rattle\", eframe::NativeOptions::default(),
+".into());
+    pieces.push("        Box::new(|_| Ok(Box::new(Shell { value: 0 }))))
+".into());
+    pieces.push("}
+".into());
+    let shell = pieces.concat();
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
     fs::write(
         build.join("Cargo.toml"),
@@ -500,6 +544,24 @@ fn rustc_path() -> PathBuf {
 }
 
 /// The Rust for every function, which carries each function's name.
+/// `id=name` for every function, as digits: a name is the decimal codes of its
+/// characters, so `view` is `0118010501010119`.
+fn find_function(names: &str, wanted: &str) -> Option<u64> {
+    let mut digits = String::new();
+    for code in wanted.bytes() {
+        digits.push_str(&code.to_string());
+    }
+    for line in names.lines() {
+        let mut parts = line.splitn(2, '=');
+        let at = parts.next()?.trim();
+        let name = parts.next().unwrap_or("").trim();
+        if name == digits {
+            return at.parse().ok();
+        }
+    }
+    None
+}
+
 fn emit_names(input: &Path) -> Result<String, String> {
     let source = fs::read_to_string(input)
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
