@@ -44,7 +44,7 @@ link system_calls crates =
       function_names = λ id.
           look_up (near id)
             (elim [
-              of_code own _ ↦ some (item crates.items own).name
+              of_code _ _ ↦ some (item crates.items id).name
               | _ ↦ none
             ]);
       statics = filter_map (elim [ of_static it ↦ some it | _ ↦ none ]) crates.definitions;

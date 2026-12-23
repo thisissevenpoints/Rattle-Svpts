@@ -309,6 +309,12 @@ pub fn window(input: &Path) -> Result<String, String> {
     // the Rattle side declares the controls by name: `label` is a line of text
     // (a u32 of up to four characters), and `on_run` is the button.
     let names = emit_names(input)?;
+    // `antt nf` prints the Text with quotes and escaped newlines; the shell
+    // wants the bare lines.
+    let names = names
+        .trim()
+        .trim_matches('"')
+        .replace("\\n", "\n");
     let label_id = find_function(&names, "label");
     let on_run_id = find_function(&names, "on_run");
     // The label is optional: without a `label` we show the heading alone.
@@ -547,9 +553,11 @@ fn rustc_path() -> PathBuf {
 /// `id=name` for every function, as digits: a name is the decimal codes of its
 /// characters, so `view` is `0118010501010119`.
 fn find_function(names: &str, wanted: &str) -> Option<u64> {
+    // Each character is written as a twenty-digit code, so `label` is
+    // `00000000000000000108` for `l`, then `00000000000000000097` for `a`.
     let mut digits = String::new();
     for code in wanted.bytes() {
-        digits.push_str(&code.to_string());
+        digits.push_str(&format!("{code:020}"));
     }
     for line in names.lines() {
         let mut parts = line.splitn(2, '=');
