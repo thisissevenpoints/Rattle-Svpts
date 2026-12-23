@@ -117,13 +117,6 @@ fn_big = fn_at 18446744078004518912
 abbrev pub main_id : Mir.FunctionId
 main_id = elim (compiled tt) [ | accepted ((_, id), _) ↦ id | refused _ ↦ 0 ]
 
-abbrev pub names_rust : String
-names_rust =
-  elim (compiled tt)
-    [ | accepted ((program, _), _) ↦
-        (λ s : String. s) (R.functions_rust program 256)
-    | refused _ ↦ "refused" ]
-
 abbrev pub main_rust : String
 main_rust =
   elim (compiled tt)
@@ -150,6 +143,12 @@ called_rust program (id ∷ rest) =
   (elim (ltb id 256) [ | true ↦ "" | false ↦
       (elim (program.functions id) [ | some f ↦ R.function (some program.declarations) id f | none ↦ "" ]) ])
     ++ called_rust program rest
+
+abbrev pub names_rust : String
+names_rust =
+  elim (compiled tt)
+    [ | accepted ((program, _), _) ↦ functions_rust program 256
+    | refused _ ↦ "refused" ]
 
 abbrev pub all_called_from : RattleDenotation.Program.Program → ℕ → List ℕ
 all_called_from _ zero = []

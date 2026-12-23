@@ -135,6 +135,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let gui = args.iter().any(|a| a == "--gui");
+    let names = args.iter().any(|a| a == "--names");
     let input = match args.iter().find(|a| !a.starts_with('-')) {
         Some(name) => PathBuf::from(name),
         None => {
@@ -148,6 +149,14 @@ fn main() -> ExitCode {
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from)
         .unwrap_or_else(|| input.with_extension("exe"));
+    if names {
+        match emit_names(&input) {
+            Ok(text) => println!("{text}"),
+            Err(message) => eprintln!("rattlec: {message}"),
+        }
+        return ExitCode::SUCCESS;
+    }
+
     // `--gui` builds a native window for the program instead of an exe that
     // prints and exits: the program's own main decides what the window shows.
     if gui {
@@ -488,4 +497,36 @@ fn rustc_path() -> PathBuf {
         }
     }
     PathBuf::from("rustc")
+}
+
+/// The Rust for every function, which carries each function's name.
+fn emit_names(input: &Path) -> Result<String, String> {
+    let source = fs::read_to_string(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let root = repo_root();
+    let build = root.join("temp").join("rattle-window");
+    let src = build.join("src");
+    fs::create_dir_all(&src).map_err(|e| format!("cannot create {}: {e}", src.display()))?;
+    let project = fs::canonicalize(&src)
+        .unwrap_or(src.clone())
+        .join("Real.antt");
+    fs::write(&project, render(&source))
+        .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
+    copy_project(&build, &root)?;
+    let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
+    run(&antt, &["check", project.to_str().unwrap()], &build, &[])?;
+    run(
+        &antt,
+        &[
+            "nf",
+            "--step-limit",
+            "400000000",
+            "--memory-limit",
+            "32GiB",
+            project.to_str().unwrap(),
+            "names_rust",
+        ],
+        &build,
+        &[],
+    )
 }
