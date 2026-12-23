@@ -187,6 +187,8 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 | `rust-backend/run_tests.py`（MIR 语料，16 个手写 MIR 程序） | 16 / 16 |
 | `rust-backend/verify.py`（9 个程序 × 5 道门，含 Miri） | 9 / 9 |
 | `rust-backend/matrix/run.py`（38 个特性用例） | 38 / 38 |
+| `TestDemos/mahjong/checks/crosscheck.py`（23 手、60+ 杠读法） | 23 / 23 |
+| `rattlec simple.rt -o simple.exe` | 跑通，返回 42 |
 | `antt check reference` | 22 库 / 385 模块 / 7289 声明 / 0 not |
 
 五道门：AnTT 前端 verdict → `rustc` → Miri → unsafe 计数（MIR 的 `load`/`store`/`address_of`
@@ -220,22 +222,24 @@ Windows 上 ELF 的 build id 读取器会抱怨，静音它（id 已经是文件
 教训：验证一个"看起来错"的结果，要用**另一条算法路径**，而不是更快地
 下结论。matrix 的 38 个用例全是小函数，这类判断只能靠工具自己。
 
-## 7. TestDemos/mahjong：一个真实工具
+## 7. TestDemos/mahjong：一个真实工具，现在整个都是 Rattle
 
 `TestDemos/mahjong/` 是一条完整链路跑通一个非测试程序的例子：
 Rattle 源码 → 前端 → MIR → Rust → rustc → 原生 exe，读命令行、打印。
+
+**`main.rs`（266 行）已经没有了** —— 检测器、参数解析、杠读法枚举、三种牌型、
+数字打印全在 `mahjong_cli.rt` 里，剩下的 Rust 只有系统调用 shim。
 
 三种牌型，三条路径，取最小值：
 
 | 牌型 | 在哪 | 做法 |
 |---|---|---|
-| 4 面子 + 1 雀头 | `mahjong.rt`（Rattle） | DFS 枚举一切分解，取 `8 - 2×面子 - 搭子 - 雀头` 的最小值 |
-| 七对子 | `main.rs` | 数 ≥2 张的牌种数 |
-| 国士无双 | `main.rs` | 13 种幺九是否齐、是否有对 |
+| 4 面子 + 1 雀头 | `mahjong_cli.rt`（Rattle） | DFS 枚举一切分解，取 `8 - 2×面子 - 搭子 - 雀头` 的最小值 |
+| 七对子 | `mahjong_cli.rt` | 数 ≥2 张的牌种数 |
+| 国士无双 | `mahjong_cli.rt` | 13 种幺九是否齐、是否有对 |
 
 **杠不从牌面推断。** `11123333444555` 是一个完全合理的非杠和牌
 （111 刻 + 234 顺 + 333 刻 + 444 刻 + 55 雀头）—— 看到四张 3m 不代表那是杠。
-
 所以默认模式把一手牌的**每一种读法都列出来**（无杠、单杠、多杠），逐种给出
 向听，按杠数排序；只列规则允许的状态（剩余手牌 + 每杠 3 张 = 13 听或 14 和）。
 `--kan <tile>` 是精确模式：指定杠，其牌不在手牌里，不做推断。
@@ -245,6 +249,14 @@ Rattle 源码 → 前端 → MIR → Rust → rustc → 原生 exe，读命令�
 验证：`checks/crosscheck.py` 运行**最终 exe**，与三条独立路径对拍
 （面子手枚举雀头 + 回溯 4 面子；七对数对子；国士查幺九）。
 用例 23 手，覆盖 60+ 个杠读法，全过；每个读法单独比对。
+
+要让这件事成立，一共加了三个系统调用（都进了 `Encoding/Lang.antt` 的白名单）：
+
+| 名字 | 为什么需要 |
+|---|---|
+| `rattle_args` / `rattle_arg_byte(i)` | 原生 `inputs` intrinsic 需要后端的 `input_bounds_id`，参考前端没有；而指针不能走（见第 9 节） |
+| `rattle_count(tile)` | 让 C 侧解析牌面，Rattle 就不必遍历字符串 |
+| `rattle_kongs()` | 精确模式要认得 `--kan` |
 
 ## 8. 系统调用：Rattle 程序现在能直接 I/O
 
@@ -278,6 +290,14 @@ $ python real.py 'use alloc::sys; fn main() -> u8 { let p = unsafe { sys::args()
 D:\...\real.exe\0\0\0...
 ```
 
+后来又加了两个按索引的入口，因为**指针不能走**：
+
+| 名字 | 作用 | 为什么需要 |
+|---|---|---|
+| `rattle_arg_byte(i)` | 取参数的一个字节 | `p + i` 被拒（`Mir.further` 的边界契约无法为变量下标证明） |
+| `rattle_count(tile)` | 直接给某牌的计数 | 让 C 侧解析牌面，Rattle 就不必遍历字符串 |
+| `rattle_kongs()` | 数 `--kan` | 精确模式要认得杠 |
+
 两个查清的事实：
 
 * `#[system_call]` 不是随便哪个 crate 都能用。`Names/Attributes.antt` 的
@@ -293,29 +313,50 @@ D:\...\real.exe\0\0\0...
   的白名单），其 shim 返回 `std::env::args()` 拼成的 4096 字节静态缓冲（`\0` 分隔）。
   这是本地对上游的一处扩展，因为上游的 `inputs` 只能由后端给。
 
-## 9. 已知边界：递归 + 数组值语义
+## 9. 指针不能走，`[value; n]` 曾经丢掉长度
 
-`TestDemos/mahjong` 想把外壳（266 行 Rust）也搬进 Rattle。拆成小块都能过：
+两条限制，都是实测出来的。
 
-| 组合 | 结果 |
-|---|---|
-| `put`（打印数字） | ✓ `42` |
-| `shanten`（面子手 DFS） | ✓ |
-| `counts_of`（读 argv、累加计数） | ✓ |
-| `shanten` + `put` | ✓ `02` |
-| 两个都返回 `[u8; 34]` 的函数（一个 `while`、一个递归） | ✓ `67` |
-| `shanten` + `counts_of` | **不返回**（不报错，也不结束） |
+**一、指针不能走。** `Mir.further`（`p + i`）带一个边界契约，参考前端无法为一个
+变量下标证明它不越界，所以 `p + i` 被拒（`a bound doesn't hold`）。遍历缓冲
+只能用**按索引的访问器**：`rattle_arg_byte(i)`。
 
-最后一行是本轮卡住的地方。递归函数（`dfs`，参数含 `[u8; 34]`）与返回
-`[u8; 34]` 的 `while` 循环同在一个文件时，前端不给出答案 —— 不是拒绝，也不是
-报错，而是停在那里。`mahjong.rt`（同样有这个 DFS）能跑，差别只在多了
-`counts_of`。
+**二、`[value; n]` 曾经被打成 `[value; 0]`。** `repeat` 的长度在**类型**里
+（`Mir.repeat (Mir.array _ n)`），打印器只读了值。现在它从类型里取 `n`：
 
-所以 `TestDemos/mahjong` 的可执行版本仍由 `main.rs` 提供（23/23 对拍通过），
-`mahjong.rt` 里的构件是齐的（`ed8ef867d`），但拼不成一个可构建的整体。要继续
-得看前端 elaboration 的中间状态，而不是继续调打印器。
+```
+rvalue ... (Mir.intrinsic (Mir.repeat (Mir.array _ n)) args) =
+  "[" ++ args_str g args ++ "; " ++ dec n ++ "]"
+```
 
-## 10. 还没解决的
+第 9 节原先记的「递归 + 数组值语义卡住」也是这一类：`mahjong_cli.rt` 之所以
+一开始编译不了，真实原因只是**漏了 `use alloc::sys;`**。找到之后，同一个
+文件里递归 DFS、`[u8; 34]` 参数与返回、`while` 循环就一起工作了。
+
+## 10. `rust-backend/rattlec`：一条命令编译 Rattle
+
+`rattlec input.rt -o output.exe` —— 同一条链路，现在是一个程序：
+
+    Rattle 源码 → AnTT 前端 → MIR → Rust 打印器 → rustc → 原生 exe
+
+它做的四件事：
+
+1. 把源码渲染进 `template.antt`（`__SOURCE__` 处），写到输出旁边的 `build/`；
+2. 跑 `antt check`；
+3. 跑 `antt nf all_rust`，把 Rust 拿回来；
+4. 写 `program.rs`，调 `rustc`。
+
+`template.antt` 是从 `real.py` 提取的项目。程序用到 `write`/`read`/`rattle_args`/
+`rattle_arg_byte`/`rattle_count`/`rattle_kongs` 时，注入 shim；再补一个 `main`
+调程序自己的 `main`，于是退出码就是它的答案。
+
+纯 Rust、无依赖，`cargo build --offline` 即可。
+
+路上修掉的实现细节（都已提交）：`antt` 要求文件在库的 `src/` 下；项目 JSON 里
+Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc` 的 `-o` 要绝对
+路径（它的 cwd 是 `build/`）；模板里 Rattle 文本字面量的 `\\n` 要还原成 `\n`。
+
+## 11. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
@@ -336,4 +377,6 @@ D:\...\real.exe\0\0\0...
 cd D:\simpletasks\anthropic-repos\AnTT; cargo build -p antt
 cd ..\rust-backend; python run_tests.py; python verify.py
 cd matrix; python run.py
+cd ..\rattlec; cargo build --offline
+cd ..\TestDemos\mahjong; python build.py; python checks/crosscheck.py
 ```

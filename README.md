@@ -4,7 +4,8 @@
 `3237c1496bb7566637d2bacf51c67d8c984d4e56`）。fork 只是标明来源；本库的内容按**本地工作副本的形式**
 组织，不看上游的 monorepo 布局。
 
-本地相对上游的全部改动（AnTT 的 Windows 移植、8 个修复、新增的 `rust-backend/`）逐条记在
+本地相对上游的全部改动（AnTT 的 Windows 移植、8 个修复、新增的 `rust-backend/` 与
+`rattlec`）逐条记在
 [`LOCAL-CHANGES.md`](LOCAL-CHANGES.md)。四个项目各自的提交历史都保留在本库中。
 
 ```
@@ -14,7 +15,7 @@ Rattle-Svpts/
 ├── x86-model/      x86-model/ 的内容   （上游子树）
 ├── rust-backend/   新增：MIR → Rust 转译器
 ├── TestDemos/      测试子项目（每个一个目录，与组件平级）
-│   └── mahjong/        日麻向听检测器（算法用 Rattle，CLI 外壳用 Rust）
+│   └── mahjong/        日麻向听检测器（整个程序都是 Rattle）
 ├── DevTools/       工具脚本（上游解包、同步，以及本次的诊断/构建脚本）
 ├── skills/         上游 skills/
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
@@ -47,6 +48,13 @@ cd rust-backend
 python run_tests.py       # 16/16   MIR 语料
 python verify.py          # 9/9     五道门，含 Miri
 cd matrix; python run.py  # 38/38   每个特性一个程序
+```
+
+或者用 `rattlec`，一条命令从源码到 exe：
+
+```powershell
+cd rust-backend/rattlec; cargo build --offline
+rattlec.exe input.rt -o output.exe
 ```
 
 它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。挂载路径见 `rust-backend/antt-project.json`。

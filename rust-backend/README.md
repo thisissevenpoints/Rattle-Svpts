@@ -53,6 +53,15 @@ python real.py 'fn main() -> u8 { 42 }'   # any one program, end to end
 
 Current state: **MIR 16/16, verify 9/9, matrix 38/38.**
 
+`rattlec/` holds the same pipeline as a program:
+
+```powershell
+cd rattlec; cargo build --offline
+rattlec.exe input.rt -o output.exe
+```
+
+It writes its intermediate files under `build/` beside the output.
+
 `real.py` writes `src/Real.antt` (a project that calls `RattleReference.Program.Crates.compile`),
 runs `antt nf` to get the Rust, writes `out/real.rs`, builds it with `rustc`, and runs it. It
 takes the program as one argument:
@@ -71,6 +80,7 @@ python real.py 'use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v
 | `verify.py` | nine programs through five gates, Miri included. |
 | `matrix/` | 38 small Rattle programs, one per feature. See `matrix/README.md`. |
 | `miri/` | a Cargo crate the generated Rust is dropped into, so `cargo miri run` can check it. |
+| `rattlec/` | the same pipeline as a program: `rattlec input.rt -o output.exe`. No dependencies. |
 | `antt-project.json` | the project: mounts `RattleReference`, `RattleLanguage`, `RattleDenotation`, `RattleTrees`, `std`, `native`. |
 
 ## The three crates a program is compiled against
@@ -218,6 +228,8 @@ departure from upstream. The authoritative list of commits is `LOCAL-CHANGES.md`
 | `[T; 3]` printed as `[(); 0]` | a term index is global: below `parameter_count` it names a parameter, at or above it a table term. `ty`, `type_arg_name`, `const_text` and `term_name_at` all subtract `parameter_count`. |
 | a raw-pointer `load` moved a non-`Copy` value, which Rust refuses | print `::core::ptr::read(::core::ptr::addr_of!(…))` for a `deref`, and a plain `unsafe { … }` otherwise (the plain form is required: `&raw mut` of a temporary is rejected, which is what broke `closure` and `for_loop`). |
 | `Fn::from` / `Fn::call` methods printed by their trait | print the `Fn`/`FnMut`/`FnOnce` call form. |
+| `[value; n]` printed as `[value; 0]` — the repeat's length lives in the type | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` now reads `n` out of the type. |
+| a system call printed as `0` | `Mir.intrinsic (Mir.system_call name) args` prints `unsafe { name(args) }`, over a shim on `std::io`; the unsafe count counts it. |
 
 ### Hard-coded bounds in `real.py`
 
