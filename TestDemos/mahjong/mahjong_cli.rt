@@ -1,0 +1,169 @@
+// Riichi shanten, with the tile counts, the CLI and the printing all in Rattle.
+//
+// The set form is the DFS at the bottom: four sets and a pair, minimising
+// 8 - 2*sets - waits - pair. Seven pairs and thirteen orphans are counted
+// separately, and the best of the three is what is printed.
+//
+// Arguments are read one byte at a time: the C side hands back the buffer,
+// and this file walks it with arg_byte, because a pointer cannot be walked
+// here (Mir.further carries a bound the front end cannot discharge).
+//
+// A kong is not inferred. 11123333444555 is a good non-kong winning hand.
+
+fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
+  if m > 4u8 { return 99i32; }
+  if m + d + h > 5u8 { return 99i32; }
+  if i >= 34usize {
+    let cap = if 4u8 > m { 4u8 - m } else { 0u8 };
+    let dm = if d < cap { d } else { cap };
+    return 8i32 - 2i32 * (m as i32) - (dm as i32) - (h as i32);
+  }
+  let ci = c[i];
+  if ci == 0u8 { return dfs(c, i + 1usize, m, d, h); }
+  let mut best = dfs(c, i + 1usize, m, d, h);
+  let num = i % 9usize;
+  let is_suit = i < 27usize;
+  if ci >= 3u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 3u8;
+    let v = dfs(c2, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && c[i + 1usize] > 0u8 && c[i + 2usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 1usize] = c2[i + 1usize] - 1u8;
+    c2[i + 2usize] = c2[i + 2usize] - 1u8;
+    let v = dfs(c2, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if ci >= 2u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 2u8;
+    if h == 0u8 {
+      let v = dfs(c2, i, m, d, 1u8);
+      if v < best { best = v; }
+    }
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 7usize && c[i + 1usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 1usize] = c2[i + 1usize] - 1u8;
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && c[i + 2usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 2usize] = c2[i + 2usize] - 1u8;
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  best
+}
+
+fn shanten(c: [u8; 34]) -> i32 { dfs(c, 0usize, 0u8, 0u8, 0u8) }
+
+// How many tile kinds hold two or more.
+fn count_pairs(c: [u8; 34]) -> u8 {
+  let mut n = 0u8;
+  let mut i = 0usize;
+  while i < 34usize {
+    if c[i] >= 2u8 { n = n + 1u8; }
+    i = i + 1usize;
+  }
+  n
+}
+fn chiitoi(c: [u8; 34]) -> i32 {
+  let p = count_pairs(c);
+  if p >= 7u8 { -1i32 } else { 6i32 - (p as i32) }
+}
+// The thirteen terminals and honours: is every one there, and is any paired?
+fn kokushi(c: [u8; 34]) -> i32 {
+  let mut present = 0u8;
+  let mut paired = 0u8;
+  let mut i = 0usize;
+  while i < 13usize {
+    let idx = if i == 0usize { 0usize }
+      else if i == 1usize { 8usize }
+      else if i == 2usize { 9usize }
+      else if i == 3usize { 17usize }
+      else if i == 4usize { 18usize }
+      else if i == 5usize { 26usize }
+      else { 21usize + i };
+    if c[idx] > 0u8 { present = present + 1u8; }
+    if c[idx] >= 2u8 { paired = 1u8; }
+    i = i + 1usize;
+  }
+  if present == 13u8 && paired == 1u8 { -1i32 }
+  else if present == 13u8 { 0i32 }
+  else { 12i32 - (present as i32) }
+}
+fn best_of(c: [u8; 34]) -> i32 {
+  let mut best = shanten(c);
+  let p = chiitoi(c);
+  let k = kokushi(c);
+  if p < best { best = p; }
+  if k < best { best = k; }
+  best
+}
+
+// The suit letter after a digit: m, p, s, z, or 255 when there is none.
+fn suit_of(s: u8) -> u8 {
+  if s == 109u8 { 0u8 }
+  else if s == 112u8 { 9u8 }
+  else if s == 115u8 { 18u8 }
+  else if s == 122u8 { 27u8 }
+  else { 255u8 }
+}
+
+// Read the arguments as one tile-count vector. argv[0] is the program, so the
+// first argument starts after its NUL.
+fn counts_of() -> [u8; 34] {
+  let mut c = [0u8; 34];
+  let mut i = 0usize;
+  let mut b = unsafe { sys::arg_byte(i) };
+  while b != 0u8 { i = i + 1usize; b = unsafe { sys::arg_byte(i) }; }
+  i = i + 1usize;
+  b = unsafe { sys::arg_byte(i) };
+  while b != 0u8 {
+    if 49u8 <= b && b <= 57u8 {
+      let num = b - 48u8;
+      let s = unsafe { sys::arg_byte(i + 1usize) };
+      let base = suit_of(s);
+      if base != 255u8 {
+        let idx = (base + num - 1u8) as usize;
+        c[idx] = c[idx] + 1u8;
+        i = i + 1usize;
+      }
+    }
+    i = i + 1usize;
+    b = unsafe { sys::arg_byte(i) };
+  }
+  c
+}
+
+fn put(n: i32) {
+  if n < 0i32 {
+    let a = 45u8;
+    let b = 49u8;
+    unsafe { sys::write(1u32, &a, 1usize) };
+    unsafe { sys::write(1u32, &b, 1usize) };
+  } else {
+    let hi = 48u8 + ((n as u8) / 10u8);
+    let lo = 48u8 + ((n as u8) % 10u8);
+    unsafe { sys::write(1u32, &hi, 1usize) };
+    unsafe { sys::write(1u32, &lo, 1usize) };
+  }
+  let nl = 10u8;
+  unsafe { sys::write(1u32, &nl, 1usize) };
+}
+
+fn main() -> u8 {
+  let c = counts_of();
+  let v = best_of(c);
+  put(v);
+  0u8
+}
