@@ -1,0 +1,10 @@
+[package]
+name = "rattlec"
+version = "0.1.0"
+edition = "2021"
+description = "Rattle -> native: drives the AnTT front end and the MIR-to-Rust printer, then rustc"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
