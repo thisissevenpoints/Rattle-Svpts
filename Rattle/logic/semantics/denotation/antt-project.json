@@ -6,6 +6,7 @@
     "RattleLanguage": "../language",
     "RattleTrees": "../trees",
     "native": "../../../../AnTT/lib/native",
+    "text": "../../../../AnTT/lib/native-text",
     "std": "../../../../AnTT/lib"
   },
   "native-extensions": ["nat", "char", "string"]

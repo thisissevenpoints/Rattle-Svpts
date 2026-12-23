@@ -117,6 +117,13 @@ fn_big = fn_at 18446744078004518912
 abbrev pub main_id : Mir.FunctionId
 main_id = elim (compiled tt) [ | accepted ((_, id), _) ↦ id | refused _ ↦ 0 ]
 
+abbrev pub names_rust : String
+names_rust =
+  elim (compiled tt)
+    [ | accepted ((program, _), _) ↦
+        (λ s : String. s) (R.functions_rust program 256)
+    | refused _ ↦ "refused" ]
+
 abbrev pub main_rust : String
 main_rust =
   elim (compiled tt)

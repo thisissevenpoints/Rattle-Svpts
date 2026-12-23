@@ -3,6 +3,7 @@
 
 -- A whole program, and the tree that each call enters.
 
+from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDenotation.Denotation use denotation, reserving
 from RattleDenotation.Operations use Call, Invocation, Op, call, for_frame
@@ -19,6 +20,9 @@ from std.Option use Option, none, some
 pub record Program : Type 0 where
   pub declarations : Declarations
   pub functions : FunctionId → Option Function
+  -- Which name each function was written under. MIR names no function, so a
+  -- caller that wants to say what it is calling has to get it from here.
+  pub function_names : FunctionId → Option (List ℕ)
   pub statics : List Static
   pub system_calls : (name : String) → Option SystemCall
   -- What a function with no MIR does. Foreign code is any tree, so it can use memory and call back.

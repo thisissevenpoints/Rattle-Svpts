@@ -148,7 +148,6 @@ fn main() -> ExitCode {
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from)
         .unwrap_or_else(|| input.with_extension("exe"));
-
     // `--gui` builds a native window for the program instead of an exe that
     // prints and exits: the program's own main decides what the window shows.
     if gui {
