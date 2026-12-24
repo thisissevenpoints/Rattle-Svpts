@@ -311,13 +311,30 @@ abbrev mutual
   constant_text (Mir.table_constant witness) = "0"
   constant_text (Mir.static_constant id offset) = "S" ++ num_full id
 
--- Every static, as Rust. A string's array gets a NUL on the end, so a reader
--- can walk it without being told its length.
+-- A string's array carries a NUL on the end, so a reader can walk it without
+-- being told its length. That means the type grows by one too.
+abbrev pub constants_len : Mir.Constants → ℕ
+constants_len Mir.no_constants = 0
+constants_len (Mir.next_constant c cs) = 1 + constants_len cs
+
+
+-- The type comes from the initial value, because `Static.type` is a
+-- keyword-named field and reading it by name does not work.
+abbrev pub static_type_of : Mir.Constant → String
+static_type_of (Mir.aggregate_constant element variant cs) =
+  "[u8; " ++ dec (constants_len cs + 1) ++ "]"
+static_type_of c = "[]"
+
+abbrev pub static_value : Mir.Constant → String
+static_value (Mir.aggregate_constant ty variant cs) = "[" ++ constants_text cs ++ ", 0]"
+static_value c = constant_text c
+
+-- Every static, as Rust.
 abbrev pub statics_rust : List Mir.Static → String
 statics_rust [] = ""
 statics_rust (s ∷ rest) =
-  "static S" ++ num_full s.id ++ ": " ++ ty (record { parameter_count = 0; terms = s.terms }) s.type
-    ++ " = " ++ constant_text s.initial ++ ";\n"
+  "static S" ++ num_full s.id ++ ": " ++ static_type_of s.initial
+    ++ " = " ++ static_value s.initial ++ ";\n"
     ++ statics_rust rest
 
 abbrev pub args_str : Mir.Generics → List Mir.Operand → String

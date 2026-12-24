@@ -136,7 +136,8 @@ pub fn ui_clear() { unsafe { UI.clear() } }
 pub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }
 // A text, NUL-terminated in the static the program points at: the length goes
 // first, then the bytes, so the shell can read either.
-unsafe fn ui_text(s: *mut u8) {
+unsafe fn ui_text(s: __REF_STR__) {
+    let s = s.f0000 as *const u8;
     let mut n = 0usize;
     while *s.add(n) != 0 { n += 1; }
     UI.extend_from_slice(&(n as u32).to_le_bytes());
@@ -291,8 +292,23 @@ fn emit(input: &Path) -> Result<String, String> {
     .parse()
     .map_err(|e| format!("cannot read main_id: {e}"))?;
 
+    // `&str` is a one-field wrapper around a pointer; its type id has to be
+    // found by shape, because the front end hands back a Program, not the
+    // item table the name lives in.
+    let ref_str: u64 = run(
+        &antt,
+        &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "ref_str_id"],
+        &build,
+        &[],
+    )?
+    .trim()
+    .trim_matches('"')
+    .parse()
+    .map_err(|e| format!("cannot read ref_str_id: {e}"))?;
+    let shim_text = SHIM.replace("__REF_STR__", &format!("T{ref_str:020}"));
+
     let shim = if rust.contains("write(") || rust.contains("rattle_args(") || rust.contains("ui_push(") {
-        format!("{}\n", SHIM)
+        format!("{shim_text}\n")
     } else {
         String::new()
     };
@@ -362,24 +378,10 @@ mod program;
 
 #[derive(Clone)]
 enum Control {
+    Text(String),
+    Heading(String),
     Value(u32),
-    Button(u32),
-    Checkbox(u32, bool),
-    Heading,
-    Separator,
-    Slot(u32),
-}
-
-// The words the shell owns. A program says which one it means.
-fn word_of(k: u32) -> &'static str {
-    match k {
-        0 => "count",
-        1 => "total",
-        2 => "step",
-        3 => "mode",
-        4 => "state",
-        _ => "value",
-    }
+    Button(String, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -391,6 +393,14 @@ fn word(bytes: &[u8], at: &mut usize) -> u32 {
     u32::from_le_bytes(b)
 }
 
+fn text(bytes: &[u8], at: &mut usize) -> String {
+    let n = word(bytes, at) as usize;
+    let end = (*at + n).min(bytes.len());
+    let s = String::from_utf8_lossy(&bytes[*at..end]).into_owned();
+    *at = end;
+    s
+}
+
 fn parse(bytes: &[u8]) -> Vec<Control> {
     let mut out = Vec::new();
     let mut at = 0usize;
@@ -398,16 +408,14 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
         let kind = bytes[at];
         at += 1;
         match kind {
-            0 => out.push(Control::Value(word(bytes, &mut at))),
-            1 => out.push(Control::Button(word(bytes, &mut at))),
-            2 => {
-                let id = word(bytes, &mut at);
-                let on = word(bytes, &mut at);
-                out.push(Control::Checkbox(id, on != 0));
+            0 => out.push(Control::Text(text(bytes, &mut at))),
+            3 => out.push(Control::Heading(text(bytes, &mut at))),
+            2 => out.push(Control::Value(word(bytes, &mut at))),
+            1 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                out.push(Control::Button(t, i));
             }
-            3 => out.push(Control::Heading),
-            4 => out.push(Control::Separator),
-            5 => out.push(Control::Slot(word(bytes, &mut at))),
             _ => break,
         }
     }
@@ -446,27 +454,18 @@ impl eframe::App for Shell {
             ui.heading("Rattle window");
             for c in controls {
                 match c {
-                    Control::Heading => {
-                        ui.heading("Rattle window");
+                    Control::Heading(t) => {
+                        ui.heading(t);
                     }
-                    Control::Separator => {
-                        ui.separator();
+                    Control::Text(t) => {
+                        ui.label(t);
                     }
                     Control::Value(n) => {
                         ui.label(format!("{}", n));
                     }
-                    Control::Slot(k) => {
-                        ui.label(word_of(k));
-                    }
-                    Control::Button(id) => {
-                        if ui.button(format!("#{}", id)).clicked() {
-                            clicked = Some(id);
-                        }
-                    }
-                    Control::Checkbox(id, on) => {
-                        let mut flag = on;
-                        if ui.checkbox(&mut flag, format!("#{}", id)).changed() {
-                            clicked = Some(id);
+                    Control::Button(t, i) => {
+                        if ui.button(t).clicked() {
+                            clicked = Some(i);
                         }
                     }
                 }

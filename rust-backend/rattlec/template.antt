@@ -10,6 +10,7 @@ from RattleReference.Names.Items use EffortConfig
 from RattleReference.Prelude use Result, accepted, none, refused, some, suc, text, zero
 from RattleReference.Prelude.Failures use Failure, internal_error, invalid, no_fuel, undecided
 use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Declarations
 use RattleReference.Program.Crates as Crates
 from RustBackend.Rust use called_function, generics_type_ids, nub_ids, types_for_ids, unsafe_ops_function
 use RustBackend.Rust as R
@@ -44,7 +45,7 @@ mystd_crate = record { name = text "mystd"; dependencies = [ text "core" ]; file
 abbrev pub ui_crate : Crate
 ui_crate = record { name = text "ui"; dependencies = [ text "alloc" ]; files = [
     ([], text "#![total]\\n\\npub mod ui;\\n"),
-    ([ text "ui" ], text "use alloc::sys;\\n\\npub fn push(b: u8) { unsafe { sys::ui_push(b) }; }\\n\\npub fn word(n: u32) {\\n  push(n as u8);\\n  push((n / 256u32) as u8);\\n  push((n / 65536u32) as u8);\\n  push((n / 16777216u32) as u8);\\n}\\n\\npub fn slot(k: u32) { push(5u8); word(k); }\\npub fn heading() { push(3u8); }\\npub fn separator() { push(4u8); }\\npub fn value(n: u32) { push(0u8); word(n); }\\npub fn button(id: u32) { push(1u8); word(id); }\\npub fn checkbox(id: u32, on: u32) { push(2u8); word(id); word(on); }")
+    ([ text "ui" ], text "use alloc::sys;\\n\\npub fn push(b: u8) { unsafe { sys::ui_push(b) }; }\\n\\npub fn word(n: u32) {\\n  push(n as u8);\\n  push((n / 256u32) as u8);\\n  push((n / 65536u32) as u8);\\n  push((n / 16777216u32) as u8);\\n}\\n\\npub fn text(s: &str) { push(0u8); unsafe { sys::ui_text(s) }; }\\npub fn heading(s: &str) { push(3u8); unsafe { sys::ui_text(s) }; }\\npub fn button(s: &str, id: u32) { push(1u8); unsafe { sys::ui_text(s) }; word(id); }\\npub fn value(n: u32) { push(2u8); word(n); }")
   ] }
 
 abbrev pub prog_crate : Crate
@@ -198,11 +199,31 @@ all_type_ids_from program (suc n) =
   append_ids (all_type_ids_from program n)
     (elim (program.functions n) [ | some f ↦ generics_type_ids f.generics | none ↦ [] ])
 
+-- The type `&str` is named after: the first one whose only field is a raw
+-- pointer. `Crates.compile` hands back a Program, not the item table, so the
+-- id has to be found by shape rather than by name.
+abbrev pub scan_ref_str : Declarations → ℕ → ℕ → ℕ
+scan_ref_str decls i zero = 0
+scan_ref_str decls i (suc fuel) =
+  elim (decls.types i) [
+    | some d ↦
+        elim d.variants [
+          | (Mir.raw_pointer ∷ []) ∷ [] ↦ i
+          | _ ↦ scan_ref_str decls (i + 1) fuel ]
+    | none ↦ scan_ref_str decls (i + 1) fuel ]
+
+abbrev pub ref_str_id : ℕ
+ref_str_id =
+  elim (compiled tt)
+    [ | accepted ((program, _), _) ↦ scan_ref_str program.declarations 0 64
+    | refused _ ↦ 0 ]
+
+
 abbrev pub all_rust : String
 all_rust =
   elim (compiled tt)
     [ | accepted ((program, _), _) ↦
-        types_for_ids program.declarations (nub_ids (all_type_ids_from program 256))
+        types_for_ids program.declarations (ref_str_id ∷ nub_ids (all_type_ids_from program 256))
           ++ R.statics_rust program.statics
           ++ functions_rust program 256
           ++ called_rust program (nub_ids (all_called_from program 256))
