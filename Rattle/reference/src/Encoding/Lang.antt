@@ -109,7 +109,7 @@ intrinsics =
         -- the host's arguments, which the backend's `inputs` intrinsic would give
         "rattle_args", "rattle_arg_byte", "rattle_count", "rattle_kongs",
         -- the window's control stream, which the shell reads
-        "ui_push" ]
+        "ui_push", "ui_text" ]
 
 abbrev pub intrinsic_of : Item → Option Intrinsic
 intrinsic_of it =

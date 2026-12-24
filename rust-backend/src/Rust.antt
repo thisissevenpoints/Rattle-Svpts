@@ -284,9 +284,41 @@ const_str g (Mir.int i) bits =
     | false ↦ "(" ++ num_full bits ++ " as " ++ int_ty i ++ ")" ]
 const_str g t bits = "(" ++ num_full bits ++ " as " ++ ty g t ++ ")"
 
+-- A constant argument lives in the generics' terms, as `const_term n`.
+abbrev pub const_value_text : Mir.Generics → Mir.TermIndex → String
+const_value_text g i =
+  elim (nth_term i g.terms) [
+    | some (Mir.const_term n) ↦ num_full n
+    | _ ↦ "0" ]
+
 abbrev pub operand : Mir.Generics → Mir.Operand → String
 operand g (Mir.copy l) = "l" ++ num l
 operand g (Mir.constant t bits) = const_str g t bits
+
+-- A static's initial value as Rust. A string literal is one of these: a
+-- `[u8; n]` holding the bytes, which the program then points at.
+abbrev mutual
+  pub constants_text : Mir.Constants → String
+  constants_text Mir.no_constants = ""
+  constants_text (Mir.next_constant c cs) =
+    constant_text c ++ (elim cs [ | Mir.no_constants ↦ "" | _ ↦ ", " ]) ++ constants_text cs
+
+  pub constant_text : Mir.Constant → String
+  constant_text (Mir.scalar_constant ty bits) = num_full bits
+  constant_text (Mir.aggregate_constant ty variant cs) = "[" ++ constants_text cs ++ "]"
+  constant_text (Mir.repeat_constant ty n e) = "[" ++ constant_text e ++ "; " ++ num n ++ "]"
+  constant_text (Mir.function_constant id terms) = "f" ++ num_full id
+  constant_text (Mir.table_constant witness) = "0"
+  constant_text (Mir.static_constant id offset) = "S" ++ num_full id
+
+-- Every static, as Rust. A string's array gets a NUL on the end, so a reader
+-- can walk it without being told its length.
+abbrev pub statics_rust : List Mir.Static → String
+statics_rust [] = ""
+statics_rust (s ∷ rest) =
+  "static S" ++ num_full s.id ++ ": " ++ ty (record { parameter_count = 0; terms = s.terms }) s.type
+    ++ " = " ++ constant_text s.initial ++ ";\n"
+    ++ statics_rust rest
 
 abbrev pub args_str : Mir.Generics → List Mir.Operand → String
 args_str _ [] = ""
@@ -550,8 +582,15 @@ bare_ty g (Mir.generic i) =
     | false ↦ bare_term_name (nth_term (i - g.parameter_count) g.terms) ]
 bare_ty g t = ty g t
 
-abbrev pub construct : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
-construct g decls t v fs =
+-- A string literal arrives as a `{ pointer, length }` pair under a raw
+-- pointer's type. The pointer is what a reader wants; the length lives in the
+-- static's type.
+abbrev pub first_field : Mir.Generics → List Mir.Operand → String
+first_field g [] = "0"
+first_field g (o ∷ _) = "((" ++ operand g o ++ ") as *mut u8)"
+
+abbrev pub construct_body : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
+construct_body g decls t v fs =
   elim (as_array g t)
     [ | some _ ↦ "[" ++ fields_str g fs ++ "]"
     | none ↦
@@ -561,6 +600,13 @@ construct g decls t v fs =
                 | true ↦ bare_ty g t ++ " { tag: " ++ num v ++ " as u8, " ++ enum_fields_of decls g t vs v fs ++ " }"
                 | false ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ]
           | none ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ] ]
+
+abbrev pub construct : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
+construct g decls t v fs =
+  elim t [
+    | Mir.raw_pointer ↦ first_field g fs
+    | Mir.non_null ↦ first_field g fs
+    | other ↦ construct_body g decls other v fs ]
 
 -- `ptr::read` moves out of a raw pointer; a plain place is copied or moved directly.
 abbrev pub is_deref_place : Mir.Place → Bool
@@ -596,12 +642,12 @@ rvalue g decls (Mir.address_of p) = "unsafe { &raw mut (" ++ place g decls p ++ 
 rvalue g decls (Mir.variant_at p) = "unsafe { *(&(" ++ place g decls p ++ ") as *const _ as *const u8) } as u32"
 rvalue g decls (Mir.size_of t) = "size_of::<" ++ ty g t ++ ">()"
 rvalue g decls (Mir.align_of t) = "align_of::<" ++ ty g t ++ ">()"
-rvalue g decls (Mir.const_value i) = "C" ++ num_full i
+rvalue g decls (Mir.const_value i) = const_value_text g i
 rvalue g decls (Mir.function_pointer (Mir.function id _)) = "f" ++ num_full id
 rvalue g decls (Mir.function_pointer (Mir.method _ _ i _)) = "m" ++ num_full i
 rvalue g decls (Mir.function_pointer (Mir.indirect p)) = "(" ++ operand g p ++ ")"
 rvalue g decls (Mir.function_pointer (Mir.indirect_c p)) = "(" ++ operand g p ++ ")"
-rvalue g decls (Mir.static_pointer id) = "&S" ++ num_full id
+rvalue g decls (Mir.static_pointer id) = "(S" ++ num_full id ++ ".as_ptr() as *mut u8)"
 rvalue g decls (Mir.thread_local_pointer id) = "&S" ++ num_full id
 rvalue g decls (Mir.table_pointer i) = "table" ++ num_full i
 rvalue g decls (Mir.is_same _ _) = "false"

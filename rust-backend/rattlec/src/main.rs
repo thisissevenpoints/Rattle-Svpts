@@ -134,6 +134,14 @@ unsafe fn ui_push(byte: u8) {
 }
 pub fn ui_clear() { unsafe { UI.clear() } }
 pub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }
+// A text, NUL-terminated in the static the program points at: the length goes
+// first, then the bytes, so the shell can read either.
+unsafe fn ui_text(s: *mut u8) {
+    let mut n = 0usize;
+    while *s.add(n) != 0 { n += 1; }
+    UI.extend_from_slice(&(n as u32).to_le_bytes());
+    UI.extend_from_slice(std::slice::from_raw_parts(s, n));
+}
 "#;
 
 fn main() -> ExitCode {

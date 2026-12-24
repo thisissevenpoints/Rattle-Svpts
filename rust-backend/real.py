@@ -142,6 +142,12 @@ unsafe fn ui_push(byte: u8) {
 pub fn ui_take() -> Vec<u8> {
     unsafe { UI.clone() }
 }
+unsafe fn ui_text(s: *mut u8) {
+    let mut n = 0usize;
+    while *s.add(n) != 0 { n += 1; }
+    UI.extend_from_slice(&(n as u32).to_le_bytes());
+    UI.extend_from_slice(std::slice::from_raw_parts(s, n));
+}
 """
 
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
@@ -348,7 +354,7 @@ def main(source):
     # A system call needs a C entry point, and the C signature differs per
     # platform, so the file carries a shim for the names it uses. The shim uses
     # `libc`, which rustc alone will not find, so the file goes to cargo.
-    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs(", "ui_push("))
+    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs(", "ui_push(", "ui_text("))
     if uses_libc:
         wrapper = SHIM + wrapper
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)
