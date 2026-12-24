@@ -107,7 +107,9 @@ intrinsics =
         "exit_group", "close", "fstat", "newfstatat", "pwrite64", "renameat2", "unlinkat",
         "getdents64", "lseek", "pread64", "statx", "report",
         -- the host's arguments, which the backend's `inputs` intrinsic would give
-        "rattle_args", "rattle_arg_byte", "rattle_count", "rattle_kongs" ]
+        "rattle_args", "rattle_arg_byte", "rattle_count", "rattle_kongs",
+        -- the window's control stream, which the shell reads
+        "ui_push" ]
 
 abbrev pub intrinsic_of : Item → Option Intrinsic
 intrinsic_of it =

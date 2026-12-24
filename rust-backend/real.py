@@ -133,6 +133,15 @@ unsafe fn rattle_args() -> *mut u8 {
     });
     v.as_ptr() as *mut u8
 }
+// The window's control stream, for a program that drives a window: `ui_push`
+// appends one byte, and `ui_take` hands the shell what has been built.
+static mut UI: Vec<u8> = Vec::new();
+unsafe fn ui_push(byte: u8) {
+    UI.push(byte);
+}
+pub fn ui_take() -> Vec<u8> {
+    unsafe { UI.clone() }
+}
 """
 
 TEMPLATE = '''from Prim.Native.Nat use ℕ, ◌+◌, zero
@@ -167,7 +176,7 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
     ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
-    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \\"rattle_kongs\\"]\\npub unsafe fn kongs() -> u8;\\n"),
+    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \\"rattle_kongs\\"]\\npub unsafe fn kongs() -> u8;\\n#[system_call = \"ui_push\"]\\npub unsafe fn ui_push(byte: u8) -> ();\\n"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
@@ -339,7 +348,7 @@ def main(source):
     # A system call needs a C entry point, and the C signature differs per
     # platform, so the file carries a shim for the names it uses. The shim uses
     # `libc`, which rustc alone will not find, so the file goes to cargo.
-    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs("))
+    uses_libc = any(n in rust for n in ("write(", "read(", "rattle_args(", "rattle_arg_byte(", "rattle_count(", "rattle_kongs(", "ui_push("))
     if uses_libc:
         wrapper = SHIM + wrapper
     (TEMP / "rust-backend" / "out").mkdir(exist_ok=True)

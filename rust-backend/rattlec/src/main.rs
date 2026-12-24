@@ -126,6 +126,14 @@ unsafe fn rattle_kongs() -> u8 {
     for a in std::env::args() { if a == "--kan" { n += 1; } }
     n
 }
+// The window's control stream: `ui_push` appends one byte, and `ui_take`
+// hands the shell what the program has built so far.
+static mut UI: Vec<u8> = Vec::new();
+unsafe fn ui_push(byte: u8) {
+    UI.push(byte);
+}
+pub fn ui_clear() { unsafe { UI.clear() } }
+pub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }
 "#;
 
 fn main() -> ExitCode {
@@ -275,7 +283,7 @@ fn emit(input: &Path) -> Result<String, String> {
     .parse()
     .map_err(|e| format!("cannot read main_id: {e}"))?;
 
-    let shim = if rust.contains("write(") || rust.contains("rattle_args(") {
+    let shim = if rust.contains("write(") || rust.contains("rattle_args(") || rust.contains("ui_push(") {
         format!("{}\n", SHIM)
     } else {
         String::new()
@@ -288,12 +296,12 @@ fn emit(input: &Path) -> Result<String, String> {
     ))
 }
 
-/// A window for a Rattle program: the program's main decides what it shows.
+/// A window for a Rattle program.
 ///
-/// The Rattle side writes an ordinary `fn main() -> u8`; the printer wraps it
-/// in egui. The layout lives here, in Rust, because a UI library is a large
-/// thing to port and the program's part — what it computes — is what Rattle
-/// is for.
+/// The Rattle side names its controls. `view` builds the window's controls as
+/// a byte stream — see the `ui` crate — and `on_click` updates the state, so
+/// the whole description of what the window shows is Rattle. Without a `view`
+/// we fall back to the older `label`/`on_run` pair.
 pub fn window(input: &Path) -> Result<String, String> {
     let root = repo_root();
     let build = root.join("temp").join("rattle-window");
@@ -306,78 +314,32 @@ pub fn window(input: &Path) -> Result<String, String> {
     fs::write(src.join("program.rs"), program)
         .map_err(|e| format!("cannot write program.rs: {e}"))?;
 
-    // the Rattle side declares the controls by name: `label` is a line of text
-    // (a u32 of up to four characters), and `on_run` is the button.
-    let names = emit_names(input)?;
     // `antt nf` prints the Text with quotes and escaped newlines; the shell
     // wants the bare lines.
-    let names = names
-        .trim()
-        .trim_matches('"')
-        .replace("\\n", "\n");
+    let names = emit_names(input)?;
+    let names = names.trim().trim_matches('"').replace("\\n", "\n");
+    let view_id = find_function(&names, "view");
+    let click_id = find_function(&names, "on_click");
     let label_id = find_function(&names, "label");
     let on_run_id = find_function(&names, "on_run");
-    // The label is optional: without a `label` we show the heading alone.
+
+    let view = view_id.unwrap_or(0);
+    let click = match (view_id, click_id) {
+        (Some(_), Some(at)) => format!("self.state = unsafe {{ program::f{:020}(self.state, i) }}; self.built = false;", at),
+        _ => "let _ = i;".to_string(),
+    };
     let label = match label_id {
-        Some(at) => format!("            ui.label(unsafe {{ decode(program::f{:020}()) }});
-", at),
+        Some(at) => format!("ui.label(unsafe {{ decode(program::f{:020}()) }});", at),
         None => String::new(),
     };
     let on_run = on_run_id.unwrap_or(id);
 
-    // concat!, not a format string: the pieces carry their own braces
-    let mut pieces: Vec<String> = vec![
-        "use std::mem::MaybeUninit;
-".into(),
-        "mod program;
-".into(),
-        "fn decode(v: u32) -> String {
-".into(),
-        "    let b = [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8];
-".into(),
-        "    b.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
-".into(),
-        "}
-".into(),
-        "struct Shell { value: i32 }
-".into(),
-        "impl eframe::App for Shell {
-".into(),
-        "    fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
-".into(),
-        "        egui::CentralPanel::default().show(ctx, |ui| {
-".into(),
-        "            ui.heading(\"Rattle window\");
-".into(),
-    ];
-    pieces.push(label);
-    pieces.push("
-            if ui.button(\"run\").clicked() {
-".into());
-    pieces.push(format!(
-        "                self.value = unsafe {{ program::f{:020}() as i32 }};
-",
-        on_run
-    ));
-    pieces.push("            }
-".into());
-    pieces.push("            ui.label(format!(\"{}\", self.value));
-".into());
-    pieces.push("        });
-".into());
-    pieces.push("    }
-".into());
-    pieces.push("}
-".into());
-    pieces.push("fn main() -> eframe::Result<()> {
-".into());
-    pieces.push("    eframe::run_native(\"Rattle\", eframe::NativeOptions::default(),
-".into());
-    pieces.push("        Box::new(|_| Ok(Box::new(Shell { value: 0 }))))
-".into());
-    pieces.push("}
-".into());
-    let shell = pieces.concat();
+    let shell = SHELL
+        .replace("__VIEW__", &format!("{view:020}"))
+        .replace("__CLICK__", &click)
+        .replace("__LABEL__", &label)
+        .replace("__ONRUN__", &format!("{on_run:020}"));
+
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
     fs::write(
         build.join("Cargo.toml"),
@@ -387,7 +349,131 @@ pub fn window(input: &Path) -> Result<String, String> {
     Ok(build.to_string_lossy().into_owned())
 }
 
-/// The id of the program's own main, which the window calls.
+const SHELL: &str = r##"use std::mem::MaybeUninit;
+mod program;
+
+fn decode(v: u32) -> String {
+    let b = [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8];
+    b.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
+}
+
+#[derive(Clone)]
+enum Control {
+    Text(String),
+    Heading(String),
+    Value(u32),
+    Button(String, u32),
+}
+
+fn word(bytes: &[u8], at: &mut usize) -> u32 {
+    let mut b = [0u8; 4];
+    for i in 0..4 {
+        b[i] = if *at < bytes.len() { bytes[*at] } else { 0 };
+        *at += 1;
+    }
+    u32::from_le_bytes(b)
+}
+
+fn text(bytes: &[u8], at: &mut usize) -> String {
+    let n = word(bytes, at) as usize;
+    let end = (*at + n).min(bytes.len());
+    let s = String::from_utf8_lossy(&bytes[*at..end]).into_owned();
+    *at = end;
+    s
+}
+
+fn parse(bytes: &[u8]) -> Vec<Control> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    while at < bytes.len() {
+        let kind = bytes[at];
+        at += 1;
+        match kind {
+            0 => out.push(Control::Text(text(bytes, &mut at))),
+            3 => out.push(Control::Heading(text(bytes, &mut at))),
+            2 => out.push(Control::Value(word(bytes, &mut at))),
+            1 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                out.push(Control::Button(t, i));
+            }
+            _ => break,
+        }
+    }
+    out
+}
+
+struct Shell {
+    state: u32,
+    controls: Vec<Control>,
+    built: bool,
+    value: i32,
+}
+
+impl eframe::App for Shell {
+    fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if __VIEW__ == 0 {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.heading("Rattle window");
+                __LABEL__
+                if ui.button("run").clicked() {
+                    self.value = unsafe { program::f__ONRUN__() as i32 };
+                }
+                ui.label(format!("{}", self.value));
+            });
+            return;
+        }
+        if !self.built {
+            program::ui_clear();
+            unsafe { program::f__VIEW__(self.state) };
+            self.controls = parse(&program::ui_take());
+            self.built = true;
+        }
+        let controls = self.controls.clone();
+        let mut clicked = None;
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Rattle window");
+            for c in controls {
+                match c {
+                    Control::Heading(t) => {
+                        ui.heading(t);
+                    }
+                    Control::Text(t) => {
+                        ui.label(t);
+                    }
+                    Control::Value(n) => {
+                        ui.label(format!("{}", n));
+                    }
+                    Control::Button(t, i) => {
+                        if ui.button(t).clicked() {
+                            clicked = Some(i);
+                        }
+                    }
+                }
+            }
+        });
+        if let Some(i) = clicked {
+            __CLICK__
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    eframe::run_native(
+        "Rattle",
+        eframe::NativeOptions::default(),
+        Box::new(|_| {
+            Ok(Box::new(Shell {
+                state: 0,
+                controls: Vec::new(),
+                built: false,
+                value: 0,
+            }))
+        }),
+    )
+}
+"##;
+
 fn main_id_of(input: &Path) -> Result<u64, String> {
     let source = fs::read_to_string(input)
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
