@@ -30,7 +30,7 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
     ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
-    ([ text "sys" ], text "#[system_call = \"write\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \"rattle_args\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \"rattle_arg_byte\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \"rattle_count\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \"rattle_kongs\"]\\npub unsafe fn kongs() -> u8;\\n#[system_call = \"ui_push\"]\\npub unsafe fn ui_push(byte: u8) -> ();\\n#[system_call = \"ui_text\"]\\npub unsafe fn ui_text(s: *mut u8) -> ();\\n"),
+    ([ text "sys" ], text "#[system_call = \"write\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \"rattle_args\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \"rattle_arg_byte\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \"rattle_count\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \"rattle_kongs\"]\\npub unsafe fn kongs() -> u8;\\n#[system_call = \"ui_push\"]\\npub unsafe fn ui_push(byte: u8) -> ();\\n"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
@@ -43,7 +43,7 @@ mystd_crate = record { name = text "mystd"; dependencies = [ text "core" ]; file
 abbrev pub ui_crate : Crate
 ui_crate = record { name = text "ui"; dependencies = [ text "alloc" ]; files = [
     ([], text "#![total]\\n\\npub mod ui;\\n"),
-    ([ text "ui" ], text "use alloc::sys;\\n\\npub fn push(b: u8) { unsafe { sys::ui_push(b) }; }\\n\\npub fn word(n: u32) {\\n  push(n as u8);\\n  push((n / 256u32) as u8);\\n  push((n / 65536u32) as u8);\\n  push((n / 16777216u32) as u8);\\n}\\n\\npub fn text(s: *mut u8) { push(0u8); unsafe { sys::ui_text(s) }; }\\npub fn heading(s: *mut u8) { push(3u8); unsafe { sys::ui_text(s) }; }\\npub fn button(s: *mut u8, id: u32) { push(1u8); unsafe { sys::ui_text(s) }; word(id); }\\npub fn value(n: u32) { push(2u8); word(n); }")
+    ([ text "ui" ], text "use alloc::sys;\\n\\npub fn push(b: u8) { unsafe { sys::ui_push(b) }; }\\n\\npub fn word(n: u32) {\\n  push(n as u8);\\n  push((n / 256u32) as u8);\\n  push((n / 65536u32) as u8);\\n  push((n / 16777216u32) as u8);\\n}\\n\\npub fn slot(k: u32) { push(5u8); word(k); }\\npub fn heading() { push(3u8); }\\npub fn separator() { push(4u8); }\\npub fn value(n: u32) { push(0u8); word(n); }\\npub fn button(id: u32) { push(1u8); word(id); }\\npub fn checkbox(id: u32, on: u32) { push(2u8); word(id); word(on); }")
   ] }
 
 abbrev pub prog_crate : Crate

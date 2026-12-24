@@ -333,7 +333,7 @@ pub fn window(input: &Path) -> Result<String, String> {
 
     let view = view_id.unwrap_or(0);
     let click = match (view_id, click_id) {
-        (Some(_), Some(at)) => format!("self.state = unsafe {{ program::f{:020}(self.state, i) }}; self.built = false;", at),
+        (Some(_), Some(at)) => format!("self.state = unsafe {{ program::f{:020}(self.state, id) }}; self.built = false;", at),
         _ => "let _ = i;".to_string(),
     };
     let label = match label_id {
@@ -360,17 +360,26 @@ pub fn window(input: &Path) -> Result<String, String> {
 const SHELL: &str = r##"use std::mem::MaybeUninit;
 mod program;
 
-fn decode(v: u32) -> String {
-    let b = [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8];
-    b.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
-}
-
 #[derive(Clone)]
 enum Control {
-    Text(String),
-    Heading(String),
     Value(u32),
-    Button(String, u32),
+    Button(u32),
+    Checkbox(u32, bool),
+    Heading,
+    Separator,
+    Slot(u32),
+}
+
+// The words the shell owns. A program says which one it means.
+fn word_of(k: u32) -> &'static str {
+    match k {
+        0 => "count",
+        1 => "total",
+        2 => "step",
+        3 => "mode",
+        4 => "state",
+        _ => "value",
+    }
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -382,14 +391,6 @@ fn word(bytes: &[u8], at: &mut usize) -> u32 {
     u32::from_le_bytes(b)
 }
 
-fn text(bytes: &[u8], at: &mut usize) -> String {
-    let n = word(bytes, at) as usize;
-    let end = (*at + n).min(bytes.len());
-    let s = String::from_utf8_lossy(&bytes[*at..end]).into_owned();
-    *at = end;
-    s
-}
-
 fn parse(bytes: &[u8]) -> Vec<Control> {
     let mut out = Vec::new();
     let mut at = 0usize;
@@ -397,14 +398,16 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
         let kind = bytes[at];
         at += 1;
         match kind {
-            0 => out.push(Control::Text(text(bytes, &mut at))),
-            3 => out.push(Control::Heading(text(bytes, &mut at))),
-            2 => out.push(Control::Value(word(bytes, &mut at))),
-            1 => {
-                let t = text(bytes, &mut at);
-                let i = word(bytes, &mut at);
-                out.push(Control::Button(t, i));
+            0 => out.push(Control::Value(word(bytes, &mut at))),
+            1 => out.push(Control::Button(word(bytes, &mut at))),
+            2 => {
+                let id = word(bytes, &mut at);
+                let on = word(bytes, &mut at);
+                out.push(Control::Checkbox(id, on != 0));
             }
+            3 => out.push(Control::Heading),
+            4 => out.push(Control::Separator),
+            5 => out.push(Control::Slot(word(bytes, &mut at))),
             _ => break,
         }
     }
@@ -438,29 +441,38 @@ impl eframe::App for Shell {
             self.built = true;
         }
         let controls = self.controls.clone();
-        let mut clicked = None;
+        let mut clicked: Option<u32> = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rattle window");
             for c in controls {
                 match c {
-                    Control::Heading(t) => {
-                        ui.heading(t);
+                    Control::Heading => {
+                        ui.heading("Rattle window");
                     }
-                    Control::Text(t) => {
-                        ui.label(t);
+                    Control::Separator => {
+                        ui.separator();
                     }
                     Control::Value(n) => {
                         ui.label(format!("{}", n));
                     }
-                    Control::Button(t, i) => {
-                        if ui.button(t).clicked() {
-                            clicked = Some(i);
+                    Control::Slot(k) => {
+                        ui.label(word_of(k));
+                    }
+                    Control::Button(id) => {
+                        if ui.button(format!("#{}", id)).clicked() {
+                            clicked = Some(id);
+                        }
+                    }
+                    Control::Checkbox(id, on) => {
+                        let mut flag = on;
+                        if ui.checkbox(&mut flag, format!("#{}", id)).changed() {
+                            clicked = Some(id);
                         }
                     }
                 }
             }
         });
-        if let Some(i) = clicked {
+        if let Some(id) = clicked {
             __CLICK__
         }
     }
@@ -479,8 +491,7 @@ fn main() -> eframe::Result<()> {
             }))
         }),
     )
-}
-"##;
+}"##;
 
 fn main_id_of(input: &Path) -> Result<u64, String> {
     let source = fs::read_to_string(input)
