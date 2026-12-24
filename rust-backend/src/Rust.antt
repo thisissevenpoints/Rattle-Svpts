@@ -128,6 +128,10 @@ abbrev pub const_text : Mir.Generics → Mir.TermIndex → String
 const_text g i =
   elim (nth_term (i - g.parameter_count) g.terms) [ | some (Mir.const_term n) ↦ dec n | _ ↦ "0" ]
 
+abbrev pub const_num : Mir.Generics → Mir.TermIndex → ℕ
+const_num g i =
+  elim (nth_term (i - g.parameter_count) g.terms) [ | some (Mir.const_term n) ↦ n | _ ↦ 0 ]
+
 abbrev pub simple_term_name : Option Mir.Term → String
 simple_term_name (some (Mir.type_term t)) = simple_ty t
 simple_term_name (some (Mir.named_term id _)) = "T" ++ num_full id
@@ -318,12 +322,10 @@ constants_len Mir.no_constants = 0
 constants_len (Mir.next_constant c cs) = 1 + constants_len cs
 
 
--- The type comes from the initial value, because `Static.type` is a
--- keyword-named field and reading it by name does not work.
-abbrev pub static_type_of : Mir.Constant → String
-static_type_of (Mir.aggregate_constant element variant cs) =
+abbrev pub static_type_of : Mir.Generics → Mir.Constant → String
+static_type_of g (Mir.aggregate_constant element variant cs) =
   "[u8; " ++ dec (constants_len cs + 1) ++ "]"
-static_type_of c = "[]"
+static_type_of g c = "[]"
 
 abbrev pub static_value : Mir.Constant → String
 static_value (Mir.aggregate_constant ty variant cs) = "[" ++ constants_text cs ++ ", 0]"
@@ -333,7 +335,7 @@ static_value c = constant_text c
 abbrev pub statics_rust : List Mir.Static → String
 statics_rust [] = ""
 statics_rust (s ∷ rest) =
-  "static S" ++ num_full s.id ++ ": " ++ static_type_of s.initial
+  "static S" ++ num_full s.id ++ ": " ++ static_type_of (record { parameter_count = 0; terms = s.terms }) s.initial
     ++ " = " ++ static_value s.initial ++ ";\n"
     ++ statics_rust rest
 
@@ -618,11 +620,23 @@ construct_body g decls t v fs =
                 | false ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ]
           | none ↦ bare_ty g t ++ " { " ++ named_fields g fs ++ " }" ] ]
 
+-- `&str` is named after a lang item whose whole content is one raw pointer.
+-- A reader wants that pointer, not a wrapper around it.
+abbrev pub is_ref_str : Option Declarations → Mir.Generics → Mir.Ty → Bool
+is_ref_str decls g t =
+  elim (variants_of_ty decls g t) [
+    | some ((Mir.raw_pointer ∷ []) ∷ []) ↦ true
+    | _ ↦ false ]
+
 abbrev pub construct : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
 construct g decls t v fs =
   elim t [
     | Mir.raw_pointer ↦ first_field g fs
     | Mir.non_null ↦ first_field g fs
+    | Mir.named id ↦
+        elim (is_ref_str decls g (Mir.named id)) [
+          | true ↦ first_field g fs
+          | false ↦ construct_body g decls (Mir.named id) v fs ]
     | other ↦ construct_body g decls other v fs ]
 
 -- `ptr::read` moves out of a raw pointer; a plain place is copied or moved directly.
