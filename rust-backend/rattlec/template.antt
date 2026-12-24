@@ -202,6 +202,7 @@ all_rust =
   elim (compiled tt)
     [ | accepted ((program, _), _) ↦
         types_for_ids program.declarations (nub_ids (all_type_ids_from program 256))
+          ++ R.statics_rust program.statics
           ++ functions_rust program 256
           ++ called_rust program (nub_ids (all_called_from program 256))
     | refused _ ↦ "refused" ]
