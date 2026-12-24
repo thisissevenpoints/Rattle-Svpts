@@ -623,9 +623,23 @@ construct_body g decls t v fs =
 -- `&str` is named after a lang item whose whole content is one raw pointer.
 -- A reader wants that pointer, not a wrapper around it.
 abbrev pub is_ref_str : Option Declarations → Mir.Generics → Mir.Ty → Bool
+-- One variant, one raw-pointer field, and no parameters: the same shape
+-- `scan_ref_str` looks for, so the two cannot disagree.
 is_ref_str decls g t =
-  elim (variants_of_ty decls g t) [
-    | some ((Mir.raw_pointer ∷ []) ∷ []) ↦ true
+  elim t [
+    | Mir.named id ↦
+        elim decls [
+          | some d ↦
+              elim (d.types id) [
+                | some def ↦
+                    elim (eqb def.generics.parameter_count 0) [
+                      | true ↦
+                          elim def.variants [
+                            | (Mir.raw_pointer ∷ []) ∷ [] ↦ true
+                            | _ ↦ false ]
+                      | false ↦ false ]
+                | none ↦ false ]
+          | none ↦ false ]
     | _ ↦ false ]
 
 abbrev pub construct : Mir.Generics → Option Declarations → Mir.Ty → ℕ → List Mir.Operand → String
