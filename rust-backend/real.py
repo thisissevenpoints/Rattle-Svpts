@@ -176,7 +176,7 @@ core_crate = record { name = text "core"; dependencies = []; files = [
 abbrev pub alloc_crate : Crate
 alloc_crate = record { name = text "alloc"; dependencies = [ text "core" ]; files = [
     ([], text "#![total]\\n\\npub mod boxed;\\npub mod sys;\\n"),
-    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \\"rattle_kongs\\"]\\npub unsafe fn kongs() -> u8;\\n#[system_call = \"ui_push\"]\\npub unsafe fn ui_push(byte: u8) -> ();\\n"),
+    ([ text "sys" ], text "#[system_call = \\"write\\"]\\npub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;\\n#[system_call = \\"rattle_args\\"]\\npub unsafe fn args() -> *const u8;\\n#[system_call = \\"rattle_arg_byte\\"]\\npub unsafe fn arg_byte(i: usize) -> u8;\\n#[system_call = \\"rattle_count\\"]\\npub unsafe fn count(tile: usize) -> u8;\\n#[system_call = \\"rattle_kongs\\"]\\npub unsafe fn kongs() -> u8;\\n#[system_call = \\"ui_push\\"]\\npub unsafe fn ui_push(byte: u8) -> ();\\n"),
     ([ text "boxed" ], text "use core::ops2::Deref;\\n\\npub struct Box<T> { value: T }\\n\\nimpl<T> Box<T> {\\n    pub fn new(value: T) -> Box<T> { Box { value } }\\n}\\n\\nimpl<T> Deref for Box<T> {\\n    type Target = T;\\n    fn deref(&self) -> &T { &self.value }\\n}\\n")
   ] }
 
