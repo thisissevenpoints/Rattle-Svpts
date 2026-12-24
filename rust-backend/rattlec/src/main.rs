@@ -350,7 +350,17 @@ pub fn window(input: &Path) -> Result<String, String> {
     let view = view_id.unwrap_or(0);
     let click = match (view_id, click_id) {
         (Some(_), Some(at)) => format!("self.state = unsafe {{ program::f{:020}(self.state, id) }}; self.built = false;", at),
-        _ => "let _ = i;".to_string(),
+        _ => "let _ = id;".to_string(),
+    };
+    // A slider carries a number, so it gets its own callback when the program
+    // has one; otherwise it falls back to the button's.
+    let value = find_function(&names, "on_value");
+    let slide = match (view_id, value) {
+        (Some(_), Some(at)) => format!(
+            "self.state = unsafe {{ program::f{:020}(self.state, id, v as u32) }}; self.built = false;",
+            at
+        ),
+        _ => click.clone(),
     };
     let label = match label_id {
         Some(at) => format!("ui.label(unsafe {{ decode(program::f{:020}()) }});", at),
@@ -361,6 +371,7 @@ pub fn window(input: &Path) -> Result<String, String> {
     let shell = SHELL
         .replace("__VIEW__", &format!("{view:020}"))
         .replace("__CLICK__", &click)
+        .replace("__SLIDE__", &slide)
         .replace("__LABEL__", &label)
         .replace("__ONRUN__", &format!("{on_run:020}"));
 
@@ -489,10 +500,10 @@ impl eframe::App for Shell {
                             clicked = Some(i);
                         }
                     }
-                    Control::Slider(t, i, now, top) => {
-                        let mut v = now as f32;
-                        if ui.add(egui::Slider::new(&mut v, 0.0..=top as f32).text(t)).changed() {
-                            clicked = Some(i);
+                    Control::Slider(t, id, now, top) => {
+                        let mut v = now;
+                        if ui.add(egui::Slider::new(&mut v, 0..=top).text(t)).changed() {
+                            __SLIDE__
                         }
                     }
                 }
