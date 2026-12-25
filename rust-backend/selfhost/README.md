@@ -15,7 +15,13 @@ the self-built compiler, on every program here:
   expr  carries 2+3*4 into the output
   lex   counts match grep on its own source
   tok   finds 634 tokens in expr.rt, as the reference does
+  mahjong 23 agree, 0 differ
 ```
+
+The mahjong line is the one that says something about reach. `mahjong_cli.rt`
+is 148 lines of real program — recursion, array copies, three system calls, a
+hand parser — and it is not written for this compiler. Both paths compile it,
+and the two binaries answer all 23 cases in `checks/cases.txt` identically.
 
 The last three lines matter as much as the fixed point. They say the compiler
 is not only stable on its own source but able to compile the other programs in
@@ -100,6 +106,9 @@ source overflows it.
 
 `tools/compare.py` — builds and runs both paths' programs over a list of
 expressions and compares the exit codes.
+
+`tools/mahjong.py` — runs every case in `TestDemos/mahjong/checks/cases.txt`
+through both binaries and compares the answers.
 
 ## A fault found by the round trip
 

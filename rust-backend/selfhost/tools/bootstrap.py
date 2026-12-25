@@ -119,6 +119,18 @@ def main() -> None:
         compile_with(stage1, SELFHOST / name, out)
         check(out.with_suffix(".exe"))
 
+    # The largest program the compiler has been pointed at. It needs the
+    # reference binary, which TestDemos/mahjong/build.py produces, so this is
+    # skipped rather than failed when that has not been run.
+    mahjong_rt = ROOT / "TestDemos/mahjong/mahjong_cli.rt"
+    if mahjong_rt.exists():
+        out = BUILD / "mahjong_self.rs"
+        compile_with(stage1, mahjong_rt, out)
+        done = run([sys.executable, str(HERE / "mahjong.py")])
+        print("  mahjong " + (done.stdout.strip().splitlines() or ["no result"])[-1])
+    else:
+        print("  mahjong skipped: no TestDemos/mahjong/mahjong_cli.rt")
+
 
 if __name__ == "__main__":
     sys.exit(main())
