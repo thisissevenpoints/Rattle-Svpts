@@ -31,6 +31,20 @@ is 148 lines of real program — recursion, array copies, three system calls, a
 hand parser — and it is not written for this compiler. Both paths compile it,
 and the two binaries answer all 23 cases in `checks/cases.txt` identically.
 
+The generations are the stronger claim. A two-generation check is a fixed point
+of one step: a compiler that drifted -- by renaming a name it introduces on each
+pass, say -- would pass it and fail the third generation. `tools/generations.py`
+runs as many as asked, each compiled from the previous one's output, and requires
+every one to be byte-identical to the first.
+
+```
+gen 0  rattlec              486912 bytes
+gen 1  compiled by gen 0    158720 bytes  output identical
+gen 2  compiled by gen 1    158720 bytes  output identical
+gen 3  compiled by gen 2    158720 bytes  output identical
+5 generations, every one byte-identical to the first
+```
+
 The last three lines matter as much as the fixed point. They say the compiler
 is not only stable on its own source but able to compile the other programs in
 this directory, and that what it produces does the same work as what `rattlec`
@@ -158,6 +172,9 @@ through both binaries and compares the answers.
 
 `tools/features.py` — compiles each program in `tests/`, builds it and runs it,
 and checks the answer against the `// expects` line at the top of the file.
+
+`tools/generations.py` — builds generation 0 with rattlec, then compiles
+compiler.rt with each generation in turn, and requires every one to agree.
 
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts
 the controls it pushed.

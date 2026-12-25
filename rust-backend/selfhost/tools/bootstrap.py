@@ -186,6 +186,10 @@ def main() -> None:
     for line in done.stdout.strip().splitlines():
         print("  harness " + line.strip())
 
+    done = run([sys.executable, str(HERE / "generations.py"), "3"])
+    for line in done.stdout.strip().splitlines():
+        print("  " + line.strip())
+
     done = run([sys.executable, str(HERE / "gui.py")])
     for line in done.stdout.strip().splitlines():
         print("  " + line.strip())
