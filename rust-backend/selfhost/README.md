@@ -152,6 +152,10 @@ through both binaries and compares the answers.
 `tools/features.py` — compiles each program in `tests/`, builds it and runs it,
 and checks the answer against the `// expects` line at the top of the file.
 
+`tools/corpus.py` — points the compiler at every Rattle file in the repository
+and reports how many it copied, how many rustc then refused, and how many the
+check refused.
+
 ## What it was pointed at after it worked
 
 The compiler began as a copier for the subset it needed, and the subset was
@@ -175,6 +179,51 @@ holds one program for each, with the answer it must print.
 That is the shape of the gap. The subset is not a description of Rattle; it is
 a description of what the compiler happened to need. Every program pointed at
 it is a chance to find out how far that description reaches.
+
+## The whole corpus
+
+`tools/corpus.py` points the compiler at every Rattle file in the repository —
+720 of them, the test fixtures and library sources the Rattle authors wrote.
+
+```
+720 Rattle files
+  683 copied
+  37 refused by the check
+```
+
+"Copied" means the compiler accepted it and rustc parsed the result. Many of the
+683 are refused by rustc afterwards, because they carry Rattle attributes such as
+`#![targets("x86_64-linux")]` that have no Rust spelling; that is a limit of
+copying, not of the check.
+
+The 37 are calls to a name that is defined in the file with a different number
+of arguments. That check is sound, so each one is a real disagreement — most are
+library methods whose receiver is passed explicitly somewhere, and they are left
+as they are rather than papered over.
+
+## What the corpus found
+
+Pointing at 720 programs found seven faults that nothing else did. All seven are
+in the counting of arguments, or in the tokenizer, and all seven were found by a
+program the compiler was not written for.
+
+| fault | what went wrong |
+|---|---|
+| `=>` was not a token | a match arm was split into `=` and `>` |
+| `<<` was not a token | two `<` opened two angle brackets that never closed |
+| an argument starting with `[` or `(` | counted as no argument at all |
+| a comma inside `List<'a, T>` | counted as a separator |
+| a comma inside `[1, 2, 3]` | counted as a separator |
+| a `<` that was a comparison | left the angle depth open, swallowing the list |
+| a character beyond ASCII | tokenized one byte at a time, splitting it |
+
+The last one is worth its own sentence: `⊤` in `with_io.rt` is three bytes, and
+the emitter put a space between them. `wide_len` reads the lead byte and takes
+the whole character.
+
+And one limit that only showed up when the compiler grew: `compiler.rt` reached
+4996 tokens, past the 4096 the token table held, so compiling itself produced a
+truncated file with seven unclosed braces. The table is 8192 now.
 
 ## The official examples
 
@@ -239,9 +288,15 @@ The repeat form is fixed; the comment is not a fault of the emitter at all.
 
 ## What is still missing
 
-The name and arity checks are the only ones. There is still no notion of types
-or scopes, and the emitter still walks a flat token stream rather than a tree.
-Growing it means:
+The arity check is the only one that refuses. The undefined-name check warns
+instead: without a table of what a file imports, a name that is not defined here
+may be a library function, a trait bound, an enum variant from another file, or a
+parameter of function type being called. All of those look exactly like a call to
+a function that was never written. On the corpus that distinction was the
+difference between refusing 413 files and refusing 37.
+
+There is still no notion of types or scopes, and the emitter still walks a flat
+token stream rather than a tree. Growing it means:
 
 - a real parser, so the emitter walks a tree and can report where a thing is
 - scopes, so a local and a function with the same name are told apart

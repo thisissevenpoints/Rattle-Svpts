@@ -2,4 +2,7 @@ build/
 __pycache__/
 *.exe
 *.pdb
+*.rlib
+*.rmeta
 cmp_*.rs
+corpus.rs

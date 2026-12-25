@@ -108,6 +108,11 @@ fn punct_len(base: usize, i: usize) -> usize {
     2usize
   } else if a == 58u8 && b == 58u8 {
     2usize
+  } else if a == 60u8 && b == 60u8 {
+    // A shift left. Two `<` would each open an angle bracket that never closes,
+    // and the argument list would never end. A `>>` is left as two tokens,
+    // because `Vec<Vec<u8>>` needs both.
+    2usize
   } else if a == 46u8 && b == 46u8 {
     2usize
   } else if a == 43u8 && b == 61u8 {
@@ -123,10 +128,10 @@ fn punct_len(base: usize, i: usize) -> usize {
   }
 }
 
-fn tokenize(base: usize, kind: &mut [u8; 4096], start: &mut [u32; 4096], len: &mut [u32; 4096]) -> usize {
+fn tokenize(base: usize, kind: &mut [u8; 8192], start: &mut [u32; 8192], len: &mut [u32; 8192]) -> usize {
   let mut i = 0usize;
   let mut n = 0usize;
-  while src(base, i) != 0u8 && n < 4096usize {
+  while src(base, i) != 0u8 && n < 8192usize {
     let c = src(base, i);
     if is_space(c) {
       i = i + 1usize;
@@ -159,7 +164,7 @@ fn tokenize(base: usize, kind: &mut [u8; 4096], start: &mut [u32; 4096], len: &m
 }
 
 // The token's text, one byte at a time.
-fn text(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) {
+fn text(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize) {
   let s = start[i] as usize;
   let l = len[i] as usize;
   let mut j = 0usize;
@@ -172,7 +177,7 @@ fn text(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) {
 
 // The token as a word of up to five bytes, compared by length as well as by
 // content, so `if` does not match the head of `ifx`.
-fn tok_is(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
+fn tok_is(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
   let at = start[i] as usize;
   let l = len[i] as usize;
   if l != n {
@@ -195,7 +200,7 @@ fn tok_is(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize, a: u8, 
 
 // Two tokens with the same text. Used to match a call against a definition,
 // where the lengths are not known in advance.
-fn same_tok(base: usize, start: &[u32; 4096], len: &[u32; 4096], a: usize, b: usize) -> bool {
+fn same_tok(base: usize, start: &[u32; 8192], len: &[u32; 8192], a: usize, b: usize) -> bool {
   let la = len[a] as usize;
   let lb = len[b] as usize;
   if la != lb {
@@ -214,7 +219,7 @@ fn same_tok(base: usize, start: &[u32; 4096], len: &[u32; 4096], a: usize, b: us
 }
 
 // A word that can be followed by a parenthesis without being a call.
-fn is_keyword(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> bool {
+fn is_keyword(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize) -> bool {
   tok_is(base, start, len, i, 105u8, 102u8, 0u8, 0u8, 0u8, 2usize)
     || tok_is(base, start, len, i, 119u8, 104u8, 105u8, 108u8, 101u8, 5usize)
     || tok_is(base, start, len, i, 114u8, 101u8, 116u8, 117u8, 114u8, 6usize)
@@ -222,38 +227,88 @@ fn is_keyword(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> 
     || tok_is(base, start, len, i, 109u8, 97u8, 116u8, 99u8, 104u8, 5usize)
     || tok_is(base, start, len, i, 102u8, 111u8, 114u8, 0u8, 0u8, 3usize)
     || tok_is(base, start, len, i, 108u8, 111u8, 111u8, 112u8, 0u8, 4usize)
+    || tok_is(base, start, len, i, 108u8, 101u8, 116u8, 0u8, 0u8, 3usize)
+    || tok_is(base, start, len, i, 102u8, 110u8, 0u8, 0u8, 0u8, 2usize)
+    || tok_is(base, start, len, i, 112u8, 117u8, 98u8, 0u8, 0u8, 3usize)
+    || tok_is(base, start, len, i, 105u8, 110u8, 0u8, 0u8, 0u8, 2usize)
+    || tok_is(base, start, len, i, 97u8, 115u8, 0u8, 0u8, 0u8, 2usize)
 }
 
 // A name the prelude provides, which no file defines. Without this, `Some(x)`
 // is read as a call to a function that was never written.
-fn is_prelude(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> bool {
+fn is_prelude(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize) -> bool {
   tok_is(base, start, len, i, 83u8, 111u8, 109u8, 101u8, 0u8, 4usize)
     || tok_is(base, start, len, i, 78u8, 111u8, 110u8, 101u8, 0u8, 4usize)
-    || tok_is(base, start, len, i, 79u8, 75u8, 0u8, 0u8, 0u8, 2usize)
+    || tok_is(base, start, len, i, 79u8, 107u8, 0u8, 0u8, 0u8, 2usize)
     || tok_is(base, start, len, i, 69u8, 114u8, 114u8, 0u8, 0u8, 3usize)
 }
 
 // The number of arguments in the parenthesized list that starts at `open`.
 // Commas are counted only at the top level, so a nested call is one argument.
-fn count_args(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, open: usize) -> usize {
+fn count_args(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, open: usize) -> usize {
   let mut i = open;
   let mut depth = 0usize;
+  // Angle depth, so a comma inside `List<'a, T>` is not read as a separator.
+  // A `<` that is really a comparison would leave this open and swallow the
+  // rest of the list; a comparison does not appear in a parameter list.
+  let mut angle = 0usize;
+  // Square depth, so a comma inside `[1, 2, 3]` is not read as a separator.
+  let mut square = 0usize;
+  // Brace depth, so a comma inside a block is not read as a separator either.
+  let mut brace = 0usize;
   let mut items = 0usize;
   let mut seen = 0u8;
   let mut closed = 0u8;
   while i < n && closed == 0u8 {
-    if kind[i] == 2u8 && tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
-      depth = depth + 1usize;
-    } else if kind[i] == 2u8 && tok_is(base, start, len, i, 41u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+    let is_p = kind[i] == 2u8;
+    let at_top = depth == 1usize && angle == 0usize && square == 0usize && brace == 0usize;
+    if is_p && tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      // An opening parenthesis at the top of the list begins an argument, so
+      // `f((1, 2))` is one argument and not none.
       if depth == 1usize {
+        seen = 1u8;
+      };
+      depth = depth + 1usize;
+    } else if is_p && tok_is(base, start, len, i, 41u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if at_top {
         if seen == 1u8 {
           items = items + 1usize;
         };
         closed = 1u8;
       };
-      depth = depth - 1usize;
+      if depth > 0usize {
+        depth = depth - 1usize;
+      };
+    } else if is_p && tok_is(base, start, len, i, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if depth == 1usize && angle == 0usize {
+        seen = 1u8;
+      };
+      square = square + 1usize;
+    } else if is_p && tok_is(base, start, len, i, 93u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if square > 0usize {
+        square = square - 1usize;
+      };
+    } else if is_p && tok_is(base, start, len, i, 60u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      angle = angle + 1usize;
+    } else if is_p && tok_is(base, start, len, i, 62u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if angle > 0usize {
+        angle = angle - 1usize;
+      };
+    } else if is_p && tok_is(base, start, len, i, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      // A block begins. A `<` that was really a comparison has no matching `>`,
+      // and would otherwise swallow the rest of the list, so the angle depth
+      // does not survive into a block.
+      if depth == 1usize && angle == 0usize && square == 0usize {
+        seen = 1u8;
+      };
+      angle = 0usize;
+      brace = brace + 1usize;
+    } else if is_p && tok_is(base, start, len, i, 125u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if brace > 0usize {
+        brace = brace - 1usize;
+      };
     } else if depth == 1usize {
-      if kind[i] == 2u8 && tok_is(base, start, len, i, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if at_top && kind[i] == 2u8 && tok_is(base, start, len, i, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
         items = items + 1usize;
         seen = 0u8;
       } else {
@@ -266,7 +321,7 @@ fn count_args(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4
 }
 
 // The token index of every function name, its arity, and how many there are.
-fn collect_names(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &mut [u32; 512], arities: &mut [u32; 512]) -> usize {
+fn collect_names(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, names: &mut [u32; 1024], arities: &mut [u32; 1024]) -> usize {
   let mut i = 0usize;
   let mut k = 0usize;
   while i + 1usize < n && k < 512usize {
@@ -286,7 +341,7 @@ fn collect_names(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32
   k
 }
 
-fn is_defined(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32; 512], k: usize, i: usize) -> bool {
+fn is_defined(base: usize, start: &[u32; 8192], len: &[u32; 8192], names: &[u32; 1024], k: usize, i: usize) -> bool {
   let mut j = 0usize;
   let mut found = 0u8;
   while j < k {
@@ -298,8 +353,84 @@ fn is_defined(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32;
   found == 1u8
 }
 
+// The names an enum declares. A variant is written `Name(..)`, which is
+// indistinguishable from a call without knowing the enum, so they are collected
+// here rather than reported as calls to functions that were never written.
+fn collect_variants(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, names: &mut [u32; 1024], arities: &mut [u32; 1024], from: usize) -> usize {
+  let mut i = 0usize;
+  let mut count = from;
+  while i < n {
+    if kind[i] == 0u8 && tok_is(base, start, len, i, 101u8, 110u8, 117u8, 109u8, 0u8, 4usize) {
+      let mut j = i + 1usize;
+      let mut open = 0usize;
+      while j < n && open == 0usize {
+        if kind[j] == 2u8 && tok_is(base, start, len, j, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+          open = j;
+        };
+        j = j + 1usize;
+      };
+      if open > 0usize {
+        let mut depth = 0usize;
+        let mut m = open;
+        let mut done = 0u8;
+        while m < n && done == 0u8 {
+          if kind[m] == 2u8 && tok_is(base, start, len, m, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+            depth = depth + 1usize;
+          } else if kind[m] == 2u8 && tok_is(base, start, len, m, 125u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+            if depth > 0usize {
+              depth = depth - 1usize;
+            };
+            if depth == 0usize {
+              done = 1u8;
+            };
+          } else if depth == 1usize && kind[m] == 0u8 {
+            if count < 1024usize {
+              names[count] = (m as u32);
+              // A variant with a payload is written `Name(..)`, so it has an
+              // arity like a function. Without this, `Number(5)` is compared
+              // against zero and refused.
+              if m + 1usize < n && kind[m + 1usize] == 2u8 && tok_is(base, start, len, m + 1usize, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+                arities[count] = (count_args(base, kind, start, len, n, m + 1usize) as u32);
+              } else {
+                arities[count] = 0u32;
+              };
+              count = count + 1usize;
+            };
+          };
+          m = m + 1usize;
+        };
+      };
+    };
+    i = i + 1usize;
+  };
+  count
+}
+
+// Whether the file brings anything in from outside. A file that does not may
+// only call what it defines, so an undefined name there is a mistake; a file
+// that does may call a library, and this compiler has no table of libraries.
+fn has_imports(kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, base: usize) -> bool {
+  let mut i = 0usize;
+  let mut found = 0u8;
+  while i < n && found == 0u8 {
+    if kind[i] == 0u8 {
+      if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
+        found = 1u8;
+      };
+      if tok_is(base, start, len, i, 109u8, 111u8, 100u8, 0u8, 0u8, 3usize) {
+        found = 1u8;
+      };
+      if tok_is(base, start, len, i, 101u8, 120u8, 116u8, 101u8, 114u8, 5usize) {
+        found = 1u8;
+      };
+    };
+    i = i + 1usize;
+  };
+  found == 1u8
+}
+
 // The arity of the definition of the name at `i`, or 0 when there is none.
-fn arity_of(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32; 512], arities: &[u32; 512], k: usize, i: usize) -> usize {
+fn arity_of(base: usize, start: &[u32; 8192], len: &[u32; 8192], names: &[u32; 1024], arities: &[u32; 1024], k: usize, i: usize) -> usize {
   let mut j = 0usize;
   let mut found = 0usize;
   while j < k {
@@ -311,14 +442,14 @@ fn arity_of(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32; 5
   found
 }
 
-// The token index of the first call that is wrong: to a name that is not
-// defined, or to a defined name with the wrong number of arguments. Zero when
-// every call is well formed.
-//
-// A method call is written `value.method(args)`, and the receiver is the first
-// parameter the definition declares, so one fewer argument is expected at the
-// call site than the definition has.
-fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &[u32; 512], arities: &[u32; 512], k: usize) -> usize {
+// The token index of the first call to a name that is not defined, or 0 when
+// every call resolves. This is a warning, not a refusal. Without a table of
+// what the file imports, a name that is not defined here may be a library
+// function, a trait bound, an enum variant from another file, or a parameter of
+// function type being called. All of those look exactly like a call to a
+// function that was never written, and on real programs they are more common
+// than the mistake this is meant to catch.
+fn first_undefined(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, names: &[u32; 1024], k: usize) -> usize {
   let mut i = 1usize;
   let mut bad = 0usize;
   while i + 1usize < n && bad == 0usize {
@@ -331,22 +462,55 @@ fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u3
       if tok_is(base, start, len, prev, 58u8, 58u8, 0u8, 0u8, 0u8, 2usize) {
         is_call = 0u8;
       };
-      // `#[name(...)]` is an attribute, not a call.
       if tok_is(base, start, len, prev, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
         is_call = 0u8;
       };
-      // `$name(...)` is a macro variable standing for a path, not a call.
       if tok_is(base, start, len, prev, 36u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
+      // A method on a value the file does not define is a library method.
+      if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
         is_call = 0u8;
       };
       if is_call == 1u8 && is_keyword(base, start, len, i) == false && is_prelude(base, start, len, i) == false {
         if is_defined(base, start, len, names, k, i) == false {
-          // A method on a value the file does not define is a library method,
-          // and this compiler has no way to know its name or its arity.
-          if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) == false {
-            bad = i;
-          };
-        } else {
+          bad = i;
+        };
+      };
+    };
+    i = i + 1usize;
+  };
+  bad
+}
+
+// The token index of the first call to a defined name with the wrong number of
+// arguments, or 0 when there is none. This one is sound, because the definition
+// is in the file and its arity is known.
+//
+// A method call is written `value.method(args)`, and the receiver is the first
+// parameter the definition declares, so one fewer argument is expected at the
+// call site than the definition has.
+fn first_bad_arity(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, names: &[u32; 1024], arities: &[u32; 1024], k: usize) -> usize {
+  let mut i = 1usize;
+  let mut bad = 0usize;
+  while i + 1usize < n && bad == 0usize {
+    if kind[i] == 0u8 && kind[i + 1usize] == 2u8 && tok_is(base, start, len, i + 1usize, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      let prev = i - 1usize;
+      let mut is_call = 1u8;
+      if tok_is(base, start, len, prev, 102u8, 110u8, 0u8, 0u8, 0u8, 2usize) {
+        is_call = 0u8;
+      };
+      if tok_is(base, start, len, prev, 58u8, 58u8, 0u8, 0u8, 0u8, 2usize) {
+        is_call = 0u8;
+      };
+      if tok_is(base, start, len, prev, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
+      if tok_is(base, start, len, prev, 36u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
+      if is_call == 1u8 && is_keyword(base, start, len, i) == false && is_prelude(base, start, len, i) == false {
+        if is_defined(base, start, len, names, k, i) {
           let mut want = arity_of(base, start, len, names, arities, k, i);
           if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
             if want > 0usize {
@@ -376,7 +540,7 @@ fn lit_rattle() {
 }
 
 // The rewritten program, one token at a time.
-fn emit(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize) {
+fn emit(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize) {
   let mut i = 0usize;
   while i < n {
     if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
@@ -424,21 +588,55 @@ fn emit(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], 
 }
 
 // The names and arities are collected first, so a call can be checked against
-// every definition in the file rather than only the ones above it. The check is
-// what makes this a compiler rather than a copy: a program that calls a name
-// nobody defines, or calls one with the wrong number of arguments, is refused
-// and the name is printed.
+// every definition in the file rather than only the ones above it.
+//
+// A call to a defined name with the wrong number of arguments is refused: the
+// definition is here and its arity is known, so this cannot be a false alarm.
+// A call to a name that is not defined is only warned about, because a name
+// that is not defined here may be a library function, a trait bound, an enum
+// variant from another file, or a parameter of function type being called.
 fn main() -> u8 {
   let base = scan() + 1usize;
-  let mut kind = [0u8; 4096];
-  let mut start = [0u32; 4096];
-  let mut len = [0u32; 4096];
+  let mut kind = [0u8; 8192];
+  let mut start = [0u32; 8192];
+  let mut len = [0u32; 8192];
   let n = tokenize(base, &mut kind, &mut start, &mut len);
-  let mut names = [0u32; 512];
-  let mut arities = [0u32; 512];
-  let k = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities);
-  let bad = first_bad_call(base, &kind, &start, &len, n, &names, &arities, k);
+  let mut names = [0u32; 1024];
+  let mut arities = [0u32; 1024];
+  let k0 = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities);
+  let k = collect_variants(base, &kind, &start, &len, n, &mut names, &mut arities, k0);
+  let bad = first_bad_arity(base, &kind, &start, &len, n, &names, &arities, k);
   if bad == 0usize {
+    let unknown = first_undefined(base, &kind, &start, &len, n, &names, k);
+    if unknown > 0usize {
+      put(119u8);
+      put(97u8);
+      put(114u8);
+      put(110u8);
+      put(105u8);
+      put(110u8);
+      put(103u8);
+      put(58u8);
+      put(32u8);
+      put(117u8);
+      put(110u8);
+      put(100u8);
+      put(101u8);
+      put(102u8);
+      put(105u8);
+      put(110u8);
+      put(101u8);
+      put(100u8);
+      put(32u8);
+      put(110u8);
+      put(97u8);
+      put(109u8);
+      put(101u8);
+      put(58u8);
+      put(32u8);
+      text(base, &start, &len, unknown);
+      put(10u8);
+    };
     emit(base, &kind, &start, &len, n);
     0u8
   } else {

@@ -117,12 +117,27 @@ fn main() -> u8 {
 
 
 def check_refusal(compiler: pathlib.Path, source: str, name: str, label: str) -> None:
-    """A call that does not match any definition must be refused, and named."""
+    """A call to a defined name with the wrong arity must be refused."""
     done = run([compiler, source])
     if done.returncode != 1 or f"bad call: {name}" not in done.stdout:
         raise SystemExit(f"{compiler.name} accepted {label}: "
                          f"exit={done.returncode} out={done.stdout[:120]!r}")
     print(f"  refusal  {label} is rejected and named")
+
+
+def check_warning(compiler: pathlib.Path, source: str, name: str, label: str) -> None:
+    """An undefined name is warned about, and the program is still emitted.
+
+    A name that is not defined here may be a library function or a trait bound,
+    so this cannot be a refusal without a table of what the file imports.
+    """
+    done = run([compiler, source])
+    if done.returncode != 0 or f"undefined name: {name}" not in done.stdout:
+        raise SystemExit(f"{compiler.name} did not warn about {label}: "
+                         f"exit={done.returncode} out={done.stdout[:120]!r}")
+    if "fn rattle_main" not in done.stdout:
+        raise SystemExit(f"{compiler.name} warned about {label} but emitted nothing")
+    print(f"  warning  {label} is named, and the program is still emitted")
 
 
 def main() -> None:
@@ -153,7 +168,7 @@ def main() -> None:
     compare.HERE = BUILD
     compare.main()
 
-    check_refusal(stage1, BAD, "helper", "a call to an undefined name")
+    check_warning(stage1, BAD, "helper", "a call to an undefined name")
     check_refusal(stage1, WRONG_ARITY, "add", "a call with the wrong arity")
     print("the self-built compiler, on every program here:")
     for name, check in (("expr.rt", check_expr), ("lex.rt", check_lex), ("tok.rt", check_tok)):
