@@ -83,6 +83,29 @@ def check_tok(exe: pathlib.Path) -> None:
     print("  tok   finds 634 tokens in expr.rt, as the reference does")
 
 
+BAD = """use alloc::sys;
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn main() -> u8 {
+  let n = helper(3usize);
+  put(48u8 + (n as u8));
+  0u8
+}
+"""
+
+
+def check_refusal(compiler: pathlib.Path) -> None:
+    """A call to a name nobody defines must be refused, and named."""
+    done = run([compiler, BAD])
+    if done.returncode != 1 or "undefined: helper" not in done.stdout:
+        raise SystemExit(f"{compiler.name} accepted a call to an undefined helper: "
+                         f"exit={done.returncode} out={done.stdout[:120]!r}")
+    print("  refusal  a call to an undefined name is rejected and named")
+
+
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     compiler_rt = SELFHOST / "compiler.rt"
@@ -111,6 +134,7 @@ def main() -> None:
     compare.HERE = BUILD
     compare.main()
 
+    check_refusal(stage1)
     print("the self-built compiler, on every program here:")
     for name, check in (("expr.rt", check_expr), ("lex.rt", check_lex), ("tok.rt", check_tok)):
         # rustc takes the crate name from the file name, and a dot is not
