@@ -456,9 +456,16 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
     out
 }
 
+// A font collection starts with `ttcf`, and the shaper here reads one font at
+// a time, so a collection is skipped rather than handed over to be rejected
+// later and silently fall back to the built-ins.
+fn is_single_font(bytes: &[u8]) -> bool {
+    bytes.len() > 4 && &bytes[0..4] != b"ttcf"
+}
+
 // egui's built-in fonts carry no CJK glyphs, so a label in Chinese or Japanese
-// would come out as boxes. The first system font that exists is added to the
-// proportional family, where it is tried before the built-ins.
+// would come out as boxes. The first single system font that exists is added to
+// the proportional family, where it is tried before the built-ins.
 fn add_cjk_font(ctx: &egui::Context) {
     let candidates = [
         "C:/Windows/Fonts/simhei.ttf",
@@ -467,6 +474,10 @@ fn add_cjk_font(ctx: &egui::Context) {
     ];
     for path in candidates {
         if let Ok(bytes) = std::fs::read(path) {
+            if !is_single_font(&bytes) {
+                eprintln!("cjk font: {} is a collection, skipped", path);
+                continue;
+            }
             let mut fonts = egui::FontDefinitions::default();
             fonts
                 .font_data
