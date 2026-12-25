@@ -1,0 +1,167 @@
+use alloc::sys;
+
+// A tokenizer over Rattle source, written in Rattle.
+//
+// It splits the source into identifiers, numbers and punctuation, and prints
+// them one per line with their kind. Comments and white space are dropped.
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn scan() -> usize {
+  let mut k = 0usize;
+  let mut at = 0usize;
+  while k < 8192usize {
+    let c = unsafe { sys::arg_byte(at) };
+    if c == 0u8 {
+      k = 8192usize;
+    } else {
+      at = at + 1usize;
+    };
+  };
+  at
+}
+
+fn src(base: usize, i: usize) -> u8 {
+  unsafe { sys::arg_byte(base + i) }
+}
+
+fn is_space(b: u8) -> bool {
+  b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8
+}
+
+fn is_alpha(b: u8) -> bool {
+  (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+fn is_digit(b: u8) -> bool {
+  b >= 48u8 && b <= 57u8
+}
+
+fn is_alnum(b: u8) -> bool {
+  is_alpha(b) || is_digit(b)
+}
+
+// The end of a line comment, which runs to the newline or the end of input.
+fn after_line(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while src(base, at) != 10u8 && src(base, at) != 0u8 {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn word_end(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while is_alnum(src(base, at)) {
+    at = at + 1usize;
+  };
+  at
+}
+
+// A number keeps its suffix, so `1u32` is one token.
+fn num_end(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while is_alnum(src(base, at)) {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn punct_len(base: usize, i: usize) -> usize {
+  let a = src(base, i);
+  let b = src(base, i + 1usize);
+  if a == 45u8 && b == 62u8 {
+    2usize
+  } else if a == 61u8 && b == 61u8 {
+    2usize
+  } else if a == 33u8 && b == 61u8 {
+    2usize
+  } else if a == 60u8 && b == 61u8 {
+    2usize
+  } else if a == 62u8 && b == 61u8 {
+    2usize
+  } else if a == 38u8 && b == 38u8 {
+    2usize
+  } else if a == 124u8 && b == 124u8 {
+    2usize
+  } else if a == 58u8 && b == 58u8 {
+    2usize
+  } else {
+    1usize
+  }
+}
+
+fn tokenize(base: usize, kind: &mut [u8; 4096], start: &mut [u32; 4096], len: &mut [u32; 4096]) -> usize {
+  let mut i = 0usize;
+  let mut n = 0usize;
+  while src(base, i) != 0u8 && n < 4096usize {
+    let c = src(base, i);
+    if is_space(c) {
+      i = i + 1usize;
+    } else if c == 47u8 && src(base, i + 1usize) == 47u8 {
+      i = after_line(base, i);
+    } else if is_alpha(c) {
+      let j = word_end(base, i);
+      kind[n] = 0u8;
+      start[n] = (i as u32);
+      len[n] = ((j - i) as u32);
+      n = n + 1usize;
+      i = j;
+    } else if is_digit(c) {
+      let j = num_end(base, i);
+      kind[n] = 1u8;
+      start[n] = (i as u32);
+      len[n] = ((j - i) as u32);
+      n = n + 1usize;
+      i = j;
+    } else {
+      let l = punct_len(base, i);
+      kind[n] = 2u8;
+      start[n] = (i as u32);
+      len[n] = (l as u32);
+      n = n + 1usize;
+      i = i + l;
+    };
+  };
+  n
+}
+
+fn text(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) {
+  let s = start[i] as usize;
+  let l = len[i] as usize;
+  let mut j = 0usize;
+  while j < l {
+    let b = src(base, s + j);
+    put(b);
+    j = j + 1usize;
+  };
+}
+
+fn main() -> u8 {
+  let base = scan() + 1usize;
+  let mut kind = [0u8; 4096];
+  let mut start = [0u32; 4096];
+  let mut len = [0u32; 4096];
+  let n = tokenize(base, &mut kind, &mut start, &mut len);
+  let mut i = 0usize;
+  while i < n {
+    let k = kind[i];
+    if k == 0u8 {
+      put(73u8);
+    } else if k == 1u8 {
+      put(78u8);
+    } else {
+      put(80u8);
+    };
+    put(58u8);
+    text(base, &start, &len, i);
+    put(10u8);
+    i = i + 1usize;
+  };
+  put(45u8);
+  put(45u8);
+  put(10u8);
+  0u8
+}

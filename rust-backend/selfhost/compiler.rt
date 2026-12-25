@@ -1,0 +1,236 @@
+use alloc::sys;
+
+// A compiler from a small Rattle subset to Rust, written in Rattle.
+//
+// The subset is the part of Rattle that this program itself uses: items, let,
+// while, if and else, calls, the operators, and the unsafe blocks that reach
+// the system calls. Its surface syntax is close enough to Rust that the
+// emitter can walk the tokens and rewrite only what differs:
+//
+//   use alloc::sys;      dropped
+//   sys::write(...)      write(...)          the shim names it write
+//   sys::arg_byte(...)   rattle_arg_byte(...) the shim names it rattle_arg_byte
+//   fn main              fn rattle_main       the wrapper calls it
+//
+// Everything else is copied, one token at a time, with a space after each. Rust
+// does not care about the spacing, so that is enough to make it parse.
+//
+// The output is the program on its own. The shim and the wrapper that turns
+// main's return value into an exit code are added by whoever drives the
+// compiler, which is also how the two paths are compared.
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn scan() -> usize {
+  let mut k = 0usize;
+  let mut at = 0usize;
+  while k < 8192usize {
+    let c = unsafe { sys::arg_byte(at) };
+    if c == 0u8 {
+      k = 8192usize;
+    } else {
+      at = at + 1usize;
+    };
+  };
+  at
+}
+
+fn src(base: usize, i: usize) -> u8 {
+  unsafe { sys::arg_byte(base + i) }
+}
+
+fn is_space(b: u8) -> bool {
+  b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8
+}
+
+fn is_alpha(b: u8) -> bool {
+  (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+fn is_digit(b: u8) -> bool {
+  b >= 48u8 && b <= 57u8
+}
+
+fn is_alnum(b: u8) -> bool {
+  is_alpha(b) || is_digit(b)
+}
+
+fn after_line(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while src(base, at) != 10u8 && src(base, at) != 0u8 {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn word_end(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while is_alnum(src(base, at)) {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn punct_len(base: usize, i: usize) -> usize {
+  let a = src(base, i);
+  let b = src(base, i + 1usize);
+  if a == 45u8 && b == 62u8 {
+    2usize
+  } else if a == 61u8 && b == 61u8 {
+    2usize
+  } else if a == 33u8 && b == 61u8 {
+    2usize
+  } else if a == 60u8 && b == 61u8 {
+    2usize
+  } else if a == 62u8 && b == 61u8 {
+    2usize
+  } else if a == 38u8 && b == 38u8 {
+    2usize
+  } else if a == 124u8 && b == 124u8 {
+    2usize
+  } else if a == 58u8 && b == 58u8 {
+    2usize
+  } else {
+    1usize
+  }
+}
+
+fn tokenize(base: usize, kind: &mut [u8; 4096], start: &mut [u32; 4096], len: &mut [u32; 4096]) -> usize {
+  let mut i = 0usize;
+  let mut n = 0usize;
+  while src(base, i) != 0u8 && n < 4096usize {
+    let c = src(base, i);
+    if is_space(c) {
+      i = i + 1usize;
+    } else if c == 47u8 && src(base, i + 1usize) == 47u8 {
+      i = after_line(base, i);
+    } else if is_alpha(c) {
+      let j = word_end(base, i);
+      kind[n] = 0u8;
+      start[n] = (i as u32);
+      len[n] = ((j - i) as u32);
+      n = n + 1usize;
+      i = j;
+    } else if is_digit(c) {
+      let j = word_end(base, i);
+      kind[n] = 1u8;
+      start[n] = (i as u32);
+      len[n] = ((j - i) as u32);
+      n = n + 1usize;
+      i = j;
+    } else {
+      let l = punct_len(base, i);
+      kind[n] = 2u8;
+      start[n] = (i as u32);
+      len[n] = (l as u32);
+      n = n + 1usize;
+      i = i + l;
+    };
+  };
+  n
+}
+
+// The token's text, one byte at a time.
+fn text(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) {
+  let s = start[i] as usize;
+  let l = len[i] as usize;
+  let mut j = 0usize;
+  while j < l {
+    let b = src(base, s + j);
+    put(b);
+    j = j + 1usize;
+  };
+}
+
+// The token as a word of up to five bytes, compared by length as well as by
+// content, so `if` does not match the head of `ifx`.
+fn tok_is(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
+  let at = start[i] as usize;
+  let l = len[i] as usize;
+  if l != n {
+    false
+  } else {
+    let x = src(base, at);
+    if n == 1usize {
+      x == a
+    } else if n == 2usize {
+      x == a && src(base, at + 1usize) == b
+    } else if n == 3usize {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c
+    } else if n == 4usize {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c && src(base, at + 3usize) == d
+    } else {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c && src(base, at + 3usize) == d && src(base, at + 4usize) == e
+    }
+  }
+}
+
+fn lit_rattle() {
+  put(114u8);
+  put(97u8);
+  put(116u8);
+  put(116u8);
+  put(108u8);
+  put(101u8);
+  put(95u8);
+}
+
+// The rewritten program, one token at a time.
+fn emit(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize) {
+  let mut i = 0usize;
+  while i < n {
+    if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
+      // `use alloc::sys;` is the only use in the subset, and it names nothing
+      // that the emitted Rust needs.
+      i = i + 5usize;
+    } else if tok_is(base, start, len, i, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize) {
+      // `sys::name`: the shim gives each system call its own name.
+      if tok_is(base, start, len, i + 2usize, 119u8, 114u8, 105u8, 116u8, 101u8, 5usize) {
+        text(base, start, len, i + 2usize);
+      } else {
+        lit_rattle();
+        text(base, start, len, i + 2usize);
+      };
+      put(32u8);
+      i = i + 3usize;
+    } else if tok_is(base, start, len, i, 102u8, 110u8, 0u8, 0u8, 0u8, 2usize) {
+      put(102u8);
+      put(110u8);
+      put(32u8);
+      if tok_is(base, start, len, i + 1usize, 109u8, 97u8, 105u8, 110u8, 0u8, 4usize) {
+        put(114u8);
+        put(97u8);
+        put(116u8);
+        put(116u8);
+        put(108u8);
+        put(101u8);
+        put(95u8);
+        put(109u8);
+        put(97u8);
+        put(105u8);
+        put(110u8);
+      } else {
+        text(base, start, len, i + 1usize);
+      };
+      put(32u8);
+      i = i + 2usize;
+    } else {
+      text(base, start, len, i);
+      put(32u8);
+      i = i + 1usize;
+    };
+  };
+  put(10u8);
+}
+
+fn main() -> u8 {
+  let base = scan() + 1usize;
+  let mut kind = [0u8; 4096];
+  let mut start = [0u32; 4096];
+  let mut len = [0u32; 4096];
+  let n = tokenize(base, &mut kind, &mut start, &mut len);
+  emit(base, &kind, &start, &len, n);
+  0u8
+}
