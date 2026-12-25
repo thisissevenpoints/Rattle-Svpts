@@ -18,6 +18,9 @@ the self-built compiler, on every program here:
   feature enum 2
   feature impl 12
   feature struct 78
+  harness plain      needs the dialect machinery
+  harness protocol   copied, and rustc accepts it as a library
+  harness with_io    needs the dialect machinery
   mahjong 23 agree, 0 differ
   refusal  a call to an undefined name is rejected and named
   refusal  a call with the wrong arity is rejected and named
@@ -172,6 +175,43 @@ holds one program for each, with the answer it must print.
 That is the shape of the gap. The subset is not a description of Rattle; it is
 a description of what the compiler happened to need. Every program pointed at
 it is a chance to find out how far that description reaches.
+
+## The official examples
+
+`Rattle/bazel/harness/` holds three programs written by the people who wrote
+Rattle, for Rattle, and they are the first here that were not written for this
+compiler at all. They are twenty to forty lines each and use macros, traits,
+`Option`, `?`, a `builtin #` macro and a dialect directive.
+
+`protocol.rt` is a library — constants, a macro, a trait, two impls — and the
+compiler copies it and rustc accepts the result as a Rust library. That is the
+farthest this compiler has reached: a real program, written by someone else,
+compiled by a compiler written in the language it compiles.
+
+`plain.rt` and `with_io.rt` cannot be copied, because they carry Rattle's own
+machinery: `#![dialect(Rust)]` says which dialect the file is written in, and
+`builtin # with_tests` names a macro the front end supplies. Neither has a Rust
+spelling, so rustc refuses them. The compiler passes them through and lets rustc
+say so, which is honest but not useful; teaching it a dialect it does not
+implement would be worse.
+
+Pointing at these found four false positives in the name check, each a thing
+that looks like a call and is not:
+
+| source | what it is |
+|---|---|
+| `#[dialect(Rust)]` | an attribute |
+| `Some($id)` | an enum variant |
+| `$test()` | a macro variable standing for a path |
+| `args().nth(1)` | a method on a value the file does not define |
+
+The first two are excluded by position, the third by the `$`, and the fourth by
+giving up on a method whose name the file does not define — a library method's
+arity is not knowable from here.
+
+And one real fault: `⊤` in `with_io.rt` is three bytes, and the tokenizer treated
+each byte as a token, so the emitter put a space between them and broke the
+character. `wide_len` now reads the lead byte and takes the whole character.
 
 ## A fault found by the round trip
 
