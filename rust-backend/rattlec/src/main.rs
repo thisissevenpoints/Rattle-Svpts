@@ -143,6 +143,26 @@ unsafe fn ui_text(s: __REF_STR__) {
     UI.extend_from_slice(&(n as u32).to_le_bytes());
     UI.extend_from_slice(std::slice::from_raw_parts(s, n));
 }
+
+// The controls a program draws, one per call, as the `ui` crate writes them:
+// a kind byte and then the arguments, each a u32 little-endian. A program that
+// uses `ui::heading` is mapped onto these by the self-hosting compiler, so the
+// same bytes reach the window whether the program was compiled here or by
+// `rattlec`.
+fn ctl_word(n: u32) { for b in n.to_le_bytes() { unsafe { ui_push(b); } } }
+fn ctl_str(s: &str) {
+    // The length goes first, as `sys::ui_text` writes it, or the shell reads
+    // the rest of the stream as part of this one string.
+    ctl_word(s.len() as u32);
+    for b in s.as_bytes() { unsafe { ui_push(*b); } }
+}
+fn ctl_text(s: &str) { unsafe { ui_push(0u8); } ctl_str(s); }
+fn ctl_heading(s: &str) { unsafe { ui_push(3u8); } ctl_str(s); }
+fn ctl_button(s: &str, id: u32) { unsafe { ui_push(1u8); } ctl_str(s); ctl_word(id); }
+fn ctl_value(n: u32) { unsafe { ui_push(2u8); } ctl_word(n); }
+fn ctl_checkbox(s: &str, id: u32, on: u32) { unsafe { ui_push(4u8); } ctl_str(s); ctl_word(id); ctl_word(on); }
+fn ctl_slider(s: &str, id: u32, now: u32, top: u32) { unsafe { ui_push(5u8); } ctl_str(s); ctl_word(id); ctl_word(now); ctl_word(top); }
+fn ctl_tile(s: &str, id: u32, count: u32) { unsafe { ui_push(6u8); } ctl_str(s); ctl_word(id); ctl_word(count); }
 "#;
 
 fn main() -> ExitCode {

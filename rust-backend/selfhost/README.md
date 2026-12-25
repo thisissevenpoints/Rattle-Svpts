@@ -159,6 +159,9 @@ through both binaries and compares the answers.
 `tools/features.py` — compiles each program in `tests/`, builds it and runs it,
 and checks the answer against the `// expects` line at the top of the file.
 
+`tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts
+the controls it pushed.
+
 `tools/corpus.py` — points the compiler at every Rattle file in the repository
 and reports how many it copied, how many rustc then refused, and how many the
 check refused.
@@ -207,6 +210,33 @@ The 37 are calls to a name that is defined in the file with a different number
 of arguments. That check is sound, so each one is a real disagreement — most are
 library methods whose receiver is passed explicitly somewhere, and they are left
 as they are rather than papered over.
+
+## The window
+
+`TestDemos/mahjong/mahjong_gui.rt` is 197 lines and uses the most of anything
+here: strings, `&str`, arrays, thirty-four tiles, and the `ui::` controls. The
+self-built compiler compiles it, and what it draws is checked without opening a
+window: `tools/gui.py` calls `view`, reads the control stream, and counts the
+kinds.
+
+```
+gui   text=2 heading=1 button=2 value=1 tile=34
+```
+
+Two things had to be added for it to compile at all. `#![total]` is Rattle's own
+attribute and has no Rust spelling, so `#![...]` is dropped rather than handed
+to rustc. And `&str` in Rust needs a lifetime, where Rattle's is a pointer with
+none to give, so it is spelled `&'static str`.
+
+The controls are mapped onto `ctl_` functions in the shim, which write the same
+bytes the `ui` crate writes: a kind byte and then the arguments, each a u32
+little-endian. A text or heading writes its length before its bytes.
+
+That length is worth its own sentence, because getting it wrong was the whole
+bug. The first version wrote the bytes and no length, and the shell read the
+rest of the stream as part of one string: forty controls came out as one
+heading holding every tile. The protocol is not hard, but it is exact, and
+remembering it is not the same as copying it.
 
 ## What the corpus found
 
