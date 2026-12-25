@@ -1,13 +1,13 @@
-# Self-hosting: a compiler written in Rattle
+# 自举：一个用 Rattle 写的编译器
 
-`compiler.rt` is a Rattle compiler written in Rattle. `rattlec` compiles it into a
-native binary, that binary compiles `compiler.rt` again, and every generation after
-that produces the same Rust, byte for byte.
+`compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。`rattlec` 把它编成原生程序，那个
+程序再编 `compiler.rt`，之后每一代产出的 Rust 都**逐字节相同**。
 
-That is the whole claim, and it is checked rather than asserted. `tools/bootstrap.py`
-runs everything below in one command.
+这个结论是检查出来的，不是声称的。`tools/bootstrap.py` 一条命令跑完全部内容。
 
-## What is checked
+英文版本见 [`README.en.md`](README.en.md)。
+
+## 检查了什么
 
 ```
 stage 0  rattlec        -> compiler.exe
@@ -38,87 +38,75 @@ the self-built compiler, on every program here:
   mahjong 23 agree, 0 differ
 ```
 
-Three of these lines carry the weight.
+其中三行是承重的。
 
-**`10 agree, 0 differ`** — both paths compile `expr.rt`, and the two programs they
-produce are run on ten expressions and agree on the value each computes. This is
-the only place where two independently produced programs are compared by what they
-*do*.
+**`10 agree, 0 differ`** —— 两条路径各编一遍 `expr.rt`，产物在十个表达式上运行，
+每个算出来的值都一致。这是全仓库唯一一处拿两个**独立产出**的程序比「它们做了什么」
+的地方。
 
-**`3 generations, every one byte-identical`** — a two-generation check is a fixed
-point of one step. A compiler that drifted, by renaming a name it introduces on
-each pass, would pass it and fail the third generation. `tools/generations.py` runs
-as many as asked, each compiled from the previous one's output; `bootstrap.py` asks
-for three, and five were run by hand with the same result.
+**`3 generations, every one byte-identical`** —— 两代检查只是一步的不动点。一个会
+漂移的编译器（比如每趟都给它引入的名字改个名），能过这一步，过不了第三代。
+`tools/generations.py` 可以跑任意代，每一代都用上一代的产物编译；`bootstrap.py` 跑
+三代，单独跑过五代，结果相同。
 
-**`gui text=2 heading=1 button=2 value=1 tile=34`** — `mahjong_gui.rt` is 197 lines
-and uses strings, `&str`, arrays, thirty-four tiles and the `ui::` controls. The
-self-built compiler compiles it, and what it draws is read back from the control
-stream: two texts, a heading, two buttons, a value and thirty-four tiles, which is
-what the program says it draws.
+**`gui text=2 heading=1 button=2 value=1 tile=34`** —— `mahjong_gui.rt` 有 197 行，
+用了字符串、`&str`、数组、三十四张牌和 `ui::` 控件。自编译出来的编译器能编它，而它
+画的东西是从控件流里读回来的：两个文本、一个标题、两个按钮、一个数值、三十四张牌，
+正是程序声称要画的。
 
-And `mahjong 23 agree, 0 differ` — `mahjong_cli.rt` is 148 lines of real program
-written for a different compiler, and the two paths' binaries answer all 23 cases
-in `checks/cases.txt` identically.
+还有 `mahjong 23 agree, 0 differ` —— `mahjong_cli.rt` 是 148 行真程序，为另一个编译器
+写的，两条路径的产物在 `checks/cases.txt` 全部 23 个用例上答案完全一致。
 
-## Why this is the hard part
+## 为什么难在这里
 
-`rattlec` already turns Rattle into Rust, but it leans on the whole AnTT front end.
-A compiler that can compile itself has to carry its own front end, and the front
-end is written in Rattle, so the subset it accepts must include everything the
-compiler itself uses.
+`rattlec` 已经能把 Rattle 变成 Rust，但它靠整个 AnTT 前端。一个能编译自己的编译器必须
+自带前端，而前端是用 Rattle 写的，所以它接受的子集必须包含编译器自己用到的一切。
 
-## What the compiler does
+## 编译器做什么
 
-The subset began as the part of Rattle that `compiler.rt` itself uses. Its surface
-syntax is close enough to Rust that the emitter walks the tokens and rewrites only
-what differs:
+子集最初就是 `compiler.rt` 自己用到的那部分。它的表层语法和 Rust 足够接近，所以发射器
+沿着 token 走，只改写不同的地方：
 
-| source | emitted | why |
+| 源码 | 产出 | 为什么 |
 |---|---|---|
-| `use ...;` | *(dropped)* | names nothing the output needs |
-| `#![total]` | *(dropped)* | Rattle's own attribute, no Rust spelling |
-| `sys::write(...)` | `write(...)` | the shim calls it `write` |
-| `sys::arg_byte(...)` | `rattle_arg_byte(...)` | the shim calls it `rattle_arg_byte` |
-| `ui::heading(...)` | `ctl_heading(...)` | the shim names each control `ctl_` |
-| `&str` | `&'static str` | Rust needs a lifetime, Rattle's has none to give |
-| `fn main` | `fn rattle_main` | the wrapper calls it |
+| `use ...;` | *丢掉* | 产物用不到 |
+| `#![total]` | *丢掉* | Rattle 自己的属性，Rust 没有对应写法 |
+| `sys::write(...)` | `write(...)` | shim 里就叫 `write` |
+| `sys::arg_byte(...)` | `rattle_arg_byte(...)` | shim 里叫 `rattle_arg_byte` |
+| `ui::heading(...)` | `ctl_heading(...)` | shim 里每个控件叫 `ctl_` |
+| `&str` | `&'static str` | Rust 要生命周期，Rattle 的给不出 |
+| `fn main` | `fn rattle_main` | 包装器调它 |
 
-Everything else is copied one token at a time with a space after each. Rust does
-not care about the spacing, so that is enough to make it parse.
+其余原样复制，每个 token 后加一个空格。Rust 不在乎空白，够解析即可。
 
-The compiler emits the program on its own. The shim that gives the system calls a
-body, and the wrapper that turns `rattle_main`'s return value into an exit code,
-are added by whoever drives it — `tools/wrap.py` — which is also what makes the two
-paths comparable.
+编译器只产出程序本身。给系统调用一个函数体的 shim，和把 `rattle_main` 的返回值变成
+退出码的包装器，由驱动方补 —— 也就是 `tools/wrap.py`。这个分工也正是两条路径可以
+对比的原因。
 
-## The tokenizer
+## 分词器
 
-Copying tokens is only correct if the tokens are right, and that turned out to be
-most of the work. These are all one token now, where each was once split and
-spaced apart into something Rust refuses:
+「复制 token」只有在 token 对的时候才成立，而这部分占了工作量的大头。下面这些现在都是
+一个 token，而它们先前都会被切开、加空格，变成 Rust 拒收的东西：
 
-| | what it is | what splitting it did |
+| | 是什么 | 切开之后 |
 |---|---|---|
-| `"a\nb"` | a string literal | `" a \ n b "`, an unknown escape |
-| `'\u{10061}'` | a character literal | `' \ u { 10061 } '`, two codepoints |
-| `'a` | a lifetime | `' a`, an unterminated character literal |
-| `1.5f64` | a number with a fraction | `1 . 5f64`, an exponent with no digits |
-| `⊤` | one character, three bytes | three tokens, breaking the encoding |
+| `"a\nb"` | 字符串字面量 | `" a \ n b "`，未知转义 |
+| `'\u{10061}'` | 字符字面量 | `' \ u { 10061 } '`，两个码点 |
+| `'a` | 生命周期 | `' a`，未闭合的字符字面量 |
+| `1.5f64` | 带小数的数字 | `1 . 5f64`，指数没有数字 |
+| `⊤` | 一个字符，三字节 | 三个 token，编码被打断 |
 
-A `.` only joins a number when a digit follows it, so `1.foo()` is still a method
-call on a number and not a fraction. A `'` is a lifetime unless the byte after it
-closes a character literal, so `'a'` is a character and `'a` is not.
+`.` 只在后面跟数字时才算小数的一部分，所以 `1.foo()` 仍然是「对数字调方法」而不是
+「小数」。`'` 除非后面能闭合一个字符字面量，否则是生命周期，所以 `'a'` 是字符而 `'a`
+不是。
 
-Also one token: `->`, `=>`, `==`, `!=`, `<=`, `>=`, `&&`, `||`, `::`, `..`, `+=`,
-`-=`, `*=`, `/=`, `<<`. A `>>` is deliberately left as two tokens, because
-`Vec<Vec<u8>>` needs both.
+同样是一个 token 的：`->` `=>` `==` `!=` `<=` `>=` `&&` `||` `::` `..` `+=` `-=` `*=`
+`/=` `<<`。`>>` 故意留成两个，因为 `Vec<Vec<u8>>` 需要两个。
 
-## The checks it makes
+## 检查
 
-Before emitting, the compiler collects every `fn` name and its arity, then walks
-the tokens for calls: an identifier followed by `(`, not preceded by `fn`, `::`,
-`[`, `$` or `.`, and not a keyword or a prelude name.
+发射之前，编译器收集每个 `fn` 的名字和元数，再走一遍 token 找调用点：一个标识符后面
+跟 `(`，前面不是 `fn`、`::`、`[`、`$`、`.`，也不是关键字或 prelude 名字。
 
 ```
 $ compiler bad.rt
@@ -130,155 +118,119 @@ $ echo $?
 1
 ```
 
-The position is the line and column of the name, one-based, counted from the byte
-offset the tokenizer already records. An error without one cannot be used on a
-real file, which is what the first version gave: `bad call: helper`, and nothing
-else.
+位置是名字的行列，从 1 开始，从词法器已经记下的字节偏移数出来。没有位置的错误在真文件
+里没法用，第一版就是只有 `bad call: helper`。
 
-The two faults are not equally trustworthy, and the compiler says so by treating
-them differently.
+两种错误的可信度不同，编译器用不同的处理方式说明了这一点。
 
-**A wrong arity is refused.** The definition is in the file and its arity is
-known, so this cannot be a false alarm. `count_args` walks the parenthesized list
-and counts commas only at the top level, so `f(a, g(b, c))` is two arguments and
-`f([1, 2, 3])` is one.
+**元数不对 → 拒绝。** 定义就在本文件里，元数已知，不可能是误报。`count_args` 走括号
+列表，只在顶层数逗号，所以 `f(a, g(b, c))` 是两个参数，`f([1, 2, 3])` 是一个。
 
-**An undefined name is only warned about.** Without a table of what a file
-imports, a name that is not defined here may be a library function, a trait bound,
-an enum variant from another file, or a parameter of function type being called.
-All of those look exactly like a call to a function that was never written. On the
-corpus that distinction is the difference between refusing 413 files and refusing
-24.
+**名字未定义 → 只警告。** 没有「这个文件导入了什么」的表，一个本文件没定义的名字可能
+是库函数、trait bound、别的文件的枚举变体、或者一个函数类型的参数。这些都和「调用了
+没写的函数」长得一模一样。在语料上，这个区分是拒绝 413 个文件和拒绝 24 个文件的差别。
 
-It is deliberately narrow. It does not know about scopes, so a local shadowing a
-function name is not a problem it can see, and it does not check types.
+它故意做得很窄。它不知道作用域，所以局部变量和函数同名它看不见；它也不检查类型。
 
-## The I/O model
+## I/O 模型
 
-A Rattle program gets its arguments as one flat byte array:
+一个 Rattle 程序的参数是一整块字节数组：
 
-- `sys::arg_byte(i)` — byte `i` of `argv[0]`, then a NUL, then `argv[1]`, ...
-- `sys::write(1, &b, 1)` — one byte to stdout
+- `sys::arg_byte(i)` —— `argv[0]` 的第 `i` 字节，然后一个 NUL，然后 `argv[1]`……
+- `sys::write(1, &b, 1)` —— 一字节到 stdout
 
-There is no `argv` length and no `stdin` binding, so a program finds the start of
-`argv[1]` by scanning for the NUL that ends `argv[0]`. That scan is `scan()` in
-every program here.
+没有 argv 长度，也没有 stdin 绑定，所以程序要找 `argv[1]` 的起点，只能扫到结束
+`argv[0]` 的那个 NUL。这个扫描就是每个程序里的 `scan()`。
 
-Two things about that scan are worth knowing, because both cost time to find:
+关于这个扫描有两件事值得知道，因为两件都花时间才找到：
 
-- The loop counter and the result must be separate variables. Using the loop bound
-  as the "not found" value makes "stopped early" and "ran to the bound"
-  indistinguishable, which reads exactly like a compiler bug and is not one.
-- The source index is relative to the base. Passing `base` where the loop start
-  belongs adds the base twice and silently skips the head of the file.
+- 循环计数器和结果必须是两个变量。拿循环上界当「没找到」的值，会让「提前退出」和
+  「跑到上界」无法区分，看起来极像编译器的 bug，而它不是。
+- 源内的索引是相对 base 的。把 `base` 传在循环起点该在的位置，会加两次 base，于是
+ 悄悄跳过文件开头。
 
-## The pieces
+## 有哪些文件
 
-`compiler.rt` — the compiler. Tokenizer, then a token walk that rewrites the
-differences above.
+`compiler.rt` —— 编译器。分词器，然后一遍 token 走，改写上面那些差异。
 
-`expr.rt` — a compiler for a small expression language. It reads `2+3*4` from the
-argument and prints Rust that means the same thing. Both paths compile it, and the
-programs they produce are compared by the value they compute.
+`expr.rt` —— 一个表达式语言的编译器。从参数读 `2+3*4`，打印等价的 Rust。两条路径都
+编它，产物按算出来的值对比。
 
-`lex.rt` — a lexer over real Rattle source. It counts whole words, so it is a check
-that the byte-level machinery survives a 1.5 KB program rather than a toy string.
-Counting its own source gives 14 `fn`, 7 `while`, 9 `if`, 19 `let`, 5 `unsafe`,
-which is what `grep` says.
+`lex.rt` —— 对真实 Rattle 源码的词法器。它数的是整词，所以它验证的是字节级机制能扛住
+1.5 KB 的程序，而不是玩具字符串。数自己的源码得到 14 个 `fn`、7 个 `while`、9 个 `if`、
+19 个 `let`、5 个 `unsafe`，与 `grep` 一致。
 
-`tok.rt` — the tokenizer on its own, printing one token per line. It was what
-established that the token stream is right before anything was built on it.
-Counting `expr.rt` gives 634 tokens, which is what the reference tokenizer in
-Python says.
+`tok.rt` —— 单独的分词器，一行一个 token。在往上盖任何东西之前，是它确立了 token 流
+是对的。数 `expr.rt` 得到 634 个 token，与 Python 参考实现一致。
 
-`lex_rec.rt` — the same lexer with the scan written as recursion instead of a loop.
-It agrees with the loop version on any input short enough to fit the stack, which
-is not very far: the emitted stack frames are fat, and 1.5 KB of source overflows
-it.
+`lex_rec.rt` —— 同一个词法器，把扫描写成递归而不是循环。在栈放得下的输入上它与循环版
+一致，而那并不远：emitter 生成的栈帧很胖，1.5 KB 源码就溢出了。
 
-`tests/` — one program each for `struct`, `enum` and `impl`, with the answer each
-must print on its first line.
+`tests/` —— `struct`、`enum`、`impl` 各一个程序，第一行写着它必须打印的答案。
 
-`tools/bootstrap.py` — everything above, in one command.
+`tools/bootstrap.py` —— 上面全部内容，一条命令。
 
-`tools/wrap.py` — adds the shim and the wrapper, then builds with `rustc`.
+`tools/wrap.py` —— 补 shim 和包装器，然后调 `rustc` 构建。
 
-`tools/compare.py` — builds and runs both paths' programs over ten expressions and
-compares the exit codes.
+`tools/compare.py` —— 两条路径各编一遍，在十个表达式上运行产物，比退出码。
 
-`tools/mahjong.py` — runs every case in `TestDemos/mahjong/checks/cases.txt`
-through both binaries and compares the answers.
+`tools/mahjong.py` —— 把 `TestDemos/mahjong/checks/cases.txt` 的每个用例跑过两个二进制，
+比答案。
 
-`tools/features.py` — compiles each program in `tests/`, builds it and runs it, and
-checks the answer against the `// expects` line.
+`tools/features.py` —— 编译 `tests/` 里每个程序，构建运行，与文件里的 `// expects` 行核对。
 
-`tools/generations.py` — builds generation 0 with rattlec, then compiles
-`compiler.rt` with each generation in turn, and requires every one to agree.
+`tools/generations.py` —— 用 rattlec 建第 0 代，然后逐代编译 `compiler.rt`，要求全部一致。
 
-`tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts the
-controls it pushed.
+`tools/gui.py` —— 编译麻将 GUI 程序，画一帧，数它推的控件。
 
-`tools/corpus.py` — points the compiler at every Rattle file in the repository.
+`tools/corpus.py` —— 把编译器指向仓库里每个 Rattle 文件。
 
-`tools/equivalent.py` — builds the same program with both paths and compares the
-two binaries. Limited, as the section below says.
+`tools/equivalent.py` —— 两条路径各编同一个程序，比两个二进制。有限制，见下面那节。
 
-## What pointing it at other programs found
+## 拿别人的程序去撞，发现了什么
 
-The compiler began as a copier for the subset it needed, and the subset was decided
-by reading its own source. Every program pointed at it after that was a test of how
-far that description reached, and each one below was found by a program the
-compiler was not written for.
+编译器最初只是为它需要的子集做复制，子集是读自己的源码定下来的。之后每拿一个程序去撞，
+都是对「这个描述能走多远」的一次检验，而下面每一条都是被**不是为它写的**程序找到的。
 
-**Things that look like calls and are not.** These are false positives in the name
-check, and all four came from the official examples:
+**看起来像调用但不是。** 四个误报，全部来自官方示例：
 
-| source | what it is | how it is excluded |
+| 源码 | 实际是什么 | 怎么排除 |
 |---|---|---|
-| `#[dialect(Rust)]` | an attribute | the token before is `[` |
-| `Some($id)` | an enum variant | a prelude name, or a variant collected from an `enum` |
-| `$test()` | a macro variable standing for a path | the token before is `$` |
-| `args().nth(1)` | a method on a value the file does not define | the token before is `.` |
+| `#[dialect(Rust)]` | 属性 | 前一个 token 是 `[` |
+| `Some($id)` | 枚举变体 | prelude 名字，或从 `enum` 收集的变体 |
+| `$test()` | 代表一条路径的宏变量 | 前一个 token 是 `$` |
+| `args().nth(1)` | 对本文件未定义的值调方法 | 前一个 token 是 `.` |
 
-**A call whose arity is not what it looks like.** Two of these:
+**元数和看上去不一样。** 两个：
 
-- A method call has one fewer argument at the call site than the definition
-  declares, because the receiver is the first parameter. `c.bump()` on a method
-  taking `&mut self` was refused until the `.` adjusted the expectation.
-- A comma inside a closure's parameter list is not an argument separator.
-  `nested(|_, _| {})` was read as two arguments. A `|` after `(`, `,`, `=`, `{`,
-  `;` or `=>` now opens a closure, and the commas inside it are left alone.
+- 方法调用在调用点比定义少一个参数，因为接收者是第一个参数。`c.bump()` 对一个
+  `&mut self` 的方法一度被拒，直到 `.` 把期望减一。
+- 闭包参数表里的逗号不是参数分隔符。`nested(|_, _| {})` 被读成两个参数。`|` 前面是
+  `(` `,` `=` `{` `;` `=>` 时现在会开一个闭包，里面的逗号不算。
 
-**A list that was not flat.** Four of these, all in `count_args`:
+**列表不是平的。** 四个，全在 `count_args`：
 
-- An argument starting with `[` or `(` was counted as no argument at all, because
-  the depth went up before anything was seen.
-- A comma inside `List<'a, T>` was counted as a separator.
-- A comma inside `[1, 2, 3]` was counted as a separator.
-- A `<` that was a comparison left the angle depth open and swallowed the rest of
-  the list. `self.push(if digit < 10 { ... })` counted as no arguments.
+- 以 `[` 或 `(` 开头的参数被算成零个参数，因为深度在见到任何东西之前就上去了。
+- `List<'a, T>` 里的逗号被算成分隔符。
+- `[1, 2, 3]` 里的逗号被算成分隔符。
+- 一个作为比较的 `<` 让尖括号深度一直开着，吞掉整个列表。
+  `self.push(if digit < 10 { ... })` 被算成零个参数。
 
-**A token that was not a token.** Six of these, all in the tokenizer:
+**不是 token 的。** 六个，全在分词器：`=>` 被拆成 `=` 和 `>`；`<<` 被拆成两个 `<`，
+各开一个永不闭合的尖括号；非 ASCII 字符按字节取；字符串、字符、生命周期、带小数的数字
+全被拆开加空格。
 
-- `=>` split into `=` and `>`, so a match arm did not parse.
-- `<<` split into two `<`, each opening an angle bracket that never closed.
-- A character beyond ASCII was taken one byte at a time.
-- A string literal, a character literal, a lifetime and a number with a fraction
-  were all split and spaced apart. See the tokenizer section above.
+**一个只有长大后才出现的限制。** `compiler.rt` 到了 4996 个 token，超过表容量的 4096，
+编译自己时产出被截断、少了 7 个 `}` 的文件。表现在 8192。
 
-**One limit found by growth.** `compiler.rt` reached 4996 tokens, past the 4096 the
-token table held, so compiling itself produced a truncated file with seven unclosed
-braces. The table is 8192 now.
+**一个程序里的缺陷，不是编译器的。** `lex.rt` 把标签补到 5 字节用零填，然后把零打进了
+输出，于是流里带着 NUL 字节。没被发现是因为终端里 NUL 不可见，而抓到它的那个检查是
+唯一一个把输出当文本读、而不是当图片看的。
 
-**One fault in a program, not the compiler.** `lex.rt` padded its labels to five
-bytes with zeros and printed the padding, so the output carried NUL bytes. It went
-unnoticed because a NUL in a terminal is invisible, and the check that caught it
-was the only one reading the output as text rather than as a picture.
+## 整个语料
 
-## The whole corpus
-
-`tools/corpus.py` points the compiler at every Rattle file in the repository — 720
-of them, the test fixtures and library sources the Rattle authors wrote.
+`tools/corpus.py` 把编译器指向仓库里每个 Rattle 文件 —— 720 个，Rattle 作者写的测试
+样本和库源码。
 
 ```
 720 Rattle files
@@ -288,89 +240,66 @@ of them, the test fixtures and library sources the Rattle authors wrote.
   24 refused by the check
 ```
 
-Only the middle number means what it says. A file that is *copied* has produced a
-token stream the compiler did not reject; it is not a claim that the result is
-Rust. 138 files are both copied and accepted by rustc, which is the real figure:
-nineteen per cent of the repository compiles end to end.
+只有中间那个数字有意义。「copied」只说明编译器没拒；它不声称产物是 Rust。138 个文件
+既被复制又被 rustc 接受 —— **19%**，这才是真实覆盖率。
 
-The 558 are copied and then refused by rustc, because they carry Rattle's own
-syntax that has no Rust spelling: `#[derive(Drop)]` names a marker Rattle provides,
-`ensures { ... }` is an assertion clause, a bare `21` where an item is expected is
-part of a macro the front end would have expanded, and `≡` is Rattle's own
-equality in a specification.
+剩下 558 个带着 Rattle 独有的语法，没有 Rust 写法：`#[derive(Drop)]` 是 Rattle 的标记，
+`ensures { ... }` 是断言子句，项的位置上光秃秃的 `21` 是宏展开的残骸，`≡` 是 Rattle
+规格语言里的等号。
 
-**A measurement that was wrong for several rounds.** An earlier version built with
-`rustc --emit=metadata`, which still requires a `main` for a binary, so every file
-was reported as refused by rustc: `688 copied, 688 refused`. The numerator equalled
-the denominator, which should have been the first thing noticed. With
-`--crate-type lib` the figure is 138. An even earlier version of this section
-reported 685 of 720 by counting every file the compiler did not reject — a measure
-of how rarely it refuses, not of what it produces.
+**一个错了好几轮的度量。** 早先那版用 `rustc --emit=metadata` 构建，而这个选项对二进制
+仍然要求 `main`，所以每个文件都被报成 rustc 拒绝：`688 copied, 688 refused`。分子等于
+分母，这本该是第一个被注意到的。换成 `--crate-type lib` 之后是 138。更早那版报
+「685 of 720」，数的是编译器没拒的文件 —— 衡量的是它多不拒绝，不是它产出什么。
 
-## Why the two paths cannot be compared at scale
+## 两条路径为什么不能在语料上对比
 
-There is one check here that compares behaviour rather than text: `tools/equivalent.py`
-builds the same program with both paths, runs both binaries, and compares the exit
-code and the output. On the corpus it tests almost nothing.
+这里有一个检查比对的是**行为**而不是**文本**：`tools/equivalent.py` 用两条路径各编同一个
+程序，跑两个二进制，比退出码和输出。在语料上它几乎测不了什么。
 
-`rattlec` compiles through the AnTT front end with the crates `template.antt` mounts
-— `core`, `alloc`, `mystd` and `ui`. A real Rattle program uses `Vec`, `Result`,
-`String` and the rest of the library, which are not mounted, so it is refused: `no
-such macro` for a program whose first call is `split_whitespace`.
+`rattlec` 走 AnTT 前端，只挂了 `template.antt` 里的 `core`/`alloc`/`mystd`/`ui`。真程序
+用 `Vec`、`Result`、`String` 和库的其余部分，都没挂，于是被拒：一个开头就调
+`split_whitespace` 的程序报 `no such macro`。
 
-Of the first forty self-contained programs with a `main`, `rattlec` accepts two.
-The self-hosting compiler copies all forty, because copying does not need the
-library to exist.
+前 40 个带 `main` 的自包含程序，`rattlec` 只认 2 个。自举编译器 40 个全收，因为复制不
+需要库存在。
 
-That is not a win. One path is deep and narrow: it knows the types and the library,
-and it refuses what it cannot check. The other is shallow and wide: it copies what
-it cannot check. They fail in opposite directions, which is why the comparison has
-to be made per program and cannot be made at scale.
+这不是优点。一条路**深而窄**：懂类型和库，不认识的拒。另一条**浅而宽**：不懂，所以照抄。
+它们朝相反方向失败，所以只能在单个程序上比，没法在语料上比。
 
-## The official examples
+## 官方示例
 
-`Rattle/bazel/harness/` holds three programs written by the people who wrote
-Rattle, for Rattle, and they are the first here that were not written for this
-compiler at all. They are twenty to forty lines each and use macros, traits,
-`Option`, `?`, a `builtin #` macro and a dialect directive.
+`Rattle/bazel/harness/` 三个程序是写 Rattle 的人写的，也是这里第一批**完全不是为这台
+编译器写的**程序。每个二三十行，用了宏、trait、`Option`、`?`、`builtin #` 和方言指令。
 
-`protocol.rt` is a library — constants, a macro, a trait, two impls — and the
-compiler copies it and rustc accepts the result as a Rust library. That is a real
-program, written by someone else, compiled by a compiler written in the language it
-compiles.
+`protocol.rt` 是个库 —— 常量、宏、trait、两个 impl —— 编译器复制它，rustc 接受为 Rust
+库。这是这台编译器走到最远的地方：别人写的真程序，被一个用该语言自身写的编译器编译。
 
-`plain.rt` and `with_io.rt` cannot be copied, because they carry Rattle's own
-machinery: `#![dialect(Rust)]` says which dialect the file is written in, and
-`builtin # with_tests` names a macro the front end supplies. Neither has a Rust
-spelling, so rustc refuses them. The compiler passes them through and lets rustc
-say so, which is honest but not useful; teaching it a dialect it does not implement
-would be worse.
+`plain.rt` 和 `with_io.rt` 复制不了，因为它们带着 Rattle 自己的机制：`#![dialect(Rust)]`
+声明文件用什么方言写，`builtin # with_tests` 指向前端提供的宏。两者都没有 Rust 写法，
+rustc 拒绝。编译器原样传过去让 rustc 说，这诚实但没用；教它一门它没实现的方言会更糟。
 
-## What `rattlec`'s emitter gets wrong
+## `rattlec` 的发射器有什么错
 
-Two faults found while working on the GUI, both in `rust-backend/src/Rust.antt`:
+在接 GUI 时找到两个，都在 `rust-backend/src/Rust.antt`：
 
-- `[0u8; 512]` printed as `[l0001; 0]`. `Mir.repeat` carries the erased type, an
-  array arrives as a generic index into the table, and the length was never read
-  back out. `array_length_ty` now does that, and `[0u8; 8]` and `[0u8; 64]` both
-  work.
-- `.rt` takes `//` comments. `--` is the `.antt` comment and is not one here, so a
-  `.rt` file written with `--` is refused as "a syntax error". Quotes, `/* */` and
-  `--` inside a `//` comment are all fine.
+- `[0u8; 512]` 打成了 `[l0001; 0]`。`Mir.repeat` 带的是擦除后的类型，数组经过擦除变成
+  表里的一个 generic 下标，长度从没被读回来。`array_length_ty` 现在会读，`[0u8; 8]`
+  和 `[0u8; 64]` 都能用。
+- `.rt` 用 `//` 注释。`--` 是 `.antt` 的注释，在这里不是，所以用 `--` 写的 `.rt` 会被
+  当作 "a syntax error" 拒掉。`//` 注释里的引号、`/* */` 和 `--` 都没问题。
 
-## What is still missing
+## 还缺什么
 
-The arity check is the only one that refuses. There is no notion of types or
-scopes, and the emitter still walks a flat token stream rather than a tree. Growing
-it means:
+元数检查是唯一会拒绝的。它没有类型和作用于的概念，发射器走的还是平铺 token 流而不是树。
+要继续长，需要：
 
-- a real parser, so the emitter walks a tree and can report where a thing is
-- scopes, so a local and a function with the same name are told apart
-- types, so the emitted Rust is not just parseable but right
+- 真解析器，这样发射器走树，也能报出东西在哪
+- 作用域，这样局部变量和同名的函数能分开
+- 类型，这样产出的 Rust 不只是能解析，而是对的
 
-The remaining 558 corpus failures all need one of those, or need Rattle's macro and
-specification languages. They are not tokenizer problems.
+剩下 558 个语料失败全都需要这三样之一，或者需要 Rattle 的宏与规格语言。它们都不是分词
+问题。
 
-The fixed point does not need any of it, because the subset is close enough to Rust
-that copying is correct. The open question is how much checking is worth adding
-before the compiler is worth calling one.
+不动点不需要以上任何一项，因为这个子集和 Rust 足够接近，复制就是对的。悬着的问题是：
+在值得被称为编译器之前，该加多少检查。

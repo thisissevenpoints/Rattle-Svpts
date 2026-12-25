@@ -1,5 +1,7 @@
 # Rattle-Svpts 相对上游的全部改动
 
+中文原文。英文版本见 [`LOCAL-CHANGES.en.md`](LOCAL-CHANGES.en.md)。
+
 上游：`anthropics/rattle` @ `3237c1496bb7566637d2bacf51c67d8c984d4e56`（main，2026-12-18）。
 三个仓库的初始提交都记录了这个 SHA。本文件是**这台机器上做的每一处改动的权威清单**，
 包括改了什么、为什么、以及取舍。

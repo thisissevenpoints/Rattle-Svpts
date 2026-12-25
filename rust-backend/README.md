@@ -1,26 +1,26 @@
-# Rattle → Rust → native
+# Rattle → Rust → 原生程序
 
-A transpiler route: take Rattle source through the reference front end (AnTT) to MIR, print that
-MIR as Rust, and let `rustc` produce a native binary for whatever host.
+一条转译路线：Rattle 源码经参考前端（AnTT）到 MIR，把 MIR 打印成 Rust，再由 `rustc`
+为任意宿主产出原生二进制。
 
 ```
-Rattle source → (reference front end, AnTT) → MIR → (this: MIR → Rust, AnTT) → .rs → rustc → exe
+Rattle 源码 → (参考前端, AnTT) → MIR → (这里: MIR → Rust, AnTT) → .rs → rustc → exe
 ```
 
-The front end is the existing one (`Rattle/reference/`), written in AnTT and running on Windows
-since the AnTT port. This folder adds the missing piece: `src/Rust.antt`, a MIR-to-Rust printer
-written in AnTT.
+前端是已有的那个（`Rattle/reference/`），用 AnTT 写，AnTT 移植之后能跑在 Windows 上。
+这个目录补的是缺的那块：`src/Rust.antt`，一个用 AnTT 写的 MIR → Rust 打印器。
 
-This is a **transpiler, not a backend**. It reuses the front end and touches none of the 830k
-lines of `compiler/`. The price is the verification: the backend theorem is about the x86 backend,
-not this one. The safety argument is the one TypeScript makes — the source was checked, the output
-still has to pass `rustc`'s borrow checker, and the transpiler is the new trusted base.
+这是**转译器，不是后端**。它复用前端，完全不碰 `compiler/` 那 83 万行。代价在验证：后端
+定理是关于 x86 后端的，不是这个。安全性论证和 TypeScript 那条一样 —— 源码被检查过，产物
+仍然要过 `rustc` 的借用检查，而转译器成了新的可信基。
 
-## Running it needs the two upstream trees beside it
+英文版本见 [`README.en.md`](README.en.md)。
 
-`antt-project.json` mounts the front end and the standard library by relative path:
+## 运行需要两棵上游树在旁边
 
-| Mount | Path |
+`antt-project.json` 按相对路径挂载前端和标准库：
+
+| 挂载 | 路径 |
 |---|---|
 | `RattleReference` | `../Rattle/reference` |
 | `RattleLanguage` | `../Rattle/logic/semantics/language` |
@@ -28,153 +28,147 @@ still has to pass `rustc`'s borrow checker, and the transpiler is the new truste
 | `RattleTrees` | `../Rattle/logic/semantics/trees` |
 | `std`, `native` | `../AnTT/lib`, `../AnTT/lib/native` |
 
-So this folder is cloned **next to** `Rattle/` and `AnTT/`:
+所以这个目录要克隆在 `Rattle/` 和 `AnTT/` **旁边**：
 
 ```
 anthropic-repos/
-├── Rattle/         anthropics/rattle  (subtree: rattle/)
-├── AnTT/           anthropics/rattle  (subtree: antt/)
-└── rust-backend/   this repository
+├── Rattle/         anthropics/rattle  (子树: rattle/)
+├── AnTT/           anthropics/rattle  (子树: antt/)
+└── rust-backend/   本仓库
 ```
 
-It also needs `antt.exe` built from `AnTT` (`AnTT\target\debug\antt.exe`) and
-`rustc`. The upstream trees are Apache-2.0 and are not part of this repository.
+还需要从 `AnTT` 构建出的 `antt.exe`（`AnTT\target\debug\antt.exe`）和 `rustc`。上游两棵树是
+Apache-2.0，不属于本仓库。
 
-## What runs
+## 能跑什么
 
 ```powershell
 cd D:\simpletasks\anthropic-repos\rust-backend
 
-python run_tests.py       # the MIR corpus: 16 hand-written programs
-python verify.py          # 9 programs through five gates, Miri included
-cd matrix; python run.py  # 38 small programs, one per feature
-python real.py 'fn main() -> u8 { 42 }'   # any one program, end to end
+python run_tests.py       # MIR 语料：16 个手写程序
+python verify.py          # 9 个程序过五道门，含 Miri
+cd matrix; python run.py  # 38 个小程序，一个特性一个
+python real.py 'fn main() -> u8 { 42 }'   # 任意一个程序，端到端
 ```
 
-Current state: **MIR 16/16, verify 9/9, matrix 38/38.**
+当前状态：**MIR 16/16，verify 9/9，matrix 38/38。**
 
-`rattlec/` holds the same pipeline as a program:
+`rattlec/` 把同一条链路做成了一个程序：
 
 ```powershell
 cd rattlec; cargo build --offline
 rattlec.exe input.rt -o output.exe
 ```
 
-It writes its intermediate files under `build/` beside the output.
+中间文件写在输出旁边的 `build/` 下。
 
-## `selfhost/`: a compiler written in Rattle
+## `selfhost/`：一个用 Rattle 写的编译器
 
-`selfhost/compiler.rt` is a Rattle compiler written in Rattle. `rattlec` compiles
-it, it compiles itself, and every generation after the first produces the same Rust
-byte for byte. `tools/bootstrap.py` checks all of it in one command.
+`selfhost/compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。`rattlec` 编译它，它编译它
+自己，之后每一代产出的 Rust 都逐字节相同。`tools/bootstrap.py` 一条命令检查全部。
 
 ```powershell
 cd selfhost/tools; python bootstrap.py
 ```
 
-See [`selfhost/README.md`](selfhost/README.md) for what it covers, what it checks, and
-what it cannot do. In short: it copies the token stream and rewrites the handful of
-places where Rattle differs from Rust, so it needs no type checker to be right about
-the subset it handles. It also points at every Rattle file in the repository and
-reports how far that reaches -- 138 of 720 end to end, which is the honest number and
-not the one that sounds good.
+能覆盖什么、检查什么、做不到什么，见 [`selfhost/README.md`](selfhost/README.md)。简而言之：
+它复制 token 流，只改写 Rattle 与 Rust 不同的那几处，所以对它处理的子集来说，不需要类型
+检查器就能正确。它也把编译器指向仓库里每个 Rattle 文件并报告能走多远 —— 端到端 138/720，
+这是诚实的数字，不是好听的数字。
 
-`real.py` writes `src/Real.antt` (a project that calls `RattleReference.Program.Crates.compile`),
-runs `antt nf` to get the Rust, writes `out/real.rs`, builds it with `rustc`, and runs it. It
-takes the program as one argument:
+`real.py` 写 `src/Real.antt`（一个调用 `RattleReference.Program.Crates.compile` 的项目），
+跑 `antt nf` 取回 Rust，写 `out/real.rs`，用 `rustc` 构建，再运行。程序作为单个参数传入：
 
 ```powershell
 python real.py 'use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v[0] }'
 ```
 
-## Files
+## 文件
 
-| File | What it is |
+| 文件 | 是什么 |
 |---|---|
-| `src/Rust.antt` | the MIR → Rust printer, written in AnTT. The core of this folder. |
-| `real.py` | one program end to end: build the `core`/`alloc`/`mystd`/`prog` crates, compile, emit, rustc, run. Also exposes the diagnostics (`verdict`, `refusal`, `all_rust`, `unsafe_main`, `main_id`). |
-| `run_tests.py` + `mir.py` + `gen_tests.py` | the MIR corpus: 16 hand-written MIR functions, generated into `src/Tests.antt`, emitted in one `antt nf`, compiled, run, compared. |
-| `verify.py` | nine programs through five gates, Miri included. |
-| `matrix/` | 38 small Rattle programs, one per feature. See `matrix/README.md`. |
-| `miri/` | a Cargo crate the generated Rust is dropped into, so `cargo miri run` can check it. |
-| `rattlec/` | the same pipeline as a program: `rattlec input.rt -o output.exe`. No dependencies. |
-| `antt-project.json` | the project: mounts `RattleReference`, `RattleLanguage`, `RattleDenotation`, `RattleTrees`, `std`, `native`. |
+| `src/Rust.antt` | MIR → Rust 打印器，用 AnTT 写。本目录的核心。 |
+| `real.py` | 一个程序端到端：建 `core`/`alloc`/`mystd`/`prog` 四个 crate，编译、发射、rustc、运行。也暴露诊断量（`verdict`、`refusal`、`all_rust`、`unsafe_main`、`main_id`）。 |
+| `run_tests.py` + `mir.py` + `gen_tests.py` | MIR 语料：16 个手写 MIR 函数，生成进 `src/Tests.antt`，一次 `antt nf` 发射，编译、运行、比对。 |
+| `verify.py` | 九个程序过五道门，含 Miri。 |
+| `matrix/` | 38 个 Rattle 小程序，一个特性一个。见 `matrix/README.md`。 |
+| `miri/` | 生成的 Rust 放进去的 Cargo crate，好让 `cargo miri run` 检查。 |
+| `rattlec/` | 同一条链路做成程序：`rattlec input.rt -o output.exe`。无依赖。 |
+| `antt-project.json` | 项目：挂载 `RattleReference`、`RattleLanguage`、`RattleDenotation`、`RattleTrees`、`std`、`native`。 |
 
-## The three crates a program is compiled against
+## 一个程序编译时依赖的三个 crate
 
-`real.py` builds a minimal library, because the real one does not fit (see below).
+`real.py` 建一个最小库，因为真的那个放不下（见下）。
 
-* **`core`** — `marker` (`copy`, `send`, `sync`, `unpin`, `drop`, `clone`, `Sized`), `ops`
-  (`Fn`/`FnMut`/`FnOnce`), `ops2` (`Deref`/`Index`/`From`, each with its `#[lang = …]`), and
-  `prelude` (`Option`, `Iterator`, `IntoIterator`, `Range`, with impls for `Range<u8>`).
-  These lang items are load-bearing: `copy` decides `read` vs `take`, `index` is what `v[0]`
-  lowers through, `iterator`/`into_iterator`/`range` are what `for` needs.
-* **`alloc`** — `boxed::Box<T>` (`new` + `Deref`).
-* **`mystd`** — `vec::Vec<T>` (`data: T`, `from`, `Index<usize>`).
+* **`core`** —— `marker`（`copy`、`send`、`sync`、`unpin`、`drop`、`clone`、`Sized`）、
+  `ops`（`Fn`/`FnMut`/`FnOnce`）、`ops2`（`Deref`/`Index`/`From`，各带 `#[lang = …]`），
+  和 `prelude`（`Option`、`Iterator`、`IntoIterator`、`Range`，含 `Range<u8>` 的 impl）。
+  这些 lang item 是承重的：`copy` 决定 `read` 还是 `take`，`index` 是 `v[0]` 降级走的
+  东西，`iterator`/`into_iterator`/`range` 是 `for` 需要的。
+* **`alloc`** —— `boxed::Box<T>`（`new` + `Deref`）。
+* **`mystd`** —— `vec::Vec<T>`（`data: T`、`from`、`Index<usize>`）。
 
-The name `mystd` is deliberate: the project already mounts `std` (→ `AnTT/lib`), and a second
-crate of that name is refused with `an import names nothing that is visible`.
+叫 `mystd` 是故意的：项目已经挂载了 `std`（→ `AnTT/lib`），第二个同名 crate 会被
+`an import names nothing that is visible` 拒掉。
 
-## What the emitter does
+## 发射器做什么
 
 | MIR | Rust |
 |---|---|
 | `assign l (binary (add wrapping) t a b)` | `l = a.wrapping_add(b);` |
 | `cond c t f` | `if c { … } else { … }` |
 | `loop b` / `exit 0` | `'b0: loop { … break 'b0; }` |
-| `block b` | `'b0: { … }` (labeled block) |
+| `block b` | `'b0: { … }`（带标签的块） |
 | `switch o (arm keys body rest)` | `match o { 0 \| 1 => { … } _ => { … } }` |
 | `call d (function id args) a` | `d = f<id>::<…>(a);` |
-| `construct t 0 fields` | `T { f0: a, f1: b }`, or `[a, b, c]` for an array |
+| `construct t 0 fields` | `T { f0: a, f1: b }`，数组则是 `[a, b, c]` |
 | `extract o _ i` | `(o).f<i>` |
-| `load p` | `unsafe { p }`, or `unsafe { ::core::ptr::read(::core::ptr::addr_of!(p)) }` behind a raw pointer |
+| `load p` | `unsafe { p }`，裸指针后则是 `unsafe { ::core::ptr::read(::core::ptr::addr_of!(p)) }` |
 | `store p o` | `unsafe { p = o; }` |
 | `address_of p` | `unsafe { &raw mut (p) } as *mut _` |
 | `with_storage p t body` | `MaybeUninit::<T>::uninit()` + `as_mut_ptr()` |
 | `return o` | `return o;` |
 | `abort _` | `panic!("abort");` |
 
-Types: `generic i` is `G<i>` below `parameter_count`, otherwise the term it names. Type
-definitions are emitted once per program, deduplicated across functions, with
-`#[derive(Clone, Copy)]`.
+类型：`generic i` 在 `parameter_count` 以下是 `G<i>`，否则是它指名的那个项。类型定义每个
+程序发射一次，跨函数去重，带 `#[derive(Clone, Copy)]`。
 
-Constants print as `(N as T)` with a 20-digit decimal conversion, so full `u64` literals survive.
-Ids print as 20 digits too, because `FunctionId`/`TypeId` are hashes.
+常量打成 `(N as T)`，用 20 位十进制转换，所以完整的 `u64` 字面量能活下来。id 也打 20 位，
+因为 `FunctionId`/`TypeId` 是哈希。
 
-## AnTT review
+## AnTT 审查
 
-Before the transpiler runs, the program has to pass AnTT's front end. `real.py` and `verify.py`
-both call `antt nf verdict`; anything other than `accepted` stops the run.
+转译器跑之前，程序必须过 AnTT 前端。`real.py` 和 `verify.py` 都调 `antt nf verdict`；
+只要不是 `accepted` 就停下。
 
-That verdict comes from `RattleReference.Program.Crates.compile`, which runs the eight check
-modules under `reference/src/Checks/`:
+那个 verdict 来自 `RattleReference.Program.Crates.compile`，它跑
+`reference/src/Checks/` 下的八个检查模块：
 
-| Module | What it refuses |
+| 模块 | 拒什么 |
 |---|---|
-| `Names` | imports that fail, names that clash, cycles of supertraits |
-| `Placement` | declarations and modifiers that may not stand where they are |
-| `Impls` | impls and headers that are not allowed |
-| `Operands` | literals and built-in operations that need a type they do not have |
-| `Exhaustiveness` | a `match` that does not cover every value |
-| `Constants` | a constant that cannot be evaluated |
-| `Layouts` | a function whose variables do not fit in memory |
-| `Boxes` | moving out of a box while leaving something behind to drop |
+| `Names` | 失败的导入、冲突的名字、父 trait 的环 |
+| `Placement` | 不允许站在所在位置的声明和修饰符 |
+| `Impls` | 不允许的 impl 和头部 |
+| `Operands` | 需要自己没有的类型的字面量和内建运算 |
+| `Exhaustiveness` | 没有覆盖所有值的 `match` |
+| `Constants` | 无法求值的常量 |
+| `Layouts` | 变量放不进内存的函数 |
+| `Boxes` | 从 box 里搬走却留下要 drop 的东西 |
 
-So the review is the front end's checks, not a proof of the contracts. The `requires`/`ensures`
-obligations are discharged by `compiler/proving/`, which is Rattle code and is not part of this
-pipeline.
+所以这个审查是**前端的检查**，不是契约的证明。`requires`/`ensures` 的义务由
+`compiler/proving/` 解除，那是 Rattle 代码，不在这条链路里。
 
-## The verification chain
+## 验证链
 
-`verify.py` runs nine programs through five gates:
+`verify.py` 让九个程序过五道门：
 
-| Gate | What it catches |
+| 门 | 抓什么 |
 |---|---|
-| AnTT front end (`verdict == accepted`) | names, placement, impls, operands, exhaustiveness, constants, layouts, boxes |
-| `rustc` | the emitted Rust does not type-check |
-| Miri | undefined behavior: uninitialised reads, dangling pointers, data races |
-| unsafe count | the MIR's `load`/`store`/`address_of` count must equal the Rust's `unsafe {` count |
-| expected value | the binary prints what the program should |
+| AnTT 前端（`verdict == accepted`） | 名字、位置、impl、操作数、穷尽性、常量、布局、box |
+| `rustc` | 发射出的 Rust 类型检查不过 |
+| Miri | 未定义行为：读未初始化、悬垂指针、数据竞争 |
+| unsafe 计数 | MIR 的 `load`/`store`/`address_of` 数必须等于 Rust 的 `unsafe {` 数 |
+| 期望值 | 二进制打印出程序该打印的 |
 
 ```
 ok   constant       antt=42    rust=42    miri=ok unsafe=0/0   expected=42
@@ -188,96 +182,89 @@ ok   match          antt=(ops) rust=20    miri=ok unsafe=7/7   expected=20
 ok   struct         antt=(ops) rust=10    miri=ok unsafe=37/37 expected=10
 ```
 
-`antt=(ops)` means the denotational semantics produced a tree with memory operations rather than
-a `pure` value, so it could not be read off directly. Only `constant` reduces to a `pure` value;
-the rest need a driver that answers the tree's operations, which the semantics does not include
-(the `compiler/interpreter` is Rattle code and needs the x86 backend).
+`antt=(ops)` 表示指称语义产出的是一棵带内存操作的树，而不是 `pure` 值，所以没法直接读
+出来。只有 `constant` 规约成 `pure` 值；其余需要一个回答树上操作的驱动，而语义里不含
+这个（`compiler/interpreter` 是 Rattle 代码，需要 x86 后端）。
 
-The unsafe count is `unsafe_ops` in `src/Rust.antt`: it walks the MIR and counts `load`, `store`
-and `address_of`. The emitter emits exactly one `unsafe {` for each, so the two numbers must
-match. A transpiler that invented an `unsafe` block, or dropped one, fails here.
+unsafe 计数是 `src/Rust.antt` 里的 `unsafe_ops`：它走 MIR，数 `load`、`store` 和
+`address_of`。发射器对每一个恰好发一个 `unsafe {`，所以两个数必须相等。一个凭空造了
+`unsafe` 块、或者漏了一个的转译器，会在这里失败。
 
-Build products go to the repository's `temp/`, not into the source tree:
-`../temp/antt` for AnTT (set in `AnTT/.cargo/config.toml`), `../temp/rust-backend/out`
-for these scripts, and `../temp/rust-backend/miri` for Miri (`miri/target` is a junction
-to it, because cargo-miri's runner writes to `<workspace>/target` regardless of
-`CARGO_TARGET_DIR`).
+构建产物进仓库的 `temp/`，不进源码树：AnTT 用 `../temp/antt`（在
+`AnTT/.cargo/config.toml` 里设），这些脚本用 `../temp/rust-backend/out`，Miri 用
+`../temp/rust-backend/miri`（`miri/target` 是指向它的 junction，因为 cargo-miri 的 runner
+不管 `CARGO_TARGET_DIR`，都写 `<workspace>/target`）。
 
-Miri needs `rust-src` and the `miri` component of the pinned nightly:
+Miri 需要 `rust-src` 和钉住的那个 nightly 的 `miri` 组件：
 
 ```powershell
 rustup component add rust-src miri --toolchain nightly-2026-08-15-x86_64-pc-windows-msvc
 cd miri && cargo miri setup
 ```
 
-The `combined` matrix case goes through the same five gates by hand: AnTT 131, rustc 131,
-Miri clean, unsafe 37/37, expected 131.
+`combined` 这个 matrix 用例手动过同样五道门：AnTT 131、rustc 131、Miri 干净、
+unsafe 37/37、期望 131。
 
-## Differences from upstream Rattle
+## 与上游 Rattle 的差别
 
-This folder is new; the fixes to the front end are in `Rattle/`. Together they are the whole
-departure from upstream. The authoritative list of commits is `LOCAL-CHANGES.md` at the root of
-`anthropic-repos/`.
+本目录是新增的；对前端的修复在 `Rattle/` 里。两者合起来就是相对上游的全部改动。提交的
+权威清单是 `anthropic-repos/` 根下的 `LOCAL-CHANGES.md`。
 
-### Fixes to the reference front end (`Rattle/`)
+### 对参考前端的修复（`Rattle/`）
 
-| Commit | Bug | Fix |
+| 提交 | bug | 修法 |
 |---|---|---|
-| `bde79816` | `LangItems.own_method` was `λ _ _. none`, so lowering a call through a known impl fell back to `Mir.method`, which names no function — the call stayed unresolved. | implement it as the compiler does: the impl's trait, the trait's index-th method, and the impl's member of that name. |
-| `f8e333ec` | `closure_value` built the closure's body only when the builder had a draft. The first pass over a function has none, so `Bodies.closures` was empty and `lower_closure` had nothing to lower. | build the body on every pass, as `compiler/elaborate/src/lib.rt` (`add_closures`) does. |
-| `45333e67` | #187 `public_functions` listed a `pub` block's private functions; #193 `binds_elsewhere` numbered each λ's binders from 0, so a λ that is another's whole body did not continue its positions. | a declaration is public by its own mark, not the block's; inner λ positions continue the outer's, because antt reads `λ a. λ b. t` as `λ a b. t`. |
-| `4d2211cc` | `as_parameter` asked the `values` namespace, where only const parameters live, so a written `[T; N]` lost its `T`. | ask `types`. |
+| `bde79816` | `LangItems.own_method` 是 `λ _ _. none`，所以经过已知 impl 的调用降级时退回 `Mir.method`，它不指名任何函数 —— 调用悬空。 | 照编译器实现：impl 的 trait、trait 的第 index 个方法、impl 里那个名字的成员。 |
+| `f8e333ec` | `closure_value` 只在 builder 有 draft 时才建闭包体。函数的第一次遍历没有 draft，所以 `Bodies.closures` 是空的，`lower_closure` 无事可做。 | 每趟都建，照 `compiler/elaborate/src/lib.rt`（`add_closures`）那样。 |
+| `45333e67` | #187 `public_functions` 把 `pub` 块里的私有函数也列了；#193 `binds_elsewhere` 给每个 λ 的 binder 从 0 编号，所以一个是另一个整体的 λ 不会接着编号。 | 声明按自己的标记算 public，不是按块；内层 λ 的位置接着外层的，因为 antt 把 `λ a. λ b. t` 读作 `λ a b. t`。 |
+| `4d2211cc` | `as_parameter` 问 `values` 命名空间，而那里只有常量参数，所以写出来的 `[T; N]` 丢了它的 `T`。 | 问 `types`。 |
 
-### The AnTT Windows port (`AnTT/`)
+### AnTT 的 Windows 移植（`AnTT/`）
 
-| Commit | Gap closed |
+| 提交 | 补上的缺口 |
 |---|---|
-| `ff7b45ca` | every platform call routed through a new `antt-platform` crate: `libc` on unix, the Win32 equivalent on Windows. |
-| `c8583646` | a real build id on Windows (the SHA-256 of the executable) and process memory from `GetProcessMemoryInfo`/`GlobalMemoryStatusEx`, so the cache and the meters work. |
-| `edb2918e` | #167 `antt fmt` wrote a temporary file and renamed it, losing the owner/group and splitting hard links; #223 a control character in a project file's name went to the terminal. |
-| `e8fd6a3e` | silence the ELF build-id reader on Windows. |
+| `ff7b45ca` | 所有平台调用收拢到新的 `antt-platform` crate：unix 用 `libc`，Windows 用对应的 Win32。 |
+| `c8583646` | Windows 上真实的 build id（可执行文件的 SHA-256）和来自 `GetProcessMemoryInfo`/`GlobalMemoryStatusEx` 的进程内存，于是缓存和计量能用。 |
+| `edb2918e` | #167 `antt fmt` 写临时文件再改名，丢了 owner/group 并拆了硬链接；#223 项目文件名里的控制字符被送进了终端。 |
+| `e8fd6a3e` | Windows 上静音 ELF build-id 读取器。 |
 
-### Fixes in the emitter (`rust-backend/src/Rust.antt`)
+### 发射器里的修复（`rust-backend/src/Rust.antt`）
 
-| Problem | Fix |
+| 问题 | 修法 |
 |---|---|
-| a call printed no type arguments, so `Box::new` came out as `fn new<G0>(…) -> Box<Box<u8>>` | `Mir.function` carries a `List GenericArg`; `funcref` prints `::<…>`, and `type_arg_name` tells a parameter from a table term. |
-| `[T; 3]` printed as `[(); 0]` | a term index is global: below `parameter_count` it names a parameter, at or above it a table term. `ty`, `type_arg_name`, `const_text` and `term_name_at` all subtract `parameter_count`. |
-| a raw-pointer `load` moved a non-`Copy` value, which Rust refuses | print `::core::ptr::read(::core::ptr::addr_of!(…))` for a `deref`, and a plain `unsafe { … }` otherwise (the plain form is required: `&raw mut` of a temporary is rejected, which is what broke `closure` and `for_loop`). |
-| `Fn::from` / `Fn::call` methods printed by their trait | print the `Fn`/`FnMut`/`FnOnce` call form. |
-| `[value; n]` printed as `[value; 0]` — the repeat's length lives in the type | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` now reads `n` out of the type. |
-| a system call printed as `0` | `Mir.intrinsic (Mir.system_call name) args` prints `unsafe { name(args) }`, over a shim on `std::io`; the unsafe count counts it. |
+| 调用不打类型实参，`Box::new` 出来是 `fn new<G0>(…) -> Box<Box<u8>>` | `Mir.function` 带 `List GenericArg`；`funcref` 打 `::<…>`，`type_arg_name` 区分参数和表里的项。 |
+| `[T; 3]` 打成 `[(); 0]` | 项索引是全局编号：`parameter_count` 以下指参数，以上指表里的项。`ty`、`type_arg_name`、`const_text`、`term_name_at` 都减 `parameter_count`。 |
+| 裸指针上的 `load` 搬了非 `Copy` 的值，Rust 拒绝 | `deref` 打 `::core::ptr::read(::core::ptr::addr_of!(…))`，其余打普通 `unsafe { … }`（普通形式是必需的：对临时值取 `&raw mut` 会被拒，这正是 `closure` 和 `for_loop` 坏掉的原因）。 |
+| `Fn::from` / `Fn::call` 方法按 trait 打 | 打 `Fn`/`FnMut`/`FnOnce` 的调用形式。 |
+| `[value; n]` 打成 `[value; 0]` —— repeat 的长度在类型里 | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` 现在从类型里读 `n`。 |
+| 系统调用打成 `0` | `Mir.intrinsic (Mir.system_call name) args` 打 `unsafe { name(args) }`，下面垫一层 `std::io` 上的 shim；unsafe 计数把它算进去。 |
 
-### Hard-coded bounds in `real.py`
+### `real.py` 里写死的上界
 
-`functions_rust`, `all_type_ids_from`, `all_called_from`, `called_rust` and `unsafe_program_from`
-each carried a hard upper bound of `64` — "the first 64 functions are the core library". Adding a
-library crate pushed `main` past it, so functions went missing and the unsafe count was short.
-They are now 256 or 512. This is a bound, not a principled limit; it should become the program's
-real function count.
+`functions_rust`、`all_type_ids_from`、`all_called_from`、`called_rust` 和
+`unsafe_program_from` 各带一个写死的 `64` —— 「前 64 个函数是核心库」。加一个库 crate
+就把 `main` 推过了它，于是函数缺失、unsafe 计数偏短。现在是 256 或 512。这是上界，不是
+有原则的限制；应该改成程序真实的函数数。
 
-## What is not here
+## 这里没有什么
 
-1. **The real library.** `antt nf` over the full `core` aborts in the `antt-terms` thread because
-   the process runs out of **commit** memory — 34 reservations totalling 135 GB against a 98 GB
-   commit limit, with no page file on this machine. With commit memory free, the same run gets
-   past the crash and then needs ~2 G steps, so the limit is resources, not a bug. The front end
-   then refuses the real `core` with `invalid "a slice or a dyn needs a pointer"`:
-   `Names/WrittenTypes.antt` has no case for `macro_type`, so any macro-written type in the
-   library falls through. Both are open.
-2. **A generic type whose field mentions its parameter.** `define_in` uses `data_type` for a
-   generic type, whose fields are `Mir.generic (field index)`; the written type is dropped before
-   MIR. `struct Vec<T> { data: [T; 3] }` therefore cannot be expressed. See `matrix/README.md`.
-3. **The runtime.** `Intrinsic::system_call`, `map_pages`, `spawn`, `wait`, `wake` and the
-   `library/os` calls still print as `0`. These need `std::fs`, `std::thread`, `std::sync`,
-   `std::alloc`.
-4. **`dyn`, coroutines, SIMD, atomics and function pointers** are placeholders.
-5. **Proofs are erased**, by design. This is the `--unproved` shape: a native binary with no
-   theorem behind it.
+1. **真库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程中止，因为进程耗尽了
+   **commit** 内存 —— 34 个保留共 135 GB，对 98 GB 的 commit 上限，这台机器没有页面
+   文件。commit 内存空闲时，同样的运行能过崩溃点，随后需要约 2 G 步，所以限制是资源
+   不是 bug。前端随后以 `invalid "a slice or a dyn needs a pointer"` 拒绝真 `core`：
+   `Names/WrittenTypes.antt` 没有 `macro_type` 分支，库里任何宏写的类型都会落到兜底
+   分支。两个都还开着。
+2. **字段提到自身参数的泛型类型**。`define_in` 对泛型类型用 `data_type`，它的字段是
+   `Mir.generic (字段序号)`；写出来的类型在 MIR 之前就丢了。所以
+   `struct Vec<T> { data: [T; 3] }` 无法表达。见 `matrix/README.md`。
+3. **运行时**。`Intrinsic::system_call`、`map_pages`、`spawn`、`wait`、`wake` 和
+   `library/os` 的调用仍打成 `0`。这些需要 `std::fs`、`std::thread`、`std::sync`、
+   `std::alloc`。
+4. **`dyn`、协程、SIMD、原子、函数指针**是占位。
+5. **证明被擦掉**，设计如此。这是 `--unproved` 的形状：一个原生二进制，背后没有定理。
 
-## Why this route
+## 为什么走这条路
 
-It reuses the AnTT front end and needs no work on the 830k lines of `compiler/`. The cost is the
-verification: the backend theorem is about the x86 backend, not this one. The safety argument is
-the one TypeScript makes — the source was checked, the output still has to pass `rustc`'s borrow
-checker, and the transpiler is the new trusted base.
+它复用 AnTT 前端，不需要碰 `compiler/` 那 83 万行。代价在验证：后端定理是关于 x86 后端
+的，不是这个。安全性论证和 TypeScript 那条一样 —— 源码被检查过，产物仍然要过 `rustc` 的
+借用检查，而转译器成了新的可信基。

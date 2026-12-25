@@ -1,0 +1,568 @@
+# Every change this repository makes against upstream
+
+Upstream: `anthropics/rattle` @ `3237c1496bb7566637d2bacf51c67d8c984d4e56` (main, 2026-12-18).
+The initial commit of each of the three repositories records that SHA. This file is **the
+authoritative list of every change made on this machine** — what changed, why, and the trade-offs.
+
+Chinese original: [`LOCAL-CHANGES.md`](LOCAL-CHANGES.md).
+
+Changes fall into three groups:
+
+1. **The AnTT Windows port** — to get the proof assistant running on this machine. Upstream
+   supports unix only.
+2. **Bug fixes** — some reported in upstream issues, some real bugs found while getting the
+   pipeline to run.
+3. **A new transpiler** — `rust-backend/`, which upstream does not have.
+
+---
+
+## 1. AnTT: the Windows port (`AnTT/`)
+
+| Commit | Subject |
+|---|---|
+| `ff7b45ca` | Port AnTT to Windows |
+| `c8583646` | Windows: a real build id, and process memory from the Win32 API |
+| `e8fd6a3e` | Silence the ELF build id reader on Windows |
+
+### `ff7b45ca` — platform abstraction
+
+Every platform call is routed through a new `antt-platform` crate: `libc` on unix, Win32 on
+Windows. The rest of the code keeps writing `antt_platform::mmap` and so on.
+
+The new `antt-platform` covers `mmap`/`munmap`/`mprotect`/`madvise`, `getrlimit`/`sysconf`,
+`_exit`, `signal`/`raise`, `write`, `kill`, `getpgrp`/`tcgetpgrp`, `prctl`, `FileExt` and
+`file_number`.
+
+**One non-equivalent implementation, on purpose:** Windows charges a commit fee per committed
+page, so a mapping of 16 MiB or more is reserved whole and committed 4 MiB at a time with a
+vectored exception handler; a `PROT_NONE` mapping is committed in `mprotect`. That keeps the
+reservation semantics of `antt-appendvec` unchanged.
+
+`antt-facade` also switched to `antt_platform::FileExt` (done together in commit `45333e67`),
+without which it does not compile on Windows.
+
+Result: `antt check` accepts the standard library and Rattle's logic libraries on
+`x86_64-pc-windows-msvc`. See `AnTT/WINDOWS.md`.
+
+### `c8583646` — the cache needs a stable build id
+
+The cache needs a stable id for the executable that is running. Windows has no GNU build id note
+to read, so the id became **the SHA-256 of the executable itself**
+(`antt_bytes::hash::Sha256`), computed once per process.
+
+`antt-meter` reads `/proc` for resident set, free memory and machine memory; on Windows all of
+that returned `None`, so nothing was being monitored. `antt-platform` now answers these from
+`GetProcessMemoryInfo` and `GlobalMemoryStatusEx`, and `antt-cli`'s peak RSS uses the peak working
+set rather than 0.
+
+Effect: a second `antt check` of the same file says `from the cache ON TRUST`.
+
+### `e8fd6a3e`
+
+The ELF build id reader complained on Windows; it is silenced (the id is already the file hash,
+so it is not needed).
+
+---
+
+## 2. AnTT: two upstream issues (`AnTT/`)
+
+| Commit | Subject |
+|---|---|
+| `edb2918e` | Two reported bugs: antt fmt's replacement, and control characters in project names |
+
+### #167 `antt fmt`'s replacement
+
+`antt fmt` used to write the new text to a temporary file and rename it over the original, so the
+file lost its owner and group, hard links were split, and it failed outright when the name was
+near the length limit.
+
+Now: it **writes in place** when the file has another name (so the new text is visible under that
+name too); the temporary name is made short; and when even a short temporary name is too long it
+falls back to writing in place. On unix the temporary file is chowned back to the original
+owner and group.
+
+### #223 control characters in project names
+
+`antt check` quoted the name of a project file directly, so control characters in a `"name"` or a
+mounts key were sent to the terminal as-is. `check_module_segment` and `check_segment` now
+**write the name out**, as the other project-file errors do.
+
+---
+
+## 3. The Rattle reference front end: four fixes (`Rattle/`)
+
+| Commit | Subject |
+|---|---|
+| `bde79816` | reference: resolve a trait method call to the impl's own function |
+| `f8e333ec` | reference: build a closure's body function on every pass |
+| `45333e67` | antt-facade: three reported bugs |
+| `4d2211cc` | reference: look for a type parameter in the types namespace |
+
+### `bde79816` — a trait method call resolved to no function
+
+`LangItems.own_method` was always `λ _ _. none`. Calling a method through a known impl lowered to
+`Mir.method`, and `Mir.method` names no function, so the call stayed unresolved.
+
+Implemented as the real compiler does: the impl's trait, then the trait's index-th method, then
+the impl's member of that name. `reference/src/Encoding/Lang.antt`.
+
+### `f8e333ec` — a closure's body was never built
+
+`closure_value` built the closure's body only when the builder had a draft. The first pass over a
+function has none, so `Bodies.closures` was empty and `lower_closure` had nothing to lower.
+
+The real compiler builds closure bodies in a separate phase after drafting
+(`compiler/elaborate/src/lib.rt`, `add_closures`). The reference front end now builds them on
+**every** pass. `reference/src/Elaboration/Closures.antt`.
+
+### `45333e67` — two upstream issues, plus Windows for the facade
+
+- **#187** `public_functions` listed a `pub` block's private functions as public. A declaration
+  inside a block is public by its own mark, not the block's: `Decl::Mutual` and `Decl::Module`
+  now pass `false` down rather than the block's `is_public`.
+- **#193** `binds_elsewhere` numbered each λ's binders from 0, so when one λ was another's whole
+  body the inner one did not continue the outer's positions. antt reads `λ a. λ b. t` as
+  `λ a b. t`, so the inner positions now continue the outer's.
+- `interface.rs` also switched to `antt_platform::FileExt`.
+
+### `4d2211cc` — a type parameter looked for in the wrong namespace
+
+`as_parameter` asked the `values` namespace, where only const parameters live, so writing `[T; N]`
+lost its `T`. It now asks `types`. `reference/src/Names/WrittenTypes.antt`.
+
+This fix is what decides whether the `vec` case gets through the front end at all.
+
+---
+
+## 4. New: `rust-backend/` — a MIR → Rust transpiler
+
+Something upstream does not have. Details in `rust-backend/README.md`
+([English](rust-backend/README.en.md)). Here is what is recorded: **the design differences from
+upstream and the trade-offs.**
+
+### The route: transpile, not a backend
+
+Upstream's `compiler/` is 830k lines, and the backend theorem is about the x86 backend. This
+route **reuses the AnTT front end** (`Rattle/reference/`, written in AnTT), prints its MIR as
+Rust, and hands it to `rustc`.
+
+- **Gained:** `compiler/` is untouched; any platform that can run `rustc` gets a native binary.
+- **Lost:** the backend theorem does not cover this route. The safety argument becomes
+  TypeScript's — the source was checked, the output still has to pass `rustc`'s borrow checker,
+  and the transpiler itself becomes the new trusted base.
+- **Proofs are erased**, which is the `--unproved` shape: a native binary with no theorem behind
+  it.
+
+### Where a fix belongs: front end or transpiler
+
+Some bugs are in the front end (section 3), some in the printer. The test is: **if the front end
+refuses, it is the front end's bug; if the front end accepts but Rust will not compile it, it is
+the printer's.**
+
+Six fixes in the printer (`rust-backend/src/Rust.antt`):
+
+| Problem | Fix |
+|---|---|
+| a call printed no type arguments, so `Box::new` came out as `fn new<G0>(…) -> Box<Box<u8>>` | `Mir.function` carries a `List GenericArg`; `funcref` prints `::<…>`; `type_arg_name` tells a parameter from a table term. |
+| `[T; 3]` printed as `[(); 0]` | a term index is a **global** number: below `parameter_count` it is a parameter, at or above it a table term. `ty`, `type_arg_name`, `const_text` and `term_name_at` all subtract `parameter_count`. |
+| a raw-pointer `load` moved a non-`Copy` value, which Rust refuses | a `deref` prints `::core::ptr::read(::core::ptr::addr_of!(…))`. |
+| when every place went through `ptr::read`, `closure`/`for_loop` reported `cannot take address of a temporary` | only a `deref` goes through `ptr::read`; every other place keeps `unsafe { place }`. |
+| `[value; n]` printed as `[value; 0]` — the repeat's length lives in the type | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` reads `n` out of the type. |
+| every intrinsic printed as `0` | `Mir.intrinsic (Mir.system_call name) args` prints `unsafe { name(args) }`, and the unsafe count counts it. |
+
+### The three crates
+
+`real.py` gives a program three crates: `core` (marker traits, `Fn`/`FnMut`/`FnOnce`,
+`Deref`/`Index`/`From`, `Option`/`Iterator`/`IntoIterator`/`Range`), `alloc` (`Box`) and `mystd`
+(`Vec`). It is not called `std` because the project already mounts `std` (→ `AnTT/lib`), and a
+second crate of that name is refused.
+
+`alloc` also holds a `sys` module with the system-call declarations (`#[system_call]` is only
+accepted when the crate is named `alloc`/`os`/`std`).
+
+### Two hard-coded bounds in `real.py`
+
+`functions_rust`, `all_type_ids_from`, `all_called_from`, `called_rust` and
+`unsafe_program_from` all carried a hard `64` ("the first 64 are the core library"). Adding
+`mystd` pushed `main`'s id past 64: functions went missing (`cannot find function f64`) and the
+unsafe count came up short (AnTT 317 against Rust 37 — in fact only the first 256 functions were
+counted). They are now 256 / 512.
+
+**Trade-off:** this is still a bound, not a principled limit. It should become the program's real
+function count.
+
+### One MIR expressiveness limit (not a bug)
+
+`define_in` for `a_data_type`:
+
+```
+| a_data_type _ variants ↦
+    if is_empty owner.generics.parameters
+    then define_plain_type variants      -- a concrete type keeps the written field types
+    else pure [ data_type owner.id (repr_of variants)
+                  (map (λ variant. length variant.fields) variants) … ]
+```
+
+**A type with generic parameters goes through `data_type`**, so every field's type is
+`Mir.generic (field index)` and **a `[T; 3]` written in a field is lost at the MIR level**.
+
+So `struct Vec<T> { data: [T; 3] }` cannot be expressed (`Vec { data: a }` expects `T` for
+`data`). The usable shape is a field that is the parameter itself: `struct Vec<T> { data: T }` +
+`from(x: T)` + `Index`. The `vec` matrix case uses exactly that.
+
+---
+
+## 5. Current state and verification
+
+| Suite | Result |
+|---|---|
+| `rust-backend/run_tests.py` (the MIR corpus, 16 hand-written MIR programs) | 16 / 16 |
+| `rust-backend/verify.py` (9 programs × 5 gates, Miri included) | 9 / 9 |
+| `rust-backend/matrix/run.py` (38 feature cases) | 38 / 38 |
+| `TestDemos/mahjong/checks/crosscheck.py` (23 hands, 60+ kong readings) | 23 / 23 |
+| `rattlec simple.rt -o simple.exe` | runs, returns 42 |
+| `antt check reference` | 22 libraries / 385 modules / 7289 declarations / 0 not |
+
+Five gates: AnTT front-end verdict → `rustc` → Miri → unsafe count (the MIR's
+`load`/`store`/`address_of` count must equal the Rust's `unsafe {` count) → expected value.
+
+`matrix`'s `combined` is the only case where features meet: one program using structs + methods,
+enums + match, recursion, multi-argument calls, arrays, tuples, closures, `for`, `while`, bit
+operations, casts, `Box`, `Vec` and raw pointers — 16 kinds of feature, 131 end to end, Miri
+clean, unsafe 51/51.
+
+## 6. One misdiagnosis, and the value of cross-checking
+
+`TestDemos/mahjong/` (a riichi shanten detector) was once believed to have exposed a printer
+defect. The conclusion was wrong. It is recorded here because wrong "evidence" looks a lot like
+right evidence.
+
+**The misdiagnosis:** seeing the tool call `1m1m1m1m2m3m4m5m6m7m8m9m9m9m` a winning hand and
+list all nine waits for `1m1m1m2m3m4m5m6m7m8m9m9m9m`, the algorithm and the printer were both
+declared wrong, with the evidence that "the array index inside the dfs body appears 0 times
+(390 times elsewhere in the same file)".
+
+**All three were wrong:**
+
+1. The line range was wrong. `)[` appears **390 times** inside dfs; array indexing is generated
+   normally, and `place` in `src/Rust.antt` has always had a `Mir.element_of` branch.
+2. The hand calculation was wrong. `1m1m1m1m2m3m4m5m6m7m8m9m9m9m` is a winning hand:
+   `111 triplet + 123 run + 456 run + 789 run + 99 pair`, all 14 tiles used.
+3. The wait list was right too. Confirmed by going through each decomposition path `diag`
+   printed.
+
+**How it was corrected:** an independent check with nothing to do with the shanten formula —
+enumerate the pair, then backtrack four sets (`TestDemos/mahjong/checks/win.rs`) — over the same
+hands. The independent implementation gave the same answers, so the tool was right.
+
+The lesson: to verify a result that "looks wrong", use **another algorithmic path**, not a faster
+conclusion. All 38 matrix cases are small functions; judgments of this kind can only come from
+the tool itself.
+
+## 7. TestDemos/mahjong: a real tool, now entirely Rattle
+
+`TestDemos/mahjong/` is an example of one non-test program running through the whole chain:
+Rattle source → front end → MIR → Rust → rustc → native exe, reading the command line and
+printing.
+
+**`main.rs` (266 lines) is gone** — the detector, argument parsing, kong-reading enumeration,
+the three hand shapes and the number printing are all in `mahjong_cli.rt`. The only Rust left is
+the system-call shim.
+
+Three hand shapes, three paths, taking the minimum:
+
+| Shape | Where | How |
+|---|---|---|
+| 4 sets + 1 pair | `mahjong_cli.rt` (Rattle) | DFS over every decomposition, minimising `8 - 2×sets - waits - pair` |
+| Seven pairs | `mahjong_cli.rt` | count the tile kinds with ≥2 copies |
+| Thirteen orphans | `mahjong_cli.rt` | whether all 13 terminals are present and whether there is a pair |
+
+**A kong is not inferred from the tiles.** `11123333444555` is a perfectly good non-kong winning
+hand (`111 triplet + 234 run + 333 triplet + 444 triplet + 55 pair`) — seeing four 3m does not
+mean it is a kong. So the default mode lists **every reading of a hand** (no kong, one kong,
+several), gives the shanten for each, and sorts by kong count; only states the rules allow are
+listed (remaining hand + 3 tiles per kong = 13 ready or 14 complete). `--kan <tile>` is the exact
+mode: name the kong, take its tiles out of the hand, infer nothing.
+
+The wait list is split by hand shape: one hand may be close to both a regular shape and seven
+pairs, waiting on different tiles.
+
+Verification: `checks/crosscheck.py` runs **the final exe** against three independent paths (sets
+by enumerating the pair and backtracking four sets; seven pairs by counting pairs; thirteen
+orphans by checking terminals). 23 hands covering 60+ kong readings, all passing, each reading
+compared on its own.
+
+Making this work took three system calls (all added to the whitelist in `Encoding/Lang.antt`):
+
+| Name | Why it is needed |
+|---|---|
+| `rattle_args` / `rattle_arg_byte(i)` | the native `inputs` intrinsic needs the backend's `input_bounds_id`, which the reference front end does not have; and pointers cannot be walked (section 9) |
+| `rattle_count(tile)` | let the C side parse the tiles, so Rattle need not walk the string |
+| `rattle_kongs()` | the exact mode has to recognise `--kan` |
+
+## 8. System calls: Rattle programs can do I/O directly
+
+In `src/Rust.antt`, `Mir.intrinsic _ _ = "0"` printed every intrinsic as 0. `system_call` now has
+an implementation:
+
+```
+rvalue ... (Mir.intrinsic (Mir.system_call name) args) = "unsafe { " ++ name ++ "(" ++ args_str g args ++ ") }"
+```
+
+`unsafe_ops_rvalue` counts it too (one operation, one unsafe).
+
+The Rust-side entry point is a shim (injected by the `real.py`/`verify.py`/`matrix/run.py`
+wrappers): `write`/`read` go through `std::io`, because `libc` has no `_write` on Windows and the
+signature differs from Linux's anyway (`count: u32`, returning `i32`).
+
+It runs:
+
+```
+$ python real.py 'use alloc::sys; fn main() -> u8 { let b=[104u8,105u8]; let p=&b[0]; unsafe { sys::write(1u32,p,2usize) }; 0u8 }'
+himain = 0
+```
+
+Rattle source writes to stdout directly, with no hand-written wrapper.
+
+argv works too: `sys::args()` gives the static buffer of `std::env::args()`, and the following
+program writes the first argument (the executable path) to stdout:
+
+```
+$ python real.py 'use alloc::sys; fn main() -> u8 { let p = unsafe { sys::args() }; unsafe { sys::write(1u32, p, 4096usize) }; 0u8 }'
+D:\...\real.exe\0\0\0...
+```
+
+Two index-based entry points were added afterwards, because **pointers cannot be walked**:
+
+| Name | What it does | Why it is needed |
+|---|---|---|
+| `rattle_arg_byte(i)` | take one byte of an argument | `p + i` is refused (the bound contract of `Mir.further` cannot be proved for a variable index) |
+| `rattle_count(tile)` | give the count of one tile directly | let the C side parse the tiles, so Rattle need not walk the string |
+| `rattle_kongs()` | count the `--kan`s | the exact mode has to recognise a kong |
+
+Two facts that were established:
+
+* `#[system_call]` is not available to just any crate. `attributes_of in_core` in
+  `Names/Attributes.antt` whitelists it only when the crate is named `alloc`/`os`/`std` (or is
+  crate 0); putting it in `mystd` is refused (`an unknown attribute`).
+* **argv takes its own path.** `env::args()` is built on `core::operations::inputs()`
+  (`#[intrinsic = "inputs"]`), which `Encoding/Lang.antt` maps to the body's `Intrinsic` with
+  **no `of_mir` mapping**; lowering lives in `compiler/body/specs/Intrinsics.antt` and needs the
+  backend's `input_bounds_id` (=2001), which the reference front end does not have. All four
+  return types were refused (`not a type`).
+
+  So it uses `system_call` with a custom name. Four are now whitelisted:
+
+  | Name | What the shim does |
+  |---|---|
+  | `rattle_args` | a 4096-byte static buffer built from `std::env::args()`, separated by `\0` |
+  | `rattle_arg_byte(i)` | take byte `i` of that buffer |
+  | `rattle_count(tile)` | give the count of one tile directly (the C side parses the tiles) |
+  | `rattle_kongs()` | count the `--kan`s |
+
+  All four are local extensions to upstream, for the reasons above: the corresponding upstream
+  mechanism either needs the backend (`inputs`) or is unreachable in the reference front end
+  (pointer walking).
+
+## 9. Pointers cannot be walked, and `[value; n]` once lost its length
+
+Two limits, both established by measurement.
+
+**One: pointers cannot be walked.** `Mir.further` (`p + i`) carries a bound contract that the
+reference front end cannot prove for a variable index, so `p + i` is refused (`a bound doesn't
+hold`). Walking a buffer is only possible with **index-based accessors**: `rattle_arg_byte(i)`.
+
+**Two: `[value; n]` used to print as `[value; 0]`.** The length of `repeat` lives in the **type**
+(`Mir.repeat (Mir.array _ n)`), and the printer only read the value. It now takes `n` from the
+type:
+
+```
+rvalue ... (Mir.intrinsic (Mir.repeat (Mir.array _ n)) args) =
+  "[" ++ args_str g args ++ "; " ++ dec n ++ "]"
+```
+
+The "recursion plus array value semantics is stuck" note that section 9 originally recorded is
+also of this kind: the real reason `mahjong_cli.rt` would not compile at first was only a
+**missing `use alloc::sys;`**. Once that was found, the recursive DFS, the `[u8; 34]` parameters
+and returns, and the `while` loops in the same file all worked together.
+
+## 10. `rust-backend/rattlec`: one command to compile Rattle
+
+`rattlec input.rt -o output.exe` — the same chain, now a program:
+
+    Rattle source → AnTT front end → MIR → Rust printer → rustc → native exe
+
+Four things it does:
+
+1. render the source into `template.antt` (at `__SOURCE__`) and write it beside the output in
+   `build/`;
+2. run `antt check`;
+3. run `antt nf all_rust` and bring the Rust back;
+4. write `program.rs` and call `rustc`.
+
+`template.antt` is the project extracted from `real.py`. When `write(` or `rattle_args(` appears
+in the generated code, the shim is injected (it contains
+`write`/`read`/`rattle_args`/`rattle_arg_byte`/`rattle_count`/`rattle_kongs`); then a `main` is
+added that calls the program's own `main`, so the exit code is its answer.
+
+Pure Rust, no dependencies, `cargo build --offline` is enough.
+
+Implementation details fixed along the way (all committed): `antt` requires the file to be under
+the library's `src/`; backslashes in Windows paths in the project JSON must be forward slashes;
+`MaybeUninit` must be imported; `rustc`'s `-o` needs an absolute path (its cwd is `build/`); `\\n`
+in a Rattle text literal in the template must be restored to `\n`.
+
+Verified: `rattlec simple.rt -o simple.exe` → runs and returns 42.
+
+## 11. New: `rust-backend/selfhost` — a compiler written in Rattle that compiles itself
+
+`compiler.rt` is a Rattle compiler written in Rattle. `rattlec` builds it into a native program,
+that program compiles `compiler.rt` again, and every generation after that produces
+**byte-identical** Rust.
+
+    rattlec compiler.rt      -> compiler.exe      (generation 0)
+    compiler.exe compiler.rt -> Rust -> rustc     (generation 1)
+    gen1 compiler.rt         -> Rust -> rustc     (generation 2)
+    ...
+    every generation byte-identical to generation 1
+
+`tools/generations.py` runs any number of generations and requires them all to agree.
+`bootstrap.py` runs three; five were run by hand with the same result. The binary settles at
+158720 bytes from generation 1 (generation 0 is 486912, because that one is built by `rattlec`
+and carries the full shim).
+
+Details, including what it covers, what it checks and what it cannot do, are in
+`rust-backend/selfhost/README.md` ([English](rust-backend/selfhost/README.en.md)). In short:
+
+- **What it does:** walks the tokens and rewrites the handful of places where Rattle differs from
+  Rust — a dropped `use` and `#![…]`, `sys::write` → `write`, `sys::arg_byte` →
+  `rattle_arg_byte`, `ui::heading` → `ctl_heading`, `&str` → `&'static str`, `fn main` →
+  `fn rattle_main` — and copies everything else with a space after each token.
+- **The tokenizer** is most of the work: a string, a character literal, a lifetime, a number with
+  a fraction and a multi-byte character were each being split and spaced apart.
+- **The checks:** a call to a defined name with the wrong number of arguments is refused (the
+  definition is in the file, so this cannot be a false alarm); a call to a name that is not
+  defined is only warned about, because without a table of imports it may be a library function,
+  a trait bound, an enum variant from another file, or a parameter of function type being called.
+  Both carry a line and column.
+- **The corpus:** 720 Rattle files.
+
+```
+720 Rattle files
+  696 copied
+  138 copied, and rustc accepts the result
+  558 copied, but rustc refuses (Rattle's own syntax)
+  24 refused by the check
+```
+
+  Only the middle number means what it says. A file that is *copied* has produced a token stream
+  the compiler did not reject; it is not a claim that the result is Rust. 138 files are both
+  copied and accepted by rustc — **nineteen per cent**, which is the real coverage.
+
+  The remaining 558 carry Rattle syntax with no Rust spelling: `#[derive(Drop)]` names a marker
+  Rattle provides, `ensures { … }` is an assertion clause, a bare `21` where an item is expected
+  is part of a macro the front end would have expanded, and `≡` is Rattle's own equality in a
+  specification.
+
+**A measurement that was wrong for several rounds.** An earlier version built with
+`rustc --emit=metadata`, which still requires a `main` for a binary, so every file was reported
+as refused by rustc: `688 copied, 688 refused`. The numerator equalled the denominator, which
+should have been the first thing noticed. With `--crate-type lib` the figure is 138. An even
+earlier version reported "685 of 720" by counting every file the compiler did not reject — a
+measure of how rarely it refuses, not of what it produces.
+
+**Why the two paths cannot be compared at scale.** `tools/equivalent.py` builds a program with
+both paths and compares the two binaries. On the corpus it tests almost nothing: `rattlec`
+compiles through the AnTT front end with only `core`/`alloc`/`mystd`/`ui` mounted, so a program
+whose first call is `split_whitespace` is refused with `no such macro`. Of the first forty
+self-contained programs with a `main`, `rattlec` accepts two. The self-hosting compiler copies
+all forty, because copying does not need the library to exist. That is not a win: one path is
+deep and narrow, the other shallow and wide, and they fail in opposite directions.
+
+**The official examples.** `Rattle/bazel/harness/` holds three programs written by the people who
+wrote Rattle. `protocol.rt` is a library, and the compiler copies it and rustc accepts the result
+as a Rust library — a real program, written by someone else, compiled by a compiler written in
+the language it compiles. `plain.rt` and `with_io.rt` carry `#![dialect(Rust)]` and a
+`builtin #` macro, which have no Rust spelling, so rustc refuses them.
+
+## 12. DevTools/Guienv: a native window
+
+`DevTools/GuiEnv` is a graphical interface for this environment, egui/eframe, built offline
+against this machine's cargo cache:
+
+```
+guienv.exe
+```
+
+A directory tree on the left (four components, three suites, mahjong, rattlec, temp), a
+description and a run entry for the selected item on the right. Selecting `mahjong` gives a
+graphical shanten panel: click tiles to add them, the shanten count shows.
+
+The shanten algorithm in the panel is an **independent implementation** (backtracking over the
+pair plus sets), sharing no code with the Rattle detector in `TestDemos/mahjong`, so the two
+cross-check each other. Five unit tests (ready, winning, seven pairs, two distances).
+
+`--select mahjong --hand 1m1m1m2m3m4m5m6m7m8m9m9m9m` opens the panel with the hand filled in;
+`--hand ...` on its own prints the shanten and exits, so verification needs no mouse.
+
+### What is still missing between Rattle and a native window
+
+**A is done:** `rattlec --gui hello.rt` opens a native window that shows the Rattle program's
+output.
+
+## 13. Unresolved
+
+1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
+   thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
+   against a 98 GB commit limit, with no page file on this machine). With commit memory free the
+   same run gets past the crash and then needs ~2 G steps, so it is a resource limit, not a bug.
+   The front end then refuses the real `core` with `invalid "a slice or a dyn needs a pointer"`:
+   `Names/WrittenTypes.antt` has no `macro_type` case, so any macro-written type in the library
+   falls through.
+2. **A generic type whose field mentions its own parameter** (end of section 4).
+3. **Everything except `system_call` in the runtime.** `map_pages`, `spawn`, `wait`, `wake` and
+   the `library/os` calls still print as `0`. They need `std::fs`/`thread`/`sync`/`alloc`.
+   `system_call` works (section 8).
+4. **`dyn`, coroutines, SIMD, atomics and function pointers** are placeholders.
+5. **Proofs are erased** (by design).
+6. **The self-hosting compiler has no types and no name resolution** (section 11). It only
+   checks whether a call's name is defined in the file and whether the arity matches; it has no
+   scopes (a local and a function of the same name cannot be told apart), no types, and the
+   emitter still walks a flat token stream rather than a tree. The 558 corpus files that do not
+   compile all need one of those, or Rattle's macro and specification languages — none of them
+   are tokenizer problems.
+7. **The self-hosting compiler's `&str` is `&'static str`.** Rattle's `&str` is
+   `RefStr { bytes: *const u8 }`, which has no lifetime to give, so the output spells it
+   `&'static str`. That is enough for programs that only pass strings around, and not enough for
+   one that calls `sys::ui_text`.
+8. **`rattlec`'s template mounts only four crates** (`core`/`alloc`/`mystd`/`ui`). A real Rattle
+   program uses `Vec`/`Result`/`String`, and `rattlec` refuses it outright (`no such macro`).
+   That is why the two paths cannot be compared on the corpus in section 11, and it is the other
+   face of the "real standard library" item above.
+
+---
+
+## Appendix: how to verify again
+
+```powershell
+# front end and transpiler
+cd D:\simpletasks\anthropic-repos\AnTT; cargo build -p antt
+cd ..\rust-backend; python run_tests.py; python verify.py
+cd matrix; python run.py
+cd ..\rattlec; cargo build --offline
+
+# a real tool
+cd ..\TestDemos\mahjong; python build.py; python checks/crosscheck.py
+
+# the self-hosting compiler (section 11): one command for every check
+cd ..\rust-backend\selfhost\tools; python bootstrap.py
+
+# or one at a time
+python generations.py 5     # stability across generations
+python corpus.py            # coverage over 720 files
+python gui.py               # the mahjong GUI's control stream
+```
+
+`bootstrap.py` prints the result of each stage. Measured at 4 minutes 27 seconds, because it
+compiles `compiler.rt` a dozen times — three of them for the generation check, each of which
+compiles it once more to compare.

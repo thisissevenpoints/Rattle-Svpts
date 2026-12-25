@@ -1,0 +1,110 @@
+# Rattle-Svpts
+
+A fork of [`anthropics/rattle`](https://github.com/anthropics/rattle) (upstream
+`3237c1496bb7566637d2bacf51c67d8c984d4e56`). The fork only records where it came from; the
+contents are organised as **a local working copy**, not following the upstream monorepo layout.
+
+Every local change against upstream — the AnTT Windows port, eight fixes, and the new
+`rust-backend/`, `rattlec` and the self-hosting compiler `selfhost/` — is listed item by item in
+[`LOCAL-CHANGES.md`](LOCAL-CHANGES.md) ([English](LOCAL-CHANGES.en.md)). The commit history of
+each of the four projects is preserved in this repository.
+
+Chinese original: [`README.md`](README.md).
+
+```
+Rattle-Svpts/
+├── Rattle/         contents of rattle/   (upstream subtree + local fixes)
+├── AnTT/           contents of antt/     (upstream subtree + Windows port + local fixes)
+├── x86-model/      contents of x86-model/ (upstream subtree)
+├── rust-backend/   new: MIR → Rust transpiler, and the self-hosting compiler selfhost/
+├── TestDemos/      test subprojects (one directory each, level with the components)
+│   └── mahjong/        riichi shanten detector (the whole program is Rattle)
+├── DevTools/       tool scripts (upstream unpacking, syncing), and Guienv (native window)
+├── skills/         upstream skills/
+├── temp/           build products and intermediates (not committed, ignored by .gitignore)
+├── LOCAL-CHANGES.md   every local change against upstream
+├── Legacy/            the upstream root README / AGENTS / NOTICE
+└── LICENSE            the upstream Apache-2.0 licence
+```
+
+`DevTools/` and `TestDemos/` are products of this reorganisation: tool scripts no longer sit
+scattered in each component root (`sync.ps1` moved from the top level into `DevTools/`, and
+one-off diagnostic scripts were deleted after use rather than committed), and test subprojects
+no longer live inside `rust-backend/` (`mahjong/` moved to `TestDemos/`, level with the four
+components).
+
+## temp/ — build products and intermediates
+
+All build products are collected under `temp/` at the repository root, so nothing is left in the
+source tree:
+
+| Location | Contents |
+|---|---|
+| `temp/antt/` | AnTT's cargo products (`antt.exe` is in `temp/antt/debug/`). Set by `target-dir` in `AnTT/.cargo/config.toml` |
+| `temp/rattle/` | Rattle's x86 build tree (not built yet, empty) |
+| `temp/mahjong/` | products of `TestDemos/mahjong` (`mahjong.exe`, `main.rs`) |
+| `temp/rust-backend/out/` | `.rs` and `.exe` produced by `real.py` / `verify.py` / `run_tests.py` / `matrix/run.py` |
+| `temp/rust-backend/miri/` | Miri's build products. `rust-backend/miri/target` is a junction to it, because cargo-miri's runner hard-codes `<workspace>/target` |
+
+`temp/` is entirely ignored by `.gitignore`.
+
+## Running rust-backend
+
+```powershell
+cd rust-backend
+python run_tests.py       # 16/16   the MIR corpus
+python verify.py          # 9/9     five gates, Miri included
+cd matrix; python run.py  # 38/38   one program per feature
+```
+
+Or use `rattlec` for one command from source to exe:
+
+```powershell
+cd rust-backend/rattlec; cargo build --offline
+cd ..\selfhost\tools; python bootstrap.py
+rattlec.exe input.rt -o output.exe
+```
+
+It needs `antt.exe` (built from `AnTT`) and `rustc`. Intermediate files go under `build/` beside
+the output (the AnTT project, the generated Rust), with mount paths written as absolute paths in
+`build/src/antt-project.json`.
+
+## The self-hosting compiler
+
+`rust-backend/selfhost/` holds `compiler.rt`, a Rattle compiler written in Rattle that compiles
+itself and every generation after the first produces byte-identical Rust. Its documentation is
+[`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md)
+([English](rust-backend/selfhost/README.en.md)).
+
+```powershell
+cd rust-backend/selfhost/tools; python bootstrap.py
+```
+
+## The graphical interface
+
+`DevTools/GuiEnv` is a native window (egui/eframe) that puts this environment in one interface:
+
+```powershell
+cd DevTools/GuiEnv; cargo build --release --offline
+.\target\release\guienv.exe
+```
+
+A directory tree on the left, a description and a run entry for the selected item on the right.
+Selecting `mahjong` gives a graphical shanten panel (click tiles to add them, the shanten count
+shows). Its algorithm is an **independent implementation** that cross-checks the Rattle detector.
+
+## Upstream reality (background)
+
+Upstream is not three separate repositories but three top-level directories of one monorepo:
+
+```
+https://github.com/anthropics/rattle
+├── rattle/       the Rattle language: compiler, program logic, standard library, examples
+├── antt/         AnTT: dependent type theory and a proof assistant
+├── x86-model/    a formal model of the x86 processor and Linux processes (Lean + AnTT)
+└── skills/       accompanying agent skills
+```
+
+This repository keeps the three projects apart as one folder each (directory names follow the
+local working copy's capitalisation) and layers the local changes on top. The commit history of
+all four projects is present; the bottom three commits are the upstream subtree imports.

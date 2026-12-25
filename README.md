@@ -1,5 +1,7 @@
 # Rattle-Svpts
 
+中文原文。英文版本见 [`README.en.md`](README.en.md)。
+
 [`anthropics/rattle`](https://github.com/anthropics/rattle) 的 fork（上游
 `3237c1496bb7566637d2bacf51c67d8c984d4e56`）。fork 只是标明来源；本库的内容按**本地工作副本的形式**
 组织，不看上游的 monorepo 布局。
@@ -55,12 +57,23 @@ cd matrix; python run.py  # 38/38   每个特性一个程序
 
 ```powershell
 cd rust-backend/rattlec; cargo build --offline
-cd ..\selfhost	ools; python bootstrap.py
+cd ..\selfhost\tools; python bootstrap.py
 rattlec.exe input.rt -o output.exe
 ```
 
 它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。中间文件写在输出旁边的 `build/`
 （AnTT 项目、生成的 Rust），挂载路径用绝对路径写在 `build/src/antt-project.json`。
+
+## 自举编译器
+
+`rust-backend/selfhost/` 里是 `compiler.rt`：一个用 Rattle 写的 Rattle 编译器。它能编译
+自己，而且第一代之后每一代产出的 Rust 都逐字节相同。文档在
+[`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md)
+（[英文](rust-backend/selfhost/README.en.md)）。
+
+```powershell
+cd rust-backend/selfhost/tools; python bootstrap.py
+```
 
 ## 图形界面
 
