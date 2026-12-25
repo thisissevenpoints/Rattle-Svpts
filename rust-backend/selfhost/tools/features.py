@@ -22,7 +22,8 @@ RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rus
 
 
 def run(cmd):
-    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
 
 
 def expected_of(source: str) -> str:

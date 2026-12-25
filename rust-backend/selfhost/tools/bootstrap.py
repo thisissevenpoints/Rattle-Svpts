@@ -30,7 +30,8 @@ BUILD = HERE / "build"
 
 
 def run(cmd, **kw):
-    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, **kw)
+    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", **kw)
 
 
 def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
@@ -165,6 +166,10 @@ def main() -> None:
     done = run([sys.executable, str(HERE / "features.py")])
     for line in done.stdout.strip().splitlines():
         print("  feature " + line.strip())
+
+    done = run([sys.executable, str(HERE / "harness.py")])
+    for line in done.stdout.strip().splitlines():
+        print("  harness " + line.strip())
 
     # The largest program the compiler has been pointed at. It needs the
     # reference binary, which TestDemos/mahjong/build.py produces, so this is

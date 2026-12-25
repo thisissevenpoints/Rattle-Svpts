@@ -73,6 +73,20 @@ fn word_end(base: usize, i: usize) -> usize {
   at
 }
 
+// The length of the character that starts at `b`, for a byte beyond ASCII. A
+// character is one token, so a three-byte one must not be split into three.
+fn wide_len(b: u8) -> usize {
+  if b >= 240u8 {
+    4usize
+  } else if b >= 224u8 {
+    3usize
+  } else if b >= 192u8 {
+    2usize
+  } else {
+    1usize
+  }
+}
+
 fn punct_len(base: usize, i: usize) -> usize {
   let a = src(base, i);
   let b = src(base, i + 1usize);
@@ -133,7 +147,7 @@ fn tokenize(base: usize, kind: &mut [u8; 4096], start: &mut [u32; 4096], len: &m
       n = n + 1usize;
       i = j;
     } else {
-      let l = punct_len(base, i);
+      let l = if c >= 128u8 { wide_len(c) } else { punct_len(base, i) };
       kind[n] = 2u8;
       start[n] = (i as u32);
       len[n] = (l as u32);
@@ -208,6 +222,15 @@ fn is_keyword(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> 
     || tok_is(base, start, len, i, 109u8, 97u8, 116u8, 99u8, 104u8, 5usize)
     || tok_is(base, start, len, i, 102u8, 111u8, 114u8, 0u8, 0u8, 3usize)
     || tok_is(base, start, len, i, 108u8, 111u8, 111u8, 112u8, 0u8, 4usize)
+}
+
+// A name the prelude provides, which no file defines. Without this, `Some(x)`
+// is read as a call to a function that was never written.
+fn is_prelude(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> bool {
+  tok_is(base, start, len, i, 83u8, 111u8, 109u8, 101u8, 0u8, 4usize)
+    || tok_is(base, start, len, i, 78u8, 111u8, 110u8, 101u8, 0u8, 4usize)
+    || tok_is(base, start, len, i, 79u8, 75u8, 0u8, 0u8, 0u8, 2usize)
+    || tok_is(base, start, len, i, 69u8, 114u8, 114u8, 0u8, 0u8, 3usize)
 }
 
 // The number of arguments in the parenthesized list that starts at `open`.
@@ -308,9 +331,21 @@ fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u3
       if tok_is(base, start, len, prev, 58u8, 58u8, 0u8, 0u8, 0u8, 2usize) {
         is_call = 0u8;
       };
-      if is_call == 1u8 && is_keyword(base, start, len, i) == false {
+      // `#[name(...)]` is an attribute, not a call.
+      if tok_is(base, start, len, prev, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
+      // `$name(...)` is a macro variable standing for a path, not a call.
+      if tok_is(base, start, len, prev, 36u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
+      if is_call == 1u8 && is_keyword(base, start, len, i) == false && is_prelude(base, start, len, i) == false {
         if is_defined(base, start, len, names, k, i) == false {
-          bad = i;
+          // A method on a value the file does not define is a library method,
+          // and this compiler has no way to know its name or its arity.
+          if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) == false {
+            bad = i;
+          };
         } else {
           let mut want = arity_of(base, start, len, names, arities, k, i);
           if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
