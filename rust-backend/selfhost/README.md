@@ -17,6 +17,7 @@ the self-built compiler, on every program here:
   tok   finds 634 tokens in expr.rt, as the reference does
   mahjong 23 agree, 0 differ
   refusal  a call to an undefined name is rejected and named
+  refusal  a call with the wrong arity is rejected and named
 ```
 
 The mahjong line is the one that says something about reach. `mahjong_cli.rt`
@@ -58,19 +59,24 @@ a body, and the wrapper that turns `rattle_main`'s return value into an exit
 code, are added by whoever drives it — `tools/wrap.py` — which is also what
 makes the two paths comparable.
 
-## The one check it makes
+## The checks it makes
 
-Before emitting, the compiler collects every `fn` name in the file and then
-walks the tokens for calls: an identifier followed by `(`, not preceded by `fn`
-or `::`, and not a keyword. A call to a name that is not defined is refused,
-and the name is printed:
+Before emitting, the compiler collects every `fn` name and its arity, then walks
+the tokens for calls: an identifier followed by `(`, not preceded by `fn` or
+`::`, and not a keyword. A call that does not match a definition is refused, and
+the name is printed:
 
 ```
 $ compiler bad.rt
-undefined: helper
+bad call: helper
 $ echo $?
 1
 ```
+
+Two things are wrong with a call that this catches: the name is not defined, or
+the definition takes a different number of arguments. The second is the one
+that needs `count_args`, which walks the parenthesized list and counts commas
+only at the top level, so a nested call is one argument rather than several.
 
 This is the first thing here that is a check rather than a copy. It is also the
 first thing that can be wrong in a way the fixed point cannot see: a compiler
@@ -79,10 +85,10 @@ copying is correct for this subset. Refusing a program is the one behaviour
 that has no correct-by-construction answer.
 
 It is deliberately narrow. It does not know about scopes, so a local shadowing
-a function name is not a problem it can see, and it does not check argument
-counts or types. What it does catch is the case that matters most when a
-program is being assembled from pieces: a call to something that was never
-written.
+a function name is not a problem it can see, and it does not check types. What
+it does catch is the case that matters most when a program is being assembled
+from pieces: a call to something that was never written, or was written with a
+different shape.
 
 ## The I/O model
 
@@ -163,9 +169,9 @@ The repeat form is fixed; the comment is not a fault of the emitter at all.
 
 ## What is still missing
 
-The name check is the only one. There is still no notion of types, scopes or
-argument counts, and the emitter still walks a flat token stream rather than a
-tree. Growing it means:
+The name and arity checks are the only ones. There is still no notion of types
+or scopes, and the emitter still walks a flat token stream rather than a tree.
+Growing it means:
 
 - a real parser, so the emitter walks a tree and can report where a thing is
 - scopes, so a local and a function with the same name are told apart

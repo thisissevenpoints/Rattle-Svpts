@@ -97,13 +97,31 @@ fn main() -> u8 {
 """
 
 
-def check_refusal(compiler: pathlib.Path) -> None:
-    """A call to a name nobody defines must be refused, and named."""
-    done = run([compiler, BAD])
-    if done.returncode != 1 or "undefined: helper" not in done.stdout:
-        raise SystemExit(f"{compiler.name} accepted a call to an undefined helper: "
+WRONG_ARITY = """use alloc::sys;
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn add(a: u8, b: u8) -> u8 {
+  a + b
+}
+
+fn main() -> u8 {
+  let n = add(3u8);
+  put(n);
+  0u8
+}
+"""
+
+
+def check_refusal(compiler: pathlib.Path, source: str, name: str, label: str) -> None:
+    """A call that does not match any definition must be refused, and named."""
+    done = run([compiler, source])
+    if done.returncode != 1 or f"bad call: {name}" not in done.stdout:
+        raise SystemExit(f"{compiler.name} accepted {label}: "
                          f"exit={done.returncode} out={done.stdout[:120]!r}")
-    print("  refusal  a call to an undefined name is rejected and named")
+    print(f"  refusal  {label} is rejected and named")
 
 
 def main() -> None:
@@ -134,7 +152,8 @@ def main() -> None:
     compare.HERE = BUILD
     compare.main()
 
-    check_refusal(stage1)
+    check_refusal(stage1, BAD, "helper", "a call to an undefined name")
+    check_refusal(stage1, WRONG_ARITY, "add", "a call with the wrong arity")
     print("the self-built compiler, on every program here:")
     for name, check in (("expr.rt", check_expr), ("lex.rt", check_lex), ("tok.rt", check_tok)):
         # rustc takes the crate name from the file name, and a dot is not

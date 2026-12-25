@@ -198,14 +198,51 @@ fn is_keyword(base: usize, start: &[u32; 4096], len: &[u32; 4096], i: usize) -> 
     || tok_is(base, start, len, i, 108u8, 111u8, 111u8, 112u8, 0u8, 4usize)
 }
 
-// The token index of every function name, and how many there are.
-fn collect_names(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &mut [u32; 512]) -> usize {
+// The number of arguments in the parenthesized list that starts at `open`.
+// Commas are counted only at the top level, so a nested call is one argument.
+fn count_args(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, open: usize) -> usize {
+  let mut i = open;
+  let mut depth = 0usize;
+  let mut items = 0usize;
+  let mut seen = 0u8;
+  let mut closed = 0u8;
+  while i < n && closed == 0u8 {
+    if kind[i] == 2u8 && tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      depth = depth + 1usize;
+    } else if kind[i] == 2u8 && tok_is(base, start, len, i, 41u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if depth == 1usize {
+        if seen == 1u8 {
+          items = items + 1usize;
+        };
+        closed = 1u8;
+      };
+      depth = depth - 1usize;
+    } else if depth == 1usize {
+      if kind[i] == 2u8 && tok_is(base, start, len, i, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        items = items + 1usize;
+        seen = 0u8;
+      } else {
+        seen = 1u8;
+      };
+    };
+    i = i + 1usize;
+  };
+  items
+}
+
+// The token index of every function name, its arity, and how many there are.
+fn collect_names(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &mut [u32; 512], arities: &mut [u32; 512]) -> usize {
   let mut i = 0usize;
   let mut k = 0usize;
   while i + 1usize < n && k < 512usize {
     if kind[i] == 0u8 && tok_is(base, start, len, i, 102u8, 110u8, 0u8, 0u8, 0u8, 2usize) {
       if kind[i + 1usize] == 0u8 {
         names[k] = ((i + 1usize) as u32);
+        if i + 2usize < n && kind[i + 2usize] == 2u8 {
+          arities[k] = (count_args(base, kind, start, len, n, i + 2usize) as u32);
+        } else {
+          arities[k] = 0u32;
+        };
         k = k + 1usize;
       };
     };
@@ -226,10 +263,23 @@ fn is_defined(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32;
   found == 1u8
 }
 
-// The token index of the first call to a name that is not defined, or 0 when
-// every call resolves. A call is an identifier followed by `(`, not preceded
-// by `fn` or `::`, and not a keyword.
-fn first_undefined(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &[u32; 512], k: usize) -> usize {
+// The arity of the definition of the name at `i`, or 0 when there is none.
+fn arity_of(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32; 512], arities: &[u32; 512], k: usize, i: usize) -> usize {
+  let mut j = 0usize;
+  let mut found = 0usize;
+  while j < k {
+    if same_tok(base, start, len, (names[j] as usize), i) {
+      found = arities[j] as usize;
+    };
+    j = j + 1usize;
+  };
+  found
+}
+
+// The token index of the first call that is wrong: to a name that is not
+// defined, or to a defined name with the wrong number of arguments. Zero when
+// every call is well formed.
+fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &[u32; 512], arities: &[u32; 512], k: usize) -> usize {
   let mut i = 1usize;
   let mut bad = 0usize;
   while i + 1usize < n && bad == 0usize {
@@ -245,6 +295,12 @@ fn first_undefined(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u
       if is_call == 1u8 && is_keyword(base, start, len, i) == false {
         if is_defined(base, start, len, names, k, i) == false {
           bad = i;
+        } else {
+          let want = arity_of(base, start, len, names, arities, k, i);
+          let got = count_args(base, kind, start, len, n, i + 1usize);
+          if want != got {
+            bad = i;
+          };
         };
       };
     };
@@ -311,10 +367,11 @@ fn emit(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], 
   put(10u8);
 }
 
-// The names are collected first, so a call can be checked against every
-// definition in the file rather than only the ones above it. The check is what
-// makes this a compiler rather than a copy: a program that calls a name nobody
-// defines is refused, and the name is printed.
+// The names and arities are collected first, so a call can be checked against
+// every definition in the file rather than only the ones above it. The check is
+// what makes this a compiler rather than a copy: a program that calls a name
+// nobody defines, or calls one with the wrong number of arguments, is refused
+// and the name is printed.
 fn main() -> u8 {
   let base = scan() + 1usize;
   let mut kind = [0u8; 4096];
@@ -322,21 +379,21 @@ fn main() -> u8 {
   let mut len = [0u32; 4096];
   let n = tokenize(base, &mut kind, &mut start, &mut len);
   let mut names = [0u32; 512];
-  let k = collect_names(base, &kind, &start, &len, n, &mut names);
-  let bad = first_undefined(base, &kind, &start, &len, n, &names, k);
+  let mut arities = [0u32; 512];
+  let k = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities);
+  let bad = first_bad_call(base, &kind, &start, &len, n, &names, &arities, k);
   if bad == 0usize {
     emit(base, &kind, &start, &len, n);
     0u8
   } else {
-    put(117u8);
-    put(110u8);
+    put(98u8);
+    put(97u8);
     put(100u8);
-    put(101u8);
-    put(102u8);
-    put(105u8);
-    put(110u8);
-    put(101u8);
-    put(100u8);
+    put(32u8);
+    put(99u8);
+    put(97u8);
+    put(108u8);
+    put(108u8);
     put(58u8);
     put(32u8);
     text(base, &start, &len, bad);
