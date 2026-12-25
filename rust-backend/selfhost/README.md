@@ -15,6 +15,9 @@ the self-built compiler, on every program here:
   expr  carries 2+3*4 into the output
   lex   counts match grep on its own source
   tok   finds 634 tokens in expr.rt, as the reference does
+  feature enum 2
+  feature impl 12
+  feature struct 78
   mahjong 23 agree, 0 differ
   refusal  a call to an undefined name is rejected and named
   refusal  a call with the wrong arity is rejected and named
@@ -142,6 +145,33 @@ expressions and compares the exit codes.
 
 `tools/mahjong.py` — runs every case in `TestDemos/mahjong/checks/cases.txt`
 through both binaries and compares the answers.
+
+`tools/features.py` — compiles each program in `tests/`, builds it and runs it,
+and checks the answer against the `// expects` line at the top of the file.
+
+## What it was pointed at after it worked
+
+The compiler began as a copier for the subset it needed, and the subset was
+decided by reading its own source. Pointing it at other programs found three
+things the subset had missed.
+
+`=>` was not a token. `punct_len` knew `->`, `==`, `!=`, `<=`, `>=`, `&&`, `||`
+and `::`, and a match arm was split into `=` and `>`, which Rust reads as two
+tokens and refuses. The same list now carries `..`, `+=`, `-=`, `*=` and `/=`.
+
+Methods take a receiver, so `value.method(args)` has one fewer argument at the
+call site than the definition declares. The arity check counted them as equal
+and refused `c.bump()` on a method that takes `&mut self`. A call whose name is
+preceded by `.` now expects one fewer argument.
+
+And `struct`, `enum` and `impl` were never in the subset at all, because the
+compiler's own source does not use them. They needed nothing beyond the two
+fixes above: Rattle spells them as Rust does, so copying is right. `tests/`
+holds one program for each, with the answer it must print.
+
+That is the shape of the gap. The subset is not a description of Rattle; it is
+a description of what the compiler happened to need. Every program pointed at
+it is a chance to find out how far that description reaches.
 
 ## A fault found by the round trip
 

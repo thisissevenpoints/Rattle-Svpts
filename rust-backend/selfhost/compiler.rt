@@ -80,6 +80,8 @@ fn punct_len(base: usize, i: usize) -> usize {
     2usize
   } else if a == 61u8 && b == 61u8 {
     2usize
+  } else if a == 61u8 && b == 62u8 {
+    2usize
   } else if a == 33u8 && b == 61u8 {
     2usize
   } else if a == 60u8 && b == 61u8 {
@@ -91,6 +93,16 @@ fn punct_len(base: usize, i: usize) -> usize {
   } else if a == 124u8 && b == 124u8 {
     2usize
   } else if a == 58u8 && b == 58u8 {
+    2usize
+  } else if a == 46u8 && b == 46u8 {
+    2usize
+  } else if a == 43u8 && b == 61u8 {
+    2usize
+  } else if a == 45u8 && b == 61u8 {
+    2usize
+  } else if a == 42u8 && b == 61u8 {
+    2usize
+  } else if a == 47u8 && b == 61u8 {
     2usize
   } else {
     1usize
@@ -279,6 +291,10 @@ fn arity_of(base: usize, start: &[u32; 4096], len: &[u32; 4096], names: &[u32; 5
 // The token index of the first call that is wrong: to a name that is not
 // defined, or to a defined name with the wrong number of arguments. Zero when
 // every call is well formed.
+//
+// A method call is written `value.method(args)`, and the receiver is the first
+// parameter the definition declares, so one fewer argument is expected at the
+// call site than the definition has.
 fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u32; 4096], n: usize, names: &[u32; 512], arities: &[u32; 512], k: usize) -> usize {
   let mut i = 1usize;
   let mut bad = 0usize;
@@ -296,7 +312,12 @@ fn first_bad_call(base: usize, kind: &[u8; 4096], start: &[u32; 4096], len: &[u3
         if is_defined(base, start, len, names, k, i) == false {
           bad = i;
         } else {
-          let want = arity_of(base, start, len, names, arities, k, i);
+          let mut want = arity_of(base, start, len, names, arities, k, i);
+          if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+            if want > 0usize {
+              want = want - 1usize;
+            };
+          };
           let got = count_args(base, kind, start, len, n, i + 1usize);
           if want != got {
             bad = i;

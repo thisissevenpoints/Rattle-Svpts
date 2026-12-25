@@ -162,6 +162,10 @@ def main() -> None:
         compile_with(stage1, SELFHOST / name, out)
         check(out.with_suffix(".exe"))
 
+    done = run([sys.executable, str(HERE / "features.py")])
+    for line in done.stdout.strip().splitlines():
+        print("  feature " + line.strip())
+
     # The largest program the compiler has been pointed at. It needs the
     # reference binary, which TestDemos/mahjong/build.py produces, so this is
     # skipped rather than failed when that has not been run.

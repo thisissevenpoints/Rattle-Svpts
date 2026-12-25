@@ -1,0 +1,19 @@
+use alloc::sys;
+// expects 78
+
+struct Point {
+  x: u8,
+  y: u8,
+}
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn main() -> u8 {
+  let p = Point { x: 7u8, y: 8u8 };
+  put(48u8 + p.x);
+  put(48u8 + p.y);
+  put(10u8);
+  0u8
+}

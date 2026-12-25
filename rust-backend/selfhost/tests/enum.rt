@@ -1,0 +1,27 @@
+use alloc::sys;
+// expects 2
+
+enum Color {
+  Red,
+  Green,
+  Blue,
+}
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn code(c: Color) -> u8 {
+  match c {
+    Color::Red => 49u8,
+    Color::Green => 50u8,
+    Color::Blue => 51u8,
+  }
+}
+
+fn main() -> u8 {
+  let c = Color::Green;
+  put(code(c));
+  put(10u8);
+  0u8
+}
