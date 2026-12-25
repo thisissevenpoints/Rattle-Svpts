@@ -106,6 +106,29 @@ fn char_len(base: usize, i: usize) -> usize {
   }
 }
 
+// The length of a string literal that starts at `i`, which points at the
+// opening quote. A `\\` escapes the byte after it, so `\\"` does not end
+// the string. Without this, `"a\\nb"` is emitted as `" a \\ n b "` and
+// Rust reads an unknown escape.
+fn string_len(base: usize, i: usize) -> usize {
+  let mut j = i + 1usize;
+  let mut done = 0u8;
+  while done == 0u8 {
+    let c = src(base, j);
+    if c == 0u8 {
+      done = 1u8;
+    } else if c == 92u8 {
+      j = j + 2usize;
+    } else if c == 34u8 {
+      j = j + 1usize;
+      done = 1u8;
+    } else {
+      j = j + 1usize;
+    };
+  };
+  j - i
+}
+
 fn wide_len(b: u8) -> usize {
   if b >= 240u8 {
     4usize
@@ -183,7 +206,13 @@ fn tokenize(base: usize, kind: &mut [u8; 8192], start: &mut [u32; 8192], len: &m
       n = n + 1usize;
       i = j;
     } else {
-      let quoted = if c == 39u8 { char_len(base, i) } else { 0usize };
+      let quoted = if c == 39u8 {
+        char_len(base, i)
+      } else if c == 34u8 {
+        string_len(base, i)
+      } else {
+        0usize
+      };
       let l = if quoted > 0usize {
         quoted
       } else if c == 39u8 {

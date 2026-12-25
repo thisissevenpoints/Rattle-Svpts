@@ -200,16 +200,16 @@ it is a chance to find out how far that description reaches.
 
 ```
 720 Rattle files
-  688 copied
-  103 copied, and rustc accepts the result
-  585 copied, but rustc refuses (Rattle's own syntax)
-  32 refused by the check
+  696 copied
+  132 copied, and rustc accepts the result
+  564 copied, but rustc refuses (Rattle's own syntax)
+  24 refused by the check
 ```
 
 Only the middle number means what it says. A file that is *copied* has produced
 a token stream the compiler did not reject; it is not a claim that the result is
-Rust. 103 files are both copied and accepted by rustc, which is the real figure:
-fourteen per cent of the repository compiles end to end.
+Rust. 132 files are both copied and accepted by rustc, which is the real figure:
+eighteen per cent of the repository compiles end to end.
 
 The 585 are copied and then refused by rustc, because they carry Rattle's own
 syntax that has no Rust spelling: `#[derive(Drop)]` names a marker Rattle
