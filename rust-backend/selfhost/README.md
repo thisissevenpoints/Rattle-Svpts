@@ -162,6 +162,9 @@ and checks the answer against the `// expects` line at the top of the file.
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts
 the controls it pushed.
 
+`tools/equivalent.py` — builds the same program with both paths and compares the
+two binaries. Limited, as the section above says.
+
 `tools/corpus.py` — points the compiler at every Rattle file in the repository
 and reports how many it copied, how many rustc then refused, and how many the
 check refused.
@@ -247,6 +250,26 @@ bug. The first version wrote the bytes and no length, and the shell read the
 rest of the stream as part of one string: forty controls came out as one
 heading holding every tile. The protocol is not hard, but it is exact, and
 remembering it is not the same as copying it.
+
+## The two paths cannot be compared on the corpus
+
+There is one check here that compares behaviour rather than text: `tools/equivalent.py`
+builds the same program with both paths, runs both binaries, and compares the exit
+code and the output. On the corpus it tests almost nothing.
+
+`rattlec` compiles through the AnTT front end with the crates `template.antt`
+mounts — `core`, `alloc`, `mystd` and `ui`. A real Rattle program uses `Vec`,
+`Result`, `String` and the rest of the library, which are not mounted, so it is
+refused: `no such macro` for a program whose first call is `split_whitespace`.
+
+Of the first forty self-contained programs with a `main`, `rattlec` accepts two.
+The self-hosting compiler copies all forty, because copying does not need the
+library to exist.
+
+That is not a win. One path is deep and narrow: it knows the types and the
+library, and it refuses what it cannot check. The other is shallow and wide: it
+copies what it cannot check. They fail in opposite directions, which is why the
+comparison has to be made per program and cannot be made at scale.
 
 ## What the corpus found
 
