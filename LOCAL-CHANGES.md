@@ -378,7 +378,171 @@ Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc`
 
 验证：`rattlec simple.rt -o simple.exe` → 运行返回 42。
 
-## 11. DevTools/Guienv：一个原生窗口
+## 11. 新增：`rust-backend/selfhost` —— 用 Rattle 写的编译器，能编译自己
+
+`compiler.rt` 是一个用 Rattle 写的 Rattle → Rust 编译器。`rattlec` 把它编成原生
+程序，那个程序再编 `compiler.rt`，之后每一代产出的 Rust 都**逐字节相同**。
+
+    rattlec compiler.rt      -> compiler.exe      （第 0 代）
+    compiler.exe compiler.rt -> Rust -> rustc     （第 1 代）
+    gen1 compiler.rt         -> Rust -> rustc     （第 2 代）
+    ...
+    每一代与第 1 代逐字节相同
+
+`tools/generations.py` 跑任意代并要求全部一致。5 代验证过，二进制从第 1 代起稳定在
+158720 字节（第 0 代 486912，因为那是 rattlec 编的，带完整 shim）。
+
+### 它做什么
+
+子集最初就是 `compiler.rt` 自己用到的那部分。因为语法和 Rust 足够接近，发射器
+（emitter）沿着 token 走，只改写不同的地方：
+
+| 源码 | 产出 | 为什么 |
+|---|---|---|
+| `use ...;` | 丢掉 | 产物用不到 |
+| `#![total]` | 丢掉 | Rattle 自己的属性，Rust 没有对应写法 |
+| `sys::write(...)` | `write(...)` | shim 里就叫这个 |
+| `sys::arg_byte(...)` | `rattle_arg_byte(...)` | shim 里叫这个 |
+| `ui::heading(...)` | `ctl_heading(...)` | shim 里每个控件叫 `ctl_` |
+| `&str` | `&'static str` | Rust 要生命周期，Rattle 的给不出 |
+| `fn main` | `fn rattle_main` | 包装器调它 |
+
+其余原样复制，每个 token 后加空格——Rust 不在乎空白，够解析即可。
+
+产物只有程序本身。shim（给系统调用一个函数体）和包装器（把 `rattle_main` 的返回值
+变成退出码）由驱动方补，也就是 `tools/wrap.py`。这个分工也正是两条路径可以对比的
+原因。
+
+### 分词器
+
+「复制 token」只有在 token 对的时候才成立，而这部分占了工作量的大头。下面这些现在
+都是一个 token，而它们先前都会被切开、加空格，变成 Rust 拒收的东西：
+
+| | 是什么 | 切开之后 |
+|---|---|---|
+| `"a\nb"` | 字符串字面量 | `" a \ n b "`，未知转义 |
+| `'\u{10061}'` | 字符字面量 | `' \ u { 10061 } '`，两个码点 |
+| `'a` | 生命周期 | `' a`，未闭合的字符字面量 |
+| `1.5f64` | 带小数的数字 | `1 . 5f64`，指数没有数字 |
+| `⊤` | 一个字符，三字节 | 三个 token，编码被打断 |
+
+`.` 只在后面跟数字时才算小数的一部分，所以 `1.foo()` 仍然是「对数字调方法」。
+`'` 除非后面能闭合一个字符字面量，否则是生命周期，所以 `'a'` 是字符而 `'a` 不是。
+
+同样是一个 token 的：`->` `=>` `==` `!=` `<=` `>=` `&&` `||` `::` `..` `+=` `-=` `*=`
+`/=` `<<`。`>>` 故意留成两个，因为 `Vec<Vec<u8>>` 需要两个。
+
+### 检查
+
+发射之前，编译器收集每个 `fn` 的名字和元数，再走一遍 token 找调用点：一个标识符
+后面跟 `(`，前面不是 `fn`、`::`、`[`、`$`、`.`，也不是关键字或 prelude 名字。
+
+两种错误的处理方式不同，而且是有意的：
+
+- **元数不对 → 拒绝。** 定义就在本文件里，元数已知，不可能是误报。`count_args` 走
+  括号列表，只在顶层数逗号，所以 `f(a, g(b, c))` 是两个参数，`f([1, 2, 3])` 是一个。
+- **名字未定义 → 只警告。** 没有「这个文件导入了什么」的表，一个本文件没定义的
+  名字可能是库函数、trait bound、别的文件的枚举变体、或者一个函数类型的参数。这些
+  都和「调用了没写的函数」长得一模一样。在语料上，这个区分是拒绝 413 个文件和拒绝
+  24 个文件的差别。
+
+报错带行列号，从词法器已经记下的字节偏移数出来。没有位置的错误在真文件里没法用，
+第一版就是只有 `bad call: helper`。
+
+### 拿别人的程序去撞
+
+编译器最初只是为它需要的子集做复制，子集是读自己的源码定下来的。之后拿它去编
+**不是为它写的**程序，每一类发现如下。
+
+**看起来像调用但不是。** 四个误报，全部来自官方示例：
+
+| 源码 | 实际是什么 | 怎么排除 |
+|---|---|---|
+| `#[dialect(Rust)]` | 属性 | 前一个 token 是 `[` |
+| `Some($id)` | 枚举变体 | prelude 名字，或从 `enum` 收集的变体 |
+| `$test()` | 代表一条路径的宏变量 | 前一个 token 是 `$` |
+| `args().nth(1)` | 对本文件未定义的值调方法 | 前一个 token 是 `.` |
+
+**元数和看上去不一样。** 两个：
+
+- 方法调用在调用点比定义少一个参数，因为接收者是第一个参数。`c.bump()` 对一个
+  `&mut self` 的方法一度被拒，直到 `.` 把期望减一。
+- 闭包参数表里的逗号不是参数分隔符。`nested(|_, _| {})` 被读成两个参数。`|` 前面
+  是 `(` `,` `=` `{` `;` `=>` 时现在会开一个闭包，里面的逗号不算。
+
+**列表不是平的。** 四个，全在 `count_args`：
+
+- 以 `[` 或 `(` 开头的参数被算成零个参数，因为深度在见到任何东西之前就上去了。
+- `List<'a, T>` 里的逗号被算成分隔符。
+- `[1, 2, 3]` 里的逗号被算成分隔符。
+- 一个作为比较的 `<` 让尖括号深度一直开着，吞掉整个列表。
+  `self.push(if digit < 10 { ... })` 被算成零个参数。
+
+**不是 token 的。** 六个，全在分词器：`=>` 被拆成 `=` 和 `>`；`<<` 被拆成两个
+`<`，各开一个永不闭合的尖括号；非 ASCII 字符按字节取；字符串、字符、生命周期、
+带小数的数字全被拆开加空格。
+
+**一个只有长大后才出现的限制。** `compiler.rt` 到了 4996 个 token，超过表容量的
+4096，编译自己时产出被截断、少了 7 个 `}` 的文件。表现在 8192。
+
+**一个程序里的缺陷，不是编译器的。** `lex.rt` 把标签补到 5 字节用零填，然后把零
+打进了输出，于是流里带着 NUL 字节。没被发现是因为终端里 NUL 不可见，而抓到它的
+那个检查是唯一一个把输出当文本读、而不是当图片看的。
+
+### 语料：720 个文件
+
+```
+720 Rattle files
+  696 copied
+  138 copied, and rustc accepts the result
+  558 copied, but rustc refuses (Rattle's own syntax)
+  24 refused by the check
+```
+
+只有中间那个数字有意义。「copied」只说明编译器没拒；它不声称产物是 Rust。138 个
+文件既被复制又被 rustc 接受——**19%**，这才是真实覆盖率。
+
+剩下 558 个带着 Rattle 独有的语法，没有 Rust 写法：`#[derive(Drop)]` 是 Rattle 的
+标记，`ensures { ... }` 是断言子句，项的位置上光秃秃的 `21` 是宏展开的残骸，`≡`
+是 Rattle 规格语言里的等号。
+
+**一个错了好几轮的度量。** 早先那版用 `rustc --emit=metadata` 构建，而这个选项对
+二进制仍然要求 `main`，所以每个文件都被报成 rustc 拒绝：`688 copied, 688 refused`。
+分子等于分母，这本该是第一个被注意到的。换成 `--crate-type lib` 之后是 138。更早
+那版报「685 of 720」，数的是编译器没拒的文件——衡量的是它多不拒绝，不是它产出
+什么。
+
+### 两条路径不能在语料上对比
+
+`tools/equivalent.py` 用两条路径各编同一个程序，跑起来比退出码和输出。这是这里
+唯一比对**行为**而不是**文本**的检查，但在语料上几乎测不了。
+
+`rattlec` 走 AnTT 前端，只挂了 `template.antt` 里的 `core`/`alloc`/`mystd`/`ui`。
+真程序用 `Vec`、`Result`、`String`，都没挂，于是被拒：一个开头就调
+`split_whitespace` 的程序报 `no such macro`。
+
+前 40 个带 `main` 的自包含程序，`rattlec` 只认 2 个。自举编译器 40 个全收，因为
+复制不需要库存在。
+
+这不是优点。一条路**深而窄**：懂类型和库，不认识的拒。另一条**浅而宽**：不懂，
+所以照抄。它们朝相反方向失败，所以只能在单个程序上比，没法在语料上比。
+
+### 官方示例
+
+`Rattle/bazel/harness/` 三个程序是写 Rattle 的人写的，也是这里第一批**完全不是
+为这台编译器写的**程序。每个二三十行，用了宏、trait、`Option`、`?`、`builtin #`
+和方言指令。
+
+`protocol.rt` 是个库——常量、宏、trait、两个 impl——编译器复制它，rustc 接受为
+Rust 库。这是这台编译器走到最远的地方：别人写的真程序，被一个用该语言自身写的
+编译器编译。
+
+`plain.rt` 和 `with_io.rt` 复制不了，因为它们带着 Rattle 自己的机制：
+`#![dialect(Rust)]` 声明文件用什么方言写，`builtin # with_tests` 指向前端提供的
+宏。两者都没有 Rust 写法，rustc 拒绝。编译器原样传过去让 rustc 说，这诚实但没用；
+教它一门它没实现的方言会更糟。
+
+## 12. DevTools/Guienv：一个原生窗口
 
 `DevTools/GuiEnv` 是这套环境的一个图形界面，egui/eframe，本机 cargo 缓存离线构建：
 
@@ -409,7 +573,7 @@ Rattle 侧要声明控件，就得先让打印器把名字带出来。
 （现在 `library/` 里只有 core/alloc/std/os），以及让前端支持事件与闭包捕获。
 * 要真正交互，得先给 Rattle 写一个 UI 库（声明控件 + 事件回调），那是独立的一轮。
 
-## 12. 还没解决的
+## 13. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
@@ -422,15 +586,39 @@ Rattle 侧要声明控件，就得先让打印器把名字带出来。
    `system_call` 已经能用（第 8 节）。
 4. **`dyn`、协程、SIMD、原子、函数指针**是占位。
 5. **证明被擦掉**（设计如此）。
+6. **自举编译器没有类型和名字解析**（第 11 节）。它只检查调用点的名字在不在本文件
+   里、元数对不对；没有作用域（局部变量和函数同名分不清）、没有类型、发射器走的还是
+   平铺 token 流而不是树。语料里剩下 558 个文件编不过，全都需要这三样之一，或者需要
+   Rattle 的宏与规格语言——都不是分词问题。
+7. **自举编译器的 `&str` 是 `&'static str`**。Rattle 的 `&str` 是
+   `RefStr { bytes: *const u8 }`，没有生命周期可给，所以产物里按 `&'static str` 拼。
+   对只用字符串传值的程序够用，对调用 `sys::ui_text` 的程序不够。
+8. **`rattlec` 的模板只挂了四个 crate**（`core`/`alloc`/`mystd`/`ui`）。真 Rattle
+   程序用 `Vec`/`Result`/`String`，`rattlec` 直接拒（`no such macro`）。这是第 11 节
+   里两条路径不能在语料上对比的原因，也是「真实标准库」那条的另一个面。
 
 ---
 
 ## 附：怎么重新验证
 
 ```powershell
+# 前端与转译器
 cd D:\simpletasks\anthropic-repos\AnTT; cargo build -p antt
 cd ..\rust-backend; python run_tests.py; python verify.py
 cd matrix; python run.py
 cd ..\rattlec; cargo build --offline
+
+# 真实工具
 cd ..\TestDemos\mahjong; python build.py; python checks/crosscheck.py
+
+# 自举编译器（第 11 节）：一条命令跑完全部检查
+cd ..\rust-backend\selfhost\tools; python bootstrap.py
+
+# 只跑其中一项
+python generations.py 5     # 跨代稳定性
+python corpus.py            # 720 个文件的覆盖率
+python gui.py               # 麻将 GUI 的控件流
 ```
+
+`bootstrap.py` 会打印每一阶段的结果。它跑完大概五分钟，因为要编十几次
+`compiler.rt`。

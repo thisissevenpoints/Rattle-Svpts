@@ -4,8 +4,8 @@
 `3237c1496bb7566637d2bacf51c67d8c984d4e56`）。fork 只是标明来源；本库的内容按**本地工作副本的形式**
 组织，不看上游的 monorepo 布局。
 
-本地相对上游的全部改动（AnTT 的 Windows 移植、8 个修复、新增的 `rust-backend/` 与
-`rattlec`）逐条记在
+本地相对上游的全部改动（AnTT 的 Windows 移植、8 个修复、新增的 `rust-backend/`、
+`rattlec` 与自举编译器 `selfhost/`）逐条记在
 [`LOCAL-CHANGES.md`](LOCAL-CHANGES.md)。四个项目各自的提交历史都保留在本库中。
 
 ```
@@ -13,7 +13,7 @@ Rattle-Svpts/
 ├── Rattle/         rattle/ 的内容      （上游子树 + 本地修复）
 ├── AnTT/           antt/ 的内容        （上游子树 + Windows 移植 + 本地修复）
 ├── x86-model/      x86-model/ 的内容   （上游子树）
-├── rust-backend/   新增：MIR → Rust 转译器
+├── rust-backend/   新增：MIR → Rust 转译器，以及用 Rattle 写的自举编译器 selfhost/
 ├── TestDemos/      测试子项目（每个一个目录，与组件平级）
 │   └── mahjong/        日麻向听检测器（整个程序都是 Rattle）
 ├── DevTools/       工具脚本（上游解包、同步），以及 Guienv（原生窗口）
@@ -55,6 +55,7 @@ cd matrix; python run.py  # 38/38   每个特性一个程序
 
 ```powershell
 cd rust-backend/rattlec; cargo build --offline
+cd ..\selfhost	ools; python bootstrap.py
 rattlec.exe input.rt -o output.exe
 ```
 

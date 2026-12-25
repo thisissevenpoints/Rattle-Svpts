@@ -62,6 +62,23 @@ rattlec.exe input.rt -o output.exe
 
 It writes its intermediate files under `build/` beside the output.
 
+## `selfhost/`: a compiler written in Rattle
+
+`selfhost/compiler.rt` is a Rattle compiler written in Rattle. `rattlec` compiles
+it, it compiles itself, and every generation after the first produces the same Rust
+byte for byte. `tools/bootstrap.py` checks all of it in one command.
+
+```powershell
+cd selfhost/tools; python bootstrap.py
+```
+
+See [`selfhost/README.md`](selfhost/README.md) for what it covers, what it checks, and
+what it cannot do. In short: it copies the token stream and rewrites the handful of
+places where Rattle differs from Rust, so it needs no type checker to be right about
+the subset it handles. It also points at every Rattle file in the repository and
+reports how far that reaches -- 138 of 720 end to end, which is the honest number and
+not the one that sounds good.
+
 `real.py` writes `src/Real.antt` (a project that calls `RattleReference.Program.Crates.compile`),
 runs `antt nf` to get the Rust, writes `out/real.rs`, builds it with `rustc`, and runs it. It
 takes the program as one argument:
