@@ -141,6 +141,34 @@ fn wide_len(b: u8) -> usize {
   }
 }
 
+// The end of a number. A fraction belongs to it, so `1.5f64` is one token and
+// not three: split at the dot, Rust reads `1 . 5f64` and refuses it. The dot
+// only counts when a digit follows, so `1.foo()` is still a method call on a
+// number and not a fraction.
+fn num_end(base: usize, i: usize) -> usize {
+  let mut j = word_end(base, i);
+  if src(base, j) == 46u8 && is_digit(src(base, j + 1usize)) {
+    j = j + 1usize;
+    while is_digit(src(base, j)) {
+      j = j + 1usize;
+    };
+    let e = src(base, j);
+    if e == 101u8 || e == 69u8 {
+      j = j + 1usize;
+      let s = src(base, j);
+      if s == 43u8 || s == 45u8 {
+        j = j + 1usize;
+      };
+      while is_digit(src(base, j)) {
+        j = j + 1usize;
+      };
+    };
+  };
+  // The type suffix belongs to the number too: `1.5f64` is one token, and
+  // `1.5 f64` is not a number at all.
+  word_end(base, j)
+}
+
 fn punct_len(base: usize, i: usize) -> usize {
   let a = src(base, i);
   let b = src(base, i + 1usize);
@@ -199,7 +227,7 @@ fn tokenize(base: usize, kind: &mut [u8; 8192], start: &mut [u32; 8192], len: &m
       n = n + 1usize;
       i = j;
     } else if is_digit(c) {
-      let j = word_end(base, i);
+      let j = num_end(base, i);
       kind[n] = 1u8;
       start[n] = (i as u32);
       len[n] = ((j - i) as u32);
