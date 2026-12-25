@@ -486,7 +486,43 @@ impl eframe::App for Shell {
         let mut clicked: Option<u32> = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rattle window");
-            for c in controls {
+            let mut at = 0usize;
+            while at < controls.len() {
+                // Tiles are laid out side by side, wrapping; everything else
+                // keeps the panel's own vertical flow.
+                if matches!(controls[at], Control::Tile(..)) {
+                    let mut run: Vec<Control> = Vec::new();
+                    while at < controls.len() {
+                        match &controls[at] {
+                            Control::Tile(..) => {
+                                run.push(controls[at].clone());
+                                at += 1;
+                            }
+                            _ => break,
+                        }
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for c in run {
+                            if let Control::Tile(t, id, n) = c {
+                                let label =
+                                    if n == 0 { t.clone() } else { format!("{} x{}", t, n) };
+                                if ui
+                                    .add(egui::Button::new(label).fill(if n == 0 {
+                                        egui::Color32::TRANSPARENT
+                                    } else {
+                                        egui::Color32::from_rgb(90, 140, 220)
+                                    }))
+                                    .clicked()
+                                {
+                                    clicked = Some(id);
+                                }
+                            }
+                        }
+                    });
+                    continue;
+                }
+                let c = controls[at].clone();
+                at += 1;
                 match c {
                     Control::Heading(t) => {
                         ui.heading(t);
@@ -508,25 +544,14 @@ impl eframe::App for Shell {
                             clicked = Some(i);
                         }
                     }
-                    Control::Tile(t, id, n) => {
-                        let label = if n == 0 { t.clone() } else { format!("{} x{}", t, n) };
-                        if ui
-                            .add(egui::Button::new(label).fill(if n == 0 {
-                                egui::Color32::TRANSPARENT
-                            } else {
-                                egui::Color32::from_rgb(90, 140, 220)
-                            }))
-                            .clicked()
-                        {
-                            clicked = Some(id);
-                        }
-                    }
                     Control::Slider(t, id, now, top) => {
                         let mut v = now;
                         if ui.add(egui::Slider::new(&mut v, 0..=top).text(t)).changed() {
                             __SLIDE__
                         }
                     }
+                    // tiles are handled above, in their own wrapping row
+                    Control::Tile(..) => {}
                 }
             }
         });
