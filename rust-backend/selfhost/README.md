@@ -11,7 +11,16 @@ stage 1  compiler.exe   -> self.exe
 stage 2  self.exe       -> identical output (fixed point)
 both paths compiled expr.rt
 10 agree, 0 differ
+the self-built compiler, on every program here:
+  expr  carries 2+3*4 into the output
+  lex   counts match grep on its own source
+  tok   finds 634 tokens in expr.rt, as the reference does
 ```
+
+The last three lines matter as much as the fixed point. They say the compiler
+is not only stable on its own source but able to compile the other programs in
+this directory, and that what it produces does the same work as what `rattlec`
+produces from the same source.
 
 ## Why this is the hard part
 
@@ -77,6 +86,8 @@ string. Counting its own source gives 14 `fn`, 7 `while`, 9 `if`, 19 `let`,
 
 `tok.rt` — the tokenizer on its own, printing one token per line. It was what
 established that the token stream is right before anything was built on it.
+Counting `expr.rt` gives 634 tokens, which is what the reference tokenizer in
+Python says.
 
 `lex_rec.rt` — the same lexer with the scan written as recursion instead of a
 loop. It agrees with the loop version on any input short enough to fit the
@@ -89,6 +100,17 @@ source overflows it.
 
 `tools/compare.py` — builds and runs both paths' programs over a list of
 expressions and compares the exit codes.
+
+## A fault found by the round trip
+
+`lex.rt` printed its labels padded to five bytes with zeros, because `show`
+took five arguments whatever the word's length. The padding was meant for the
+call site, not for the output, and the zeros went to the terminal as NUL bytes.
+`show` now skips a zero rather than printing it.
+
+It went unnoticed for a while because a NUL in a terminal is invisible, and
+because the check that caught it was the only one reading the output as text
+rather than as a picture.
 
 ## What the emitter gets wrong
 

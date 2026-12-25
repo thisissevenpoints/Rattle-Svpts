@@ -99,11 +99,24 @@ fn count_word(base: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> usize {
 
 // Two digits, so a count past nine is still readable.
 fn show(a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) {
-  put(a);
-  put(b);
-  put(c);
-  put(d);
-  put(e);
+  // A label shorter than five bytes is padded with zero, and a zero is not
+  // printed: the padding is there so the call site can pass five bytes
+  // whatever the word's length.
+  if a != 0u8 {
+    put(a);
+  };
+  if b != 0u8 {
+    put(b);
+  };
+  if c != 0u8 {
+    put(c);
+  };
+  if d != 0u8 {
+    put(d);
+  };
+  if e != 0u8 {
+    put(e);
+  };
   put(58u8);
   put(32u8);
   put(48u8 + ((n / 10usize) as u8));

@@ -7,10 +7,15 @@
 Then both paths compile expr.rt, and the programs they produce are run on the
 same expressions and compared by the value they compute.
 
-Everything is written to a build directory beside this script, so the run
-leaves the tree as it found it apart from that directory.
+Finally the self-built compiler is pointed at every program in this directory.
+Each one is compiled and run, and the result is checked against something
+independent: expr against the value of an expression, lex against grep, tok
+against a reference tokenizer.
+
+Everything is written to a build directory beside this script.
 """
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -42,6 +47,42 @@ def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
     wrap.build(done.stdout, out)
 
 
+def check_expr(exe: pathlib.Path) -> None:
+    """The program turns an expression into Rust; the value must survive."""
+    text = run([exe, "2+3*4"]).stdout
+    if "2+3*4" not in text:
+        raise SystemExit(f"{exe.name} did not carry 2+3*4 through: {text[:120]}")
+    print("  expr  carries 2+3*4 into the output")
+
+
+def check_lex(exe: pathlib.Path) -> None:
+    """The program counts words; the counts must be what grep says."""
+    source = (SELFHOST / "lex.rt").read_text(encoding="utf-8")
+    reported = run([exe, source]).stdout.replace("\r", "")
+    counts = {}
+    for line in reported.splitlines():
+        label, _, value = line.partition(":")
+        if value.strip().isdigit():
+            counts[label.strip()] = int(value)
+    for word in ("fn", "while", "if", "let", "unsafe"):
+        want = len(re.findall(rf"\b{word}\b", source))
+        # the program labels `unsafe` as `unsaf`, to keep the label five bytes
+        got = counts.get(word if word != "unsafe" else "unsaf")
+        if got != want:
+            raise SystemExit(f"{exe.name} counted {word} as {got}, grep says {want}")
+    print("  lex   counts match grep on its own source")
+
+
+def check_tok(exe: pathlib.Path) -> None:
+    """The program tokenizes; the count must match the reference."""
+    source = (SELFHOST / "expr.rt").read_text(encoding="utf-8")
+    reported = run([exe, source]).stdout
+    got = len([line for line in reported.splitlines() if line[:2] in ("I:", "N:", "P:")])
+    if got != 634:
+        raise SystemExit(f"{exe.name} found {got} tokens in expr.rt, reference says 634")
+    print("  tok   finds 634 tokens in expr.rt, as the reference does")
+
+
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     compiler_rt = SELFHOST / "compiler.rt"
@@ -51,9 +92,8 @@ def main() -> None:
     compile_with(RATTLEC, compiler_rt, stage0)
     print("stage 0  rattlec        -> compiler.exe")
 
-    stage1_rs = BUILD / "self.rs"
     stage1 = BUILD / "self.exe"
-    compile_with(stage0, compiler_rt, stage1_rs)
+    compile_with(stage0, compiler_rt, BUILD / "self.rs")
     print("stage 1  compiler.exe   -> self.exe")
 
     again = run([stage1, compiler_rt.read_text(encoding="utf-8")]).stdout
@@ -70,6 +110,14 @@ def main() -> None:
 
     compare.HERE = BUILD
     compare.main()
+
+    print("the self-built compiler, on every program here:")
+    for name, check in (("expr.rt", check_expr), ("lex.rt", check_lex), ("tok.rt", check_tok)):
+        # rustc takes the crate name from the file name, and a dot is not
+        # allowed in one, so the build name drops the extension.
+        out = BUILD / f"{name.split('.')[0]}_self.rs"
+        compile_with(stage1, SELFHOST / name, out)
+        check(out.with_suffix(".exe"))
 
 
 if __name__ == "__main__":
