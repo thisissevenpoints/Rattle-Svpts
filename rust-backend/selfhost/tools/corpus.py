@@ -46,14 +46,19 @@ def main() -> None:
         accepted += 1
         out = BUILD / "corpus.rs"
         out.write_text(done.stdout, encoding="utf-8", newline="\n")
-        built = run([RUSTC, "--emit=metadata", "-O", str(out), "-o", str(BUILD / "corpus.rmeta")])
+        # `--emit=metadata` still wants a `main` for a binary, so the file is
+        # checked as a library: most of these are libraries, and the ones that
+        # are programs are checked as libraries too.
+        built = run([RUSTC, "--crate-type", "lib", "--emit=metadata", "-O",
+                     str(out), "-o", str(BUILD / "corpus.rmeta")])
         if built.returncode != 0:
             unparsable += 1
             first = [line for line in built.stderr.splitlines() if line.startswith("error")]
             faults.append((source, first[0][:70] if first else "parse failed"))
     print(f"{len(sources)} Rattle files")
     print(f"  {accepted} copied")
-    print(f"  {unparsable} copied but rustc refuses")
+    print(f"  {accepted - unparsable} copied, and rustc accepts the result")
+    print(f"  {unparsable} copied, but rustc refuses (Rattle's own syntax)")
     print(f"  {refused} refused by the check")
     for source, why in faults[:12]:
         print(f"    {source.relative_to(ROOT)}: {why}")

@@ -200,58 +200,27 @@ it is a chance to find out how far that description reaches.
 
 ```
 720 Rattle files
-  685 copied
-  35 refused by the check
+  688 copied
+  103 copied, and rustc accepts the result
+  585 copied, but rustc refuses (Rattle's own syntax)
+  32 refused by the check
 ```
 
-"Copied" means the compiler accepted it and rustc parsed the result. Many of the
-683 are refused by rustc afterwards, because they carry Rattle attributes such as
-`#![targets("x86_64-linux")]` that have no Rust spelling; that is a limit of
-copying, not of the check.
+Only the middle number means what it says. A file that is *copied* has produced
+a token stream the compiler did not reject; it is not a claim that the result is
+Rust. 103 files are both copied and accepted by rustc, which is the real figure:
+fourteen per cent of the repository compiles end to end.
 
-The 35 are calls to a name that is defined in the file with a different number
-of arguments. Most are in places the check was never meant to read: a
-specification clause such as `ensures { arms_size(...) }` is Rattle's own
-assertion language and not Rust, and a method whose receiver is a library type
-is counted as though its arguments were the definition's.
+The 585 are copied and then refused by rustc, because they carry Rattle's own
+syntax that has no Rust spelling: `#[derive(Drop)]` names a marker Rattle
+provides, `ensures { ... }` is an assertion clause, and a bare `21` where an item
+is expected is part of a macro the front end would have expanded.
 
-Two of them were real faults in the check, and both are fixed. A line number past
-99 printed as two digits and turned line 130 into `=4`. And `nested(|_, _| {})`
-counted the commas inside a closure's parameter list as argument separators, so
-one argument was read as two; `|` after `(`, a comma, `=`, `{` or `;` now opens a
-closure and the commas inside it are left alone.
+An earlier version of this section reported 685 of 720, counting every file the
+compiler did not reject. That was not a measure of the compiler. It was a measure
+of how rarely it refuses.
 
-What is left is not papered over. The check refuses rather than warns, and a
-refusal it cannot stand behind is worse than no check.
-
-## The window
-
-`TestDemos/mahjong/mahjong_gui.rt` is 197 lines and uses the most of anything
-here: strings, `&str`, arrays, thirty-four tiles, and the `ui::` controls. The
-self-built compiler compiles it, and what it draws is checked without opening a
-window: `tools/gui.py` calls `view`, reads the control stream, and counts the
-kinds.
-
-```
-gui   text=2 heading=1 button=2 value=1 tile=34
-```
-
-Two things had to be added for it to compile at all. `#![total]` is Rattle's own
-attribute and has no Rust spelling, so `#![...]` is dropped rather than handed
-to rustc. And `&str` in Rust needs a lifetime, where Rattle's is a pointer with
-none to give, so it is spelled `&'static str`.
-
-The controls are mapped onto `ctl_` functions in the shim, which write the same
-bytes the `ui` crate writes: a kind byte and then the arguments, each a u32
-little-endian. A text or heading writes its length before its bytes.
-
-That length is worth its own sentence, because getting it wrong was the whole
-bug. The first version wrote the bytes and no length, and the shell read the
-rest of the stream as part of one string: forty controls came out as one
-heading holding every tile. The protocol is not hard, but it is exact, and
-remembering it is not the same as copying it.
-
-## The two paths cannot be compared on the corpus
+## The two paths cannot be compared on the corpus## The two paths cannot be compared on the corpus
 
 There is one check here that compares behaviour rather than text: `tools/equivalent.py`
 builds the same program with both paths, runs both binaries, and compares the exit
