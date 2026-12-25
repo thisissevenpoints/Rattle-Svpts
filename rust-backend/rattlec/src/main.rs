@@ -396,6 +396,7 @@ enum Control {
     Button(String, u32),
     Check(String, u32, bool),
     Slider(String, u32, u32, u32),
+    Tile(String, u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -442,6 +443,12 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let now = word(bytes, &mut at);
                 let top = word(bytes, &mut at);
                 out.push(Control::Slider(t, i, now, top));
+            }
+            6 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let n = word(bytes, &mut at);
+                out.push(Control::Tile(t, i, n));
             }
             _ => break,
         }
@@ -499,6 +506,19 @@ impl eframe::App for Shell {
                         let mut flag = on;
                         if ui.checkbox(&mut flag, t).changed() {
                             clicked = Some(i);
+                        }
+                    }
+                    Control::Tile(t, id, n) => {
+                        let label = if n == 0 { t.clone() } else { format!("{} x{}", t, n) };
+                        if ui
+                            .add(egui::Button::new(label).fill(if n == 0 {
+                                egui::Color32::TRANSPARENT
+                            } else {
+                                egui::Color32::from_rgb(90, 140, 220)
+                            }))
+                            .clicked()
+                        {
+                            clicked = Some(id);
                         }
                     }
                     Control::Slider(t, id, now, top) => {

@@ -175,7 +175,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::text(tr(lang, 1u32));
   let mut i = 0u32;
   while i < 34u32 {
-    ui::button(tile_name(i), i + 1u32);
+    ui::tile(tile_name(i), i + 1u32, get(state, i));
     i = i + 1u32;
   };
   ui::text(tr(lang, 2u32));
