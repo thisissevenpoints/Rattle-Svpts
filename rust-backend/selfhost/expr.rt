@@ -1,0 +1,124 @@
+use alloc::sys;
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn scan() -> usize {
+  let mut k = 0usize;
+  let mut at = 0usize;
+  while k < 8192usize {
+    let c = unsafe { sys::arg_byte(at) };
+    if c == 0u8 {
+      k = 8192usize;
+    } else {
+      at = at + 1usize;
+    };
+  };
+  at
+}
+
+fn src(base: usize, i: usize) -> u8 {
+  unsafe { sys::arg_byte(base + i) }
+}
+
+fn is_digit(b: u8) -> bool {
+  b >= 48u8 && b <= 57u8
+}
+
+fn number(base: usize, i: usize) -> usize {
+  let d = src(base, i);
+  if is_digit(d) {
+    put(d);
+    number(base, i + 1usize)
+  } else {
+    i
+  }
+}
+
+fn atom(base: usize, i: usize) -> usize {
+  let c = src(base, i);
+  if c == 40u8 {
+    put(40u8);
+    let j = expr(base, i + 1usize);
+    put(41u8);
+    j + 1usize
+  } else {
+    number(base, i)
+  }
+}
+
+fn term(base: usize, i: usize) -> usize {
+  let a = atom(base, i);
+  let c = src(base, a);
+  if c == 42u8 {
+    put(42u8);
+    term(base, a + 1usize)
+  } else if c == 47u8 {
+    put(47u8);
+    term(base, a + 1usize)
+  } else {
+    a
+  }
+}
+
+fn expr(base: usize, i: usize) -> usize {
+  let a = term(base, i);
+  let c = src(base, a);
+  if c == 43u8 {
+    put(43u8);
+    expr(base, a + 1usize)
+  } else if c == 45u8 {
+    put(45u8);
+    expr(base, a + 1usize)
+  } else {
+    a
+  }
+}
+
+fn main() -> u8 {
+  let base = scan() + 1usize;
+  put(102u8);
+  put(110u8);
+  put(32u8);
+  put(109u8);
+  put(97u8);
+  put(105u8);
+  put(110u8);
+  put(40u8);
+  put(41u8);
+  put(123u8);
+  put(115u8);
+  put(116u8);
+  put(100u8);
+  put(58u8);
+  put(58u8);
+  put(112u8);
+  put(114u8);
+  put(111u8);
+  put(99u8);
+  put(101u8);
+  put(115u8);
+  put(115u8);
+  put(58u8);
+  put(58u8);
+  put(101u8);
+  put(120u8);
+  put(105u8);
+  put(116u8);
+  put(40u8);
+  put(40u8);
+  expr(base, 0usize);
+  put(41u8);
+  put(32u8);
+  put(97u8);
+  put(115u8);
+  put(32u8);
+  put(105u8);
+  put(51u8);
+  put(50u8);
+  put(41u8);
+  put(125u8);
+  put(10u8);
+  0u8
+}
