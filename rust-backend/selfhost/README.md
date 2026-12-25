@@ -74,10 +74,17 @@ the name is printed:
 
 ```
 $ compiler bad.rt
-bad call: helper
+8:11: warning: undefined name: helper
+
+$ compiler wrong_arity.rt
+12:11: bad call: add
 $ echo $?
 1
 ```
+
+The position is the line and column of the name, one-based. An error without one
+cannot be used on a real file, which is what the first version of this check
+gave: `bad call: helper`, and nothing else.
 
 Two things are wrong with a call that this catches: the name is not defined, or
 the definition takes a different number of arguments. The second is the one
@@ -278,9 +285,8 @@ rather than as a picture.
 The repeat form is fixed; the comment is not a fault of the emitter at all.
 
 - `.rt` takes `//` comments. `--` is the `.antt` comment and is not one here, so
-  a `.rt` file written with `--` is refused as "a syntax error" with no line
-  number. Quotes, `/* */` and `--` inside a `//` comment are all fine. The
-  missing position is the part worth improving.
+  a `.rt` file written with `--` is refused as "a syntax error". Quotes, `/* */`
+  and `--` inside a `//` comment are all fine.
 - `[0u8; 512]` printed as `[l0001; 0]`. `Mir.repeat` carries the erased type, an
   array arrives as a generic index into the table, and the length was never
   read back out. `array_length_ty` now does that, and `[0u8; 8]` and `[0u8; 64]`

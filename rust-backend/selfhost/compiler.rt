@@ -529,6 +529,55 @@ fn first_bad_arity(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u
   bad
 }
 
+// The line and column of a byte, one-based. An error without a position cannot
+// be used on a real file, and counting is cheap because there is at most one.
+fn line_at(base: usize, at: usize) -> usize {
+  let mut i = 0usize;
+  let mut line = 1usize;
+  while i < at {
+    if src(base, i) == 10u8 {
+      line = line + 1usize;
+    };
+    i = i + 1usize;
+  };
+  line
+}
+
+fn col_at(base: usize, at: usize) -> usize {
+  let mut back = at;
+  let mut col = 1usize;
+  let mut done = 0u8;
+  while back > 0usize && done == 0u8 {
+    if src(base, back - 1usize) == 10u8 {
+      done = 1u8;
+    } else {
+      col = col + 1usize;
+      back = back - 1usize;
+    };
+  };
+  col
+}
+
+fn place(base: usize, start: &[u32; 8192], at: usize) {
+  let line = line_at(base, start[at] as usize);
+  let col = col_at(base, start[at] as usize);
+  let hi = 48u8 + ((line / 10usize) as u8);
+  let lo = 48u8 + ((line % 10usize) as u8);
+  if line >= 10usize {
+    put(hi);
+  };
+  put(lo);
+  put(58u8);
+  let chi = 48u8 + ((col / 10usize) as u8);
+  let clo = 48u8 + ((col % 10usize) as u8);
+  if col >= 10usize {
+    put(chi);
+  };
+  put(clo);
+  put(58u8);
+  put(32u8);
+}
+
 fn lit_rattle() {
   put(114u8);
   put(97u8);
@@ -609,6 +658,7 @@ fn main() -> u8 {
   if bad == 0usize {
     let unknown = first_undefined(base, &kind, &start, &len, n, &names, k);
     if unknown > 0usize {
+      place(base, &start, unknown);
       put(119u8);
       put(97u8);
       put(114u8);
@@ -640,6 +690,7 @@ fn main() -> u8 {
     emit(base, &kind, &start, &len, n);
     0u8
   } else {
+    place(base, &start, bad);
     put(98u8);
     put(97u8);
     put(100u8);
