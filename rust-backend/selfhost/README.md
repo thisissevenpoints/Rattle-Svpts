@@ -197,8 +197,8 @@ it is a chance to find out how far that description reaches.
 
 ```
 720 Rattle files
-  683 copied
-  37 refused by the check
+  685 copied
+  35 refused by the check
 ```
 
 "Copied" means the compiler accepted it and rustc parsed the result. Many of the
@@ -206,10 +206,20 @@ it is a chance to find out how far that description reaches.
 `#![targets("x86_64-linux")]` that have no Rust spelling; that is a limit of
 copying, not of the check.
 
-The 37 are calls to a name that is defined in the file with a different number
-of arguments. That check is sound, so each one is a real disagreement — most are
-library methods whose receiver is passed explicitly somewhere, and they are left
-as they are rather than papered over.
+The 35 are calls to a name that is defined in the file with a different number
+of arguments. Most are in places the check was never meant to read: a
+specification clause such as `ensures { arms_size(...) }` is Rattle's own
+assertion language and not Rust, and a method whose receiver is a library type
+is counted as though its arguments were the definition's.
+
+Two of them were real faults in the check, and both are fixed. A line number past
+99 printed as two digits and turned line 130 into `=4`. And `nested(|_, _| {})`
+counted the commas inside a closure's parameter list as argument separators, so
+one argument was read as two; `|` after `(`, a comma, `=`, `{` or `;` now opens a
+closure and the commas inside it are left alone.
+
+What is left is not papered over. The check refuses rather than warns, and a
+refusal it cannot stand behind is worse than no check.
 
 ## The window
 

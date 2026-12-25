@@ -245,6 +245,23 @@ fn is_prelude(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize) -> 
 
 // The number of arguments in the parenthesized list that starts at `open`.
 // Commas are counted only at the top level, so a nested call is one argument.
+// Whether a `|` at `i` opens a closure's parameter list rather than being the
+// or operator. A closure follows something that wants a value: `(`, a comma,
+// `=`, `{`, or `;`. Anywhere else the bar is an operator.
+fn opens_closure(base: usize, start: &[u32; 8192], len: &[u32; 8192], i: usize) -> bool {
+  if i == 0usize {
+    false
+  } else {
+    let p = i - 1usize;
+    tok_is(base, start, len, p, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, p, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, p, 61u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, p, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, p, 59u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, p, 61u8, 62u8, 0u8, 0u8, 0u8, 2usize)
+  }
+}
+
 fn count_args(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, open: usize) -> usize {
   let mut i = open;
   let mut depth = 0usize;
@@ -256,12 +273,15 @@ fn count_args(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8
   let mut square = 0usize;
   // Brace depth, so a comma inside a block is not read as a separator either.
   let mut brace = 0usize;
+  // A closure's parameter list, between `|...|`, holds patterns and commas that
+  // are not arguments.
+  let mut pipe = 0u8;
   let mut items = 0usize;
   let mut seen = 0u8;
   let mut closed = 0u8;
   while i < n && closed == 0u8 {
     let is_p = kind[i] == 2u8;
-    let at_top = depth == 1usize && angle == 0usize && square == 0usize && brace == 0usize;
+    let at_top = depth == 1usize && angle == 0usize && square == 0usize && brace == 0usize && pipe == 0u8;
     if is_p && tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       // An opening parenthesis at the top of the list begins an argument, so
       // `f((1, 2))` is one argument and not none.
@@ -293,6 +313,23 @@ fn count_args(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8
     } else if is_p && tok_is(base, start, len, i, 62u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       if angle > 0usize {
         angle = angle - 1usize;
+      };
+    } else if is_p && tok_is(base, start, len, i, 124u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      // `|...|` around a closure's parameters, or the or operator.
+      if pipe == 0u8 {
+        if opens_closure(base, start, len, i) {
+          if depth == 1usize {
+            seen = 1u8;
+          };
+          pipe = 1u8;
+        } else if depth == 1usize {
+          seen = 1u8;
+        };
+      } else {
+        pipe = 0u8;
+        if depth == 1usize {
+          seen = 1u8;
+        };
       };
     } else if is_p && tok_is(base, start, len, i, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       // A block begins. A `<` that was really a comparison has no matching `>`,
@@ -404,29 +441,6 @@ fn collect_variants(base: usize, kind: &[u8; 8192], start: &[u32; 8192], len: &[
     i = i + 1usize;
   };
   count
-}
-
-// Whether the file brings anything in from outside. A file that does not may
-// only call what it defines, so an undefined name there is a mistake; a file
-// that does may call a library, and this compiler has no table of libraries.
-fn has_imports(kind: &[u8; 8192], start: &[u32; 8192], len: &[u32; 8192], n: usize, base: usize) -> bool {
-  let mut i = 0usize;
-  let mut found = 0u8;
-  while i < n && found == 0u8 {
-    if kind[i] == 0u8 {
-      if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
-        found = 1u8;
-      };
-      if tok_is(base, start, len, i, 109u8, 111u8, 100u8, 0u8, 0u8, 3usize) {
-        found = 1u8;
-      };
-      if tok_is(base, start, len, i, 101u8, 120u8, 116u8, 101u8, 114u8, 5usize) {
-        found = 1u8;
-      };
-    };
-    i = i + 1usize;
-  };
-  found == 1u8
 }
 
 // The arity of the definition of the name at `i`, or 0 when there is none.
@@ -558,22 +572,32 @@ fn col_at(base: usize, at: usize) -> usize {
   col
 }
 
+// A number in decimal, any length. Printing two digits by hand was wrong for
+// every file past line 99, which turned line 130 into `=4`.
+fn put_num(n: usize) {
+  if n == 0usize {
+    put(48u8);
+  } else {
+    let mut div = 1usize;
+    while div <= n / 10usize {
+      div = div * 10usize;
+    };
+    let mut d = div;
+    let mut v = n;
+    while d > 0usize {
+      put(48u8 + ((v / d) as u8));
+      v = v % d;
+      d = d / 10usize;
+    };
+  }
+}
+
 fn place(base: usize, start: &[u32; 8192], at: usize) {
   let line = line_at(base, start[at] as usize);
   let col = col_at(base, start[at] as usize);
-  let hi = 48u8 + ((line / 10usize) as u8);
-  let lo = 48u8 + ((line % 10usize) as u8);
-  if line >= 10usize {
-    put(hi);
-  };
-  put(lo);
+  put_num(line);
   put(58u8);
-  let chi = 48u8 + ((col / 10usize) as u8);
-  let clo = 48u8 + ((col % 10usize) as u8);
-  if col >= 10usize {
-    put(chi);
-  };
-  put(clo);
+  put_num(col);
   put(58u8);
   put(32u8);
 }
