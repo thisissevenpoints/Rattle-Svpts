@@ -389,8 +389,8 @@ Windows 路径的反斜杠要写成正斜杠；`MaybeUninit` 要导入；`rustc`
     ...
     每一代与第 1 代逐字节相同
 
-`tools/generations.py` 跑任意代并要求全部一致。5 代验证过，二进制从第 1 代起稳定在
-158720 字节（第 0 代 486912，因为那是 rattlec 编的，带完整 shim）。
+`tools/generations.py` 跑任意代并要求全部一致。引导脚本跑 3 代；单独跑过 5 代，
+结果相同。二进制从第 1 代起稳定在 158720 字节（第 0 代 486912，因为那是 rattlec 编的，带完整 shim）。
 
 ### 它做什么
 
@@ -620,5 +620,5 @@ python corpus.py            # 720 个文件的覆盖率
 python gui.py               # 麻将 GUI 的控件流
 ```
 
-`bootstrap.py` 会打印每一阶段的结果。它跑完大概五分钟，因为要编十几次
-`compiler.rt`。
+`bootstrap.py` 会打印每一阶段的结果。实测跑完 4 分 27 秒，因为要编十几次
+`compiler.rt`（其中三次是跨代稳定性，每次都要编译一遍再比）。

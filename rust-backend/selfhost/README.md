@@ -48,7 +48,8 @@ the only place where two independently produced programs are compared by what th
 **`3 generations, every one byte-identical`** — a two-generation check is a fixed
 point of one step. A compiler that drifted, by renaming a name it introduces on
 each pass, would pass it and fail the third generation. `tools/generations.py` runs
-as many as asked, each compiled from the previous one's output.
+as many as asked, each compiled from the previous one's output; `bootstrap.py` asks
+for three, and five were run by hand with the same result.
 
 **`gui text=2 heading=1 button=2 value=1 tile=34`** — `mahjong_gui.rt` is 197 lines
 and uses strings, `&str`, arrays, thirty-four tiles and the `ui::` controls. The
