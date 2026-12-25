@@ -1,9 +1,21 @@
 use alloc::sys;
 
+// A compiler for a small expression language, written in Rattle.
+//
+// It reads the source from the second argument, one byte at a time, and prints
+// the Rust that means the same thing. The grammar is the ordinary one:
+//   expr = term (("+" | "-") term)*
+//   term = atom (("*" | "/") atom)*
+//   atom = number | "(" expr ")"
+
 fn put(b: u8) {
   unsafe { sys::write(1u32, &b, 1usize) };
 }
 
+// The first argument is this program's own name, so the source starts after it.
+// The counter and the answer are separate on purpose: using the loop bound as
+// the "not found" value makes "stopped early" and "ran to the bound" look the
+// same, which reads exactly like a compiler bug and is not one.
 fn scan() -> usize {
   let mut k = 0usize;
   let mut at = 0usize;
@@ -18,6 +30,8 @@ fn scan() -> usize {
   at
 }
 
+// The index is relative to the base. Passing the base where the loop start
+// belongs adds it twice and silently skips the head of the file.
 fn src(base: usize, i: usize) -> u8 {
   unsafe { sys::arg_byte(base + i) }
 }
@@ -26,6 +40,7 @@ fn is_digit(b: u8) -> bool {
   b >= 48u8 && b <= 57u8
 }
 
+// A run of digits, copied through as it stands.
 fn number(base: usize, i: usize) -> usize {
   let d = src(base, i);
   if is_digit(d) {
@@ -76,6 +91,9 @@ fn expr(base: usize, i: usize) -> usize {
   }
 }
 
+// The wrapper is written as bytes because a `&str` cannot be indexed here: it
+// lowers to a pointer and a length, and neither is reachable from Rattle. So
+// "fn main(){std::process::exit((" is spelled out one byte at a time.
 fn main() -> u8 {
   let base = scan() + 1usize;
   put(102u8);

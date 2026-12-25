@@ -1,9 +1,17 @@
 use alloc::sys;
 
+// A lexer over real Rattle source, written in Rattle.
+//
+// It counts whole words: fn, while, if, let, unsafe. Run against its own text
+// it reports the same numbers grep does, which makes it a check that the
+// byte-level machinery survives a 1.5 KB program rather than a toy string.
+
 fn put(b: u8) {
   unsafe { sys::write(1u32, &b, 1usize) };
 }
 
+// The first argument is this program's own name, so the source starts after it.
+// Counter and answer stay separate; see expr.rt for why that matters.
 fn scan() -> usize {
   let mut k = 0usize;
   let mut at = 0usize;
@@ -18,6 +26,7 @@ fn scan() -> usize {
   at
 }
 
+// The index is relative to the base, not absolute.
 fn src(base: usize, i: usize) -> u8 {
   unsafe { sys::arg_byte(base + i) }
 }
@@ -50,6 +59,9 @@ fn word(base: usize, i: usize) -> usize {
   at
 }
 
+// The word is compared by length as well as by bytes, so "if" does not match
+// the head of "ifx". A fixed four-byte compare would fail on the short words,
+// because the padding bytes are not the ones that follow them in the source.
 fn eq(base: usize, i: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> bool {
   let x = src(base, i);
   if len == 2usize {
@@ -61,6 +73,9 @@ fn eq(base: usize, i: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> bool {
   }
 }
 
+// The walk starts at 0, relative to the base. Starting at the base itself adds
+// it twice and skips the head of the file, which costs one fn and one unsafe
+// while leaving while, if and let untouched.
 fn count_word(base: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> usize {
   let mut i = 0usize;
   let mut n = 0usize;
@@ -82,6 +97,7 @@ fn count_word(base: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> usize {
   n
 }
 
+// Two digits, so a count past nine is still readable.
 fn show(a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) {
   put(a);
   put(b);
