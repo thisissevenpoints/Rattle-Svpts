@@ -1,6 +1,8 @@
 # 中国象棋与国际象棋，带电脑对手
 
-整个程序是 Rattle，931 行。一个 `main`，一个 `view`，一个 `on_click`，加
+整个程序是 Rattle，931 行。
+
+英文版本见 [`README.en.md`](README.en.md)。一个 `main`，一个 `view`，一个 `on_click`，加
 上两套走法生成和一套共用的极小化极大。
 
 ```powershell

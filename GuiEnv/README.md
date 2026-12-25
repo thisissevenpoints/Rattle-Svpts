@@ -2,6 +2,8 @@
 
 这套开发环境的一个原生窗口。
 
+英文版本见 [`README.en.md`](README.en.md)。
+
 ```
 guienv.exe
 ```

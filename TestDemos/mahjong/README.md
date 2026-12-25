@@ -1,6 +1,8 @@
 # mahjong —— 日麻向听检测器
 
-一个真实用途的 CLI，**整个程序都是 Rattle**：
+一个真实用途的 CLI，**整个程序都是 Rattle**。
+
+英文版本见 [`README.en.md`](README.en.md)。
 
 ```
 mahjong 1m1m1m2m3m4m5m6m7m8m9m9m9m

@@ -1,5 +1,7 @@
 # TestDemos
 
+英文版本见 [`README.en.md`](README.en.md)。
+
 测试子项目。每个目录是一个**有真实目的**的程序，用来跑通整条管线
 （Rattle 源码 → AnTT 前端 → MIR → Rust → rustc → 原生 exe），而不是
 `rust-backend/matrix/` 那种一个特性一个用例的最小样本。

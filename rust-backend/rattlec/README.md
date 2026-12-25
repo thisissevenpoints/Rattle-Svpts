@@ -1,52 +1,47 @@
 # rattlec
 
-Compiles a Rattle source file to a native binary.
+把一个 Rattle 源文件编译成原生二进制。
 
     rattlec input.rt -o output.exe
 
-The pipeline is the one `real.py` drives:
+链路就是 `real.py` 驱动的那条：
 
-    Rattle source -> AnTT reference front end -> MIR -> Rust printer -> rustc
+    Rattle 源码 → AnTT 参考前端 → MIR → Rust 打印器 → rustc
 
-`rattlec` is the driver. It writes a project next to the output, runs `antt`
-on it, reads the Rust back, and hands that to `rustc`. It is plain Rust with
-no dependencies, so `cargo build --offline` is enough.
+`rattlec` 是驱动方。它在输出旁边写一个项目，对它跑 `antt`，把 Rust 读回来，交给
+`rustc`。纯 Rust、无依赖，`cargo build --offline` 就够。
 
-## What it carries
+英文版本见 [`README.en.md`](README.en.md)。
 
-* `template.antt` — the project that hands the program to the front end, with
-  `__SOURCE__` where the program goes.
-* the shim for the system calls, injected when the program uses `write`,
-  `read`, `rattle_args` or `rattle_arg_byte`.
-* a `main` that calls the program's own `main`, so the binary's exit code is
-  its answer.
+## 它带什么
 
-## The window
+* `template.antt` —— 把程序交给前端的项目，`__SOURCE__` 处放程序。
+* 系统调用的 shim，程序用到 `write`、`read`、`rattle_args` 或 `rattle_arg_byte`
+  时注入。
+* 一个调程序自己的 `main` 的 `main`，于是二进制的退出码就是它的答案。
+
+## 窗口
 
     rattlec input.rt --gui
 
-opens a native window instead of an exe. The Rattle side declares the
-controls by name: a function called `label` returns a `u32` of up to four
-characters (big-endian, NUL-padded) that the window shows, and a function
-called `on_run` is what the button calls. So
+打开原生窗口而不是 exe。Rattle 侧按名字声明控件：一个当前叫 `label` 的函数返回
+一个最多四字符的 `u32`（大端，NUL 填充），窗口显示它；一个当前叫 `on_run` 的
+函数是按钮调的。所以
 
     fn label() -> u32 { 1919510880u32 }   -- "run"
     fn on_run() -> u32 { 42u32 }
     fn main() -> u8 { 0u8 }
 
-shows the line `run` above a button that displays `42`. Without a `label`
-the window shows just the heading, and without `on_run` the button calls
-`main`.
+在按钮上方显示 `run`，按钮显示 `42`。没有 `label` 就只显示标题，没有 `on_run`
+按钮就调 `main`。
 
-The names come from `Program.function_names`, which the linker fills from
-the item each function was written as. `--names` prints the same table:
+名字来自 `Program.function_names`，linker 按每个函数写在哪一项填它。`--names` 打印
+同一张表：
 
     rattlec input.rt --names
 
-## Limits it inherits
+## 它继承的限制
 
-* The program must pass the front end's checks.
-* A pointer cannot be walked (`Mir.further`'s bound is undischargeable for a
-  variable index), so arguments are read by index.
-* The real library does not fit: the front end runs out of commit memory, and
-  `read_type` has no case for a macro-written type.
+* 程序必须过前端的检查。
+* 指针不能走（`Mir.further` 的边界契约无法为变量下标证明），所以参数按索引读。
+* 真库放不下：前端耗尽 commit 内存，而且 `read_type` 没有宏写的类型的分支。
