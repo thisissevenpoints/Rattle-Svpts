@@ -54,12 +54,14 @@ toy string. Counting its own source gives 12 `fn`, 4 `while`, 6 `if`, 17 `let`,
 `while`, `if`/`else`, calls, and the `unsafe` blocks that reach the system
 calls. That is a parser and an emitter, and it is the next piece of work.
 
-## Two things the emitter gets wrong
+## What the emitter gets wrong
 
-Neither blocks the work above, but both will matter:
+The repeat form is fixed; the comment is not a fault of the emitter at all.
 
-- A comment whose text contains a double quote is a syntax error. `-- it is a "x"`
-  is refused. Comments without quotes are fine.
-- `[0u8; 512]` prints as `[l0001; 0]`: the length in `Mir.repeat` is dropped, so
-  the repeat form cannot be used to size a buffer. An explicit element list
-  works, and so does a fixed bound with a counter.
+- `.rt` takes `//` comments. `--` is the `.antt` comment and is not one here, so
+  a `.rt` file written with `--` is refused as "a syntax error" with no line
+  number. Quotes, `/* */` and `--` inside a `//` comment are all fine. The
+  missing position is the part worth improving.
+- `[0u8; 512]` printed as `[l0001; 0]`. `Mir.repeat` carries the erased type, an
+  array arrives as a generic index into the table, and the length was never
+  read back out. `array_length_ty` now does that, and `[0u8; 8]` works.

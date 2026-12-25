@@ -1,0 +1,110 @@
+use alloc::sys;
+
+fn put(b: u8) {
+  unsafe { sys::write(1u32, &b, 1usize) };
+}
+
+fn walk(k: usize) -> usize {
+  let c = unsafe { sys::arg_byte(k) };
+  if c == 0u8 {
+    k
+  } else {
+    walk(k + 1usize)
+  }
+}
+
+fn scan() -> usize {
+  walk(0usize)
+}
+
+fn src(base: usize, i: usize) -> u8 {
+  unsafe { sys::arg_byte(base + i) }
+}
+
+fn is_space(b: u8) -> bool {
+  b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8
+}
+
+fn is_alpha(b: u8) -> bool {
+  (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+fn is_alnum(b: u8) -> bool {
+  is_alpha(b) || (b >= 48u8 && b <= 57u8)
+}
+
+fn skip(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while is_space(src(base, at)) {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn word(base: usize, i: usize) -> usize {
+  let mut at = i;
+  while is_alnum(src(base, at)) {
+    at = at + 1usize;
+  };
+  at
+}
+
+fn eq(base: usize, i: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> bool {
+  let x = src(base, i);
+  if len == 2usize {
+    x == a && src(base, i + 1usize) == b
+  } else if len == 3usize {
+    x == a && src(base, i + 1usize) == b && src(base, i + 2usize) == c
+  } else {
+    x == a && src(base, i + 1usize) == b && src(base, i + 2usize) == c && src(base, i + 3usize) == d
+  }
+}
+
+fn count_word(base: usize, len: usize, a: u8, b: u8, c: u8, d: u8) -> usize {
+  let mut i = 0usize;
+  let mut n = 0usize;
+  while src(base, i) != 0u8 {
+    let j = skip(base, i);
+    let c1 = src(base, j);
+    if c1 == 0u8 {
+      i = j;
+    } else if is_alpha(c1) {
+      let k = word(base, j);
+      if k - j == len && eq(base, j, len, a, b, c, d) {
+        n = n + 1usize;
+      };
+      i = k;
+    } else {
+      i = j + 1usize;
+    };
+  };
+  n
+}
+
+fn show(a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) {
+  put(a);
+  put(b);
+  put(c);
+  put(d);
+  put(e);
+  put(58u8);
+  put(32u8);
+  put(48u8 + ((n / 10usize) as u8));
+  put(48u8 + ((n % 10usize) as u8));
+  put(10u8);
+}
+
+fn main() -> u8 {
+  let base = scan() + 1usize;
+  let nf = count_word(base, 2usize, 102u8, 110u8, 0u8, 0u8);
+  let nw = count_word(base, 5usize, 119u8, 104u8, 105u8, 108u8);
+  let ni = count_word(base, 2usize, 105u8, 102u8, 0u8, 0u8);
+  let nl = count_word(base, 3usize, 108u8, 101u8, 116u8, 0u8);
+  let nu = count_word(base, 6usize, 117u8, 110u8, 115u8, 97u8);
+  show(102u8, 110u8, 0u8, 0u8, 0u8, nf);
+  show(119u8, 104u8, 105u8, 108u8, 101u8, nw);
+  show(105u8, 102u8, 0u8, 0u8, 0u8, ni);
+  show(108u8, 101u8, 116u8, 0u8, 0u8, nl);
+  show(117u8, 110u8, 115u8, 97u8, 102u8, nu);
+  0u8
+}

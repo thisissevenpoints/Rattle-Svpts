@@ -238,6 +238,23 @@ as_array g t =
     | _ ↦ none
   ]
 
+-- The length of an array type, as text. An array comes through erased as a
+-- generic index into the table, so the term it points at has to be read.
+abbrev pub array_length : Mir.Generics → Option Mir.Term → Option String
+array_length g term =
+  elim term [ | some (Mir.array_term _ len) ↦ some (const_text g len) | _ ↦ none ]
+
+abbrev pub array_length_ty : Mir.Generics → Mir.Ty → Option String
+array_length_ty g t =
+  elim t [
+    | Mir.array _ n ↦ some (dec n)
+    | Mir.generic i ↦
+        elim (ltb i g.parameter_count)
+          [ | true ↦ none
+          | false ↦ array_length g (nth_term (i - g.parameter_count) g.terms) ]
+    | _ ↦ none
+  ]
+
 -- A table's terms as text, for reading what the front end put there.
 abbrev pub term_kind : Mir.Term → String
 term_kind term =
@@ -730,10 +747,13 @@ rvalue g decls (Mir.is_same _ _) = "false"
 rvalue g decls (Mir.size_from _) = "0"
 rvalue g decls (Mir.align_from _) = "1"
 rvalue g decls (Mir.c_function_pointer id) = "f" ++ num_full id
--- `[value; n]`: the repeat form, whose length lives in the type.
-rvalue g decls (Mir.intrinsic (Mir.repeat (Mir.array _ n)) args) =
-  "[" ++ args_str g args ++ "; " ++ dec n ++ "]"
-rvalue g decls (Mir.intrinsic (Mir.repeat _) args) = "[" ++ args_str g args ++ "; 0]"
+-- `[value; n]`: the repeat form. The length lives in the type, which arrives
+-- erased, so it is read back out of the term the generic index points at.
+rvalue g decls (Mir.intrinsic (Mir.repeat t) args) =
+  elim (array_length_ty g t) [
+    | some n ↦ "[" ++ args_str g args ++ "; " ++ n ++ "]"
+    | none ↦ "[" ++ args_str g args ++ "; 0]"
+  ]
 -- A system call names a C library function of the same name. The shim that
 -- defines it is emitted with the file, because the C signature differs per
 -- platform (Linux `write` takes a `size_t`; the Windows CRT's `_write` takes
