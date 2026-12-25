@@ -1,0 +1,931 @@
+use ui::ui;
+
+// 中国象棋与国际象棋，带电脑对手。整个程序是 Rattle。
+//
+// 棋盘放在状态里：第 0..89 格是 90 个格子的 4 位编码（12 个 u32 装 96 格）。
+// 元数据放在棋盘之后，不占棋盘格：第 90 格是选中的格子（0 表示没选），
+// 第 91 格是哪种棋（0 象棋 1 国际象棋），第 92 格是结束标志，第 93 格是手数。
+//
+// 棋子编码：0 空，红方 1..7 是将士象马车炮兵，黑方 8..14 是对应的。
+//
+// 走法用 (from << 8) | to 编成一个 u32，装进一个 256 项的数组。
+
+// 棋盘：第 i 格在 state[i/8] 的第 (i%8)*4 位。
+fn get(s: [u32; 16], i: u32) -> u32 {
+  (s[(i / 8u32) as usize] / scale(i % 8u32)) % 16u32
+}
+
+fn scale(k: u32) -> u32 {
+  if k == 0u32 { 1u32 }
+  else if k == 1u32 { 16u32 }
+  else if k == 2u32 { 256u32 }
+  else if k == 3u32 { 4096u32 }
+  else if k == 4u32 { 65536u32 }
+  else if k == 5u32 { 1048576u32 }
+  else if k == 6u32 { 16777216u32 }
+  else { 268435456u32 }
+}
+
+fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  let k = i % 8u32;
+  let sc = scale(k);
+  let w = (i / 8u32) as usize;
+  let old = (t[w] / sc) % 16u32;
+  t[w] = t[w] - old * sc + v * sc;
+  t
+}
+
+// 红方棋子是 1..7，黑方是 8..14。
+fn is_red(p: u32) -> bool { p >= 1u32 && p <= 7u32 }
+fn is_black(p: u32) -> bool { p >= 8u32 && p <= 14u32 }
+
+fn mine(p: u32, turn: u32) -> bool {
+  if turn == 0u32 { is_red(p) } else { is_black(p) }
+}
+
+// 同一方的两个棋子不能互相吃。
+fn friendly(a: u32, b: u32) -> bool {
+  if a == 0u32 { false }
+  else if b == 0u32 { false }
+  else if is_red(a) && is_red(b) { true }
+  else if is_black(a) && is_black(b) { true }
+  else { false }
+}
+
+// 棋盘是 9 列 10 行，第 0 行是黑方底线，第 9 行是红方底线。
+fn col(i: u32) -> u32 { i % 9u32 }
+fn row(i: u32) -> u32 { i / 9u32 }
+
+fn inside(c: u32, r: u32) -> bool {
+  c < 9u32 && r < 10u32
+}
+
+fn at(c: u32, r: u32) -> u32 { r * 9u32 + c }
+
+// 九宫：列 3..5，黑方行 0..2，红方行 7..9。
+fn in_palace(c: u32, r: u32, red: bool) -> bool {
+  if c < 3u32 || c > 5u32 { false }
+  else if red { r >= 7u32 && r <= 9u32 }
+  else { r <= 2u32 }
+}
+
+// 过河：红方过了第 4 行，黑方过了第 5 行。
+fn crossed(r: u32, red: bool) -> bool {
+  if red { r <= 4u32 } else { r >= 5u32 }
+}
+
+// 走法表。一个走法是 (from << 8) | to。
+fn add(out: &mut [u32; 256], n: usize, from: u32, to: u32) -> usize {
+  if n < 256usize {
+    out[n] = (from * 256u32) + to;
+    n + 1usize
+  } else {
+    n
+  }
+}
+
+fn push_if(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, to: u32) -> usize {
+  let t = get(s, to);
+  if friendly(get(s, from), t) { n } else { add(out, n, from, to) }
+}
+
+// 将帅：九宫内一步直走。
+fn gen_general(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let mut m = n;
+  let c = col(i);
+  let r = row(i);
+  let red = is_red(get(s, i));
+  if c > 0u32 { m = step(out, m, s, i, c - 1u32, r, red); };
+  if c < 8u32 { m = step(out, m, s, i, c + 1u32, r, red); };
+  if r > 0u32 { m = step(out, m, s, i, c, r - 1u32, red); };
+  if r < 9u32 { m = step(out, m, s, i, c, r + 1u32, red); };
+  m
+}
+
+fn step(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool) -> usize {
+  if inside(c, r) && in_palace(c, r, red) {
+    push_if(out, n, s, from, at(c, r))
+  } else {
+    n
+  }
+}
+
+// 士：九宫内一步斜走。
+fn gen_advisor(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let mut m = n;
+  let c = col(i);
+  let r = row(i);
+  let red = is_red(get(s, i));
+  m = diag(out, m, s, i, c, r, red, 1u32, 1u32);
+  m = diag(out, m, s, i, c, r, red, 1u32, 9u32);
+  m = diag(out, m, s, i, c, r, red, 9u32, 1u32);
+  diag(out, m, s, i, c, r, red, 9u32, 9u32)
+}
+
+fn diag(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+  let nc = c + dc;
+  let nr = r + dr;
+  if dc == 9u32 { return diag_neg(out, n, s, from, c, r, red, 1u32, dr); }
+  if dr == 9u32 { return diag_neg(out, n, s, from, c, r, red, dc, 1u32); }
+  if inside(nc, nr) && in_palace(nc, nr, red) {
+    push_if(out, n, s, from, at(nc, nr))
+  } else {
+    n
+  }
+}
+
+fn diag_neg(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+  if c < dc || r < dr { n }
+  else if inside(c - dc, r - dr) && in_palace(c - dc, r - dr, red) {
+    push_if(out, n, s, from, at(c - dc, r - dr))
+  } else {
+    n
+  }
+}
+
+// 象：田字，塞象眼，不过河。
+fn gen_elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let c = col(i);
+  let r = row(i);
+  let red = is_red(get(s, i));
+  let mut m = n;
+  m = elephant(out, m, s, i, c, r, red, 2u32, 2u32);
+  m = elephant(out, m, s, i, c, r, red, 2u32, 7u32);
+  m = elephant(out, m, s, i, c, r, red, 7u32, 2u32);
+  elephant(out, m, s, i, c, r, red, 7u32, 7u32)
+}
+
+fn elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+  let nc = if dc == 7u32 { if c < 2u32 { 99u32 } else { c - 2u32 } } else { c + 2u32 };
+  let nr = if dr == 7u32 { if r < 2u32 { 99u32 } else { r - 2u32 } } else { r + 2u32 };
+  let ec = if dc == 7u32 { if c < 1u32 { 99u32 } else { c - 1u32 } } else { c + 1u32 };
+  let er = if dr == 7u32 { if r < 1u32 { 99u32 } else { r - 1u32 } } else { r + 1u32 };
+  if nc > 8u32 || nr > 9u32 { n }
+  else if ec > 8u32 || er > 9u32 { n }
+  else if crossed(nr, red) { n }
+  else if get(s, at(ec, er)) != 0u32 { n }
+  else { push_if(out, n, s, from, at(nc, nr)) }
+}
+
+// 马：日字，别马腿。
+fn gen_horse(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let c = col(i);
+  let r = row(i);
+  let mut m = n;
+  m = horse(out, m, s, i, c, r, 1u32, 2u32, 0u32, 1u32);
+  m = horse(out, m, s, i, c, r, 8u32, 2u32, 0u32, 1u32);
+  m = horse(out, m, s, i, c, r, 1u32, 7u32, 0u32, 8u32);
+  m = horse(out, m, s, i, c, r, 8u32, 7u32, 0u32, 8u32);
+  m = horse(out, m, s, i, c, r, 2u32, 1u32, 1u32, 0u32);
+  m = horse(out, m, s, i, c, r, 7u32, 1u32, 8u32, 0u32);
+  m = horse(out, m, s, i, c, r, 2u32, 8u32, 1u32, 9u32);
+  horse(out, m, s, i, c, r, 7u32, 8u32, 8u32, 9u32)
+}
+
+fn horse(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, dc: u32, dr: u32, lc: u32, lr: u32) -> usize {
+  let nc = shift(c, dc, 9u32);
+  let nr = shift(r, dr, 10u32);
+  let xc = shift(c, lc, 9u32);
+  let xr = shift(r, lr, 10u32);
+  if nc > 8u32 || nr > 9u32 { n }
+  else if xc > 8u32 || xr > 9u32 { n }
+  else if get(s, at(xc, xr)) != 0u32 { n }
+  else { push_if(out, n, s, from, at(nc, nr)) }
+}
+
+// 8 表示「减一」，其余是「加几」。
+fn shift(v: u32, d: u32, limit: u32) -> u32 {
+  if d == 8u32 { if v == 0u32 { 99u32 } else { v - 1u32 } }
+  else if d == 9u32 { if v < 2u32 { 99u32 } else { v - 2u32 } }
+  else if d == 7u32 { if v < 2u32 { 99u32 } else { v - 2u32 } }
+  else { v + d }
+}
+
+// 车：直走，遇到子就停。
+fn gen_chariot(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  slide(out, n, s, i, 0u32, 1u32)
+}
+
+// 炮：不吃子时同车，吃子时要隔一个。
+fn gen_cannon(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let c = col(i);
+  let r = row(i);
+  let mut m = n;
+  m = jump(out, m, s, i, c, r, 0u32, 1u32);
+  m = jump(out, m, s, i, c, r, 0u32, 8u32);
+  m = jump(out, m, s, i, c, r, 1u32, 0u32);
+  jump(out, m, s, i, c, r, 8u32, 0u32)
+}
+
+fn slide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+  let mut m = n;
+  let mut c = col(i);
+  let mut r = row(i);
+  let mut go = 1u8;
+  while go == 1u8 {
+    c = shift(c, dc, 9u32);
+    r = shift(r, dr, 10u32);
+    if c > 8u32 || r > 9u32 {
+      go = 0u8;
+    } else {
+      let t = get(s, at(c, r));
+      if t == 0u32 {
+        m = add(out, m, i, at(c, r));
+      } else {
+        if friendly(get(s, i), t) == false {
+          m = add(out, m, i, at(c, r));
+        };
+        go = 0u8;
+      };
+    };
+  };
+  m
+}
+
+fn jump(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, c0: u32, r0: u32, dc: u32, dr: u32) -> usize {
+  let mut m = n;
+  let mut c = c0;
+  let mut r = r0;
+  let mut screen = 0u8;
+  let mut go = 1u8;
+  while go == 1u8 {
+    c = shift(c, dc, 9u32);
+    r = shift(r, dr, 10u32);
+    if c > 8u32 || r > 9u32 {
+      go = 0u8;
+    } else {
+      let t = get(s, at(c, r));
+      if screen == 0u8 {
+        if t == 0u32 {
+          m = add(out, m, i, at(c, r));
+        } else {
+          screen = 1u8;
+        };
+      } else if t != 0u32 {
+        if friendly(get(s, i), t) == false {
+          m = add(out, m, i, at(c, r));
+        };
+        go = 0u8;
+      };
+    };
+  };
+  m
+}
+
+// 兵：向前一步，过河后可以横走。
+fn gen_soldier(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let c = col(i);
+  let r = row(i);
+  let red = is_red(get(s, i));
+  let mut m = n;
+  let fwd = if red { r - 1u32 } else { r + 1u32 };
+  let ok = if red { r > 0u32 } else { r < 9u32 };
+  if ok {
+    m = push_if(out, m, s, i, at(c, fwd));
+  };
+  if crossed(r, red) {
+    if c > 0u32 { m = push_if(out, m, s, i, at(c - 1u32, r)); };
+    if c < 8u32 { m = push_if(out, m, s, i, at(c + 1u32, r)); };
+  };
+  m
+}
+
+fn gen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let p = get(s, i);
+  let k = if p > 7u32 { p - 7u32 } else { p };
+  if k == 1u32 { gen_general(out, n, s, i) }
+  else if k == 2u32 { gen_advisor(out, n, s, i) }
+  else if k == 3u32 { gen_elephant(out, n, s, i) }
+  else if k == 4u32 { gen_horse(out, n, s, i) }
+  else if k == 5u32 { gen_chariot(out, n, s, i) }
+  else if k == 6u32 { gen_cannon(out, n, s, i) }
+  else { gen_soldier(out, n, s, i) }
+}
+
+// 一方所有走法。
+fn gen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
+  if get(s, 91u32) == 1u32 { return cgen_all(s, turn, out); }
+  let mut n = 0usize;
+  let mut i = 0u32;
+  while i < 90u32 {
+    let p = get(s, i);
+    if mine(p, turn) {
+      n = gen_piece(out, n, s, i);
+    };
+    i = i + 1u32;
+  };
+  n
+}
+
+fn apply(s: [u32; 16], mv: u32) -> [u32; 16] {
+  let from = mv / 256u32;
+  let to = mv % 256u32;
+  let p = get(s, from);
+  let t = put(s, from, 0u32);
+  put(t, to, p)
+}
+
+// 将帅不能照面：同一列中间无子。
+fn facing(s: [u32; 16]) -> bool {
+  let mut rg = 99u32;
+  let mut bg = 99u32;
+  let mut i = 0u32;
+  while i < 90u32 {
+    let p = get(s, i);
+    if p == 1u32 { rg = i; };
+    if p == 8u32 { bg = i; };
+    i = i + 1u32;
+  };
+  if rg == 99u32 || bg == 99u32 { false }
+  else if col(rg) != col(bg) { false }
+  else {
+    let c = col(rg);
+    let lo = if row(rg) < row(bg) { row(rg) } else { row(bg) };
+    let hi = if row(rg) < row(bg) { row(bg) } else { row(rg) };
+    let mut r = lo + 1u32;
+    let mut blocked = 0u8;
+    while r < hi {
+      if get(s, at(c, r)) != 0u32 { blocked = 1u8; };
+      r = r + 1u32;
+    };
+    blocked == 0u8
+  }
+}
+
+// 被将军：对方有任何一步能吃到将。
+fn in_check(s: [u32; 16], turn: u32) -> bool {
+  if get(s, 91u32) == 1u32 { return cin_check(s, turn); }
+  let other = 1u32 - turn;
+  let mut moves = [0u32; 256];
+  let n = gen_all(s, other, &mut moves);
+  let mut k = 0;
+  let mut hit = 0u8;
+  while k < n {
+    let to = moves[k] % 256u32;
+    let p = get(s, to);
+    if p == 1u32 || p == 8u32 { hit = 1u8; };
+    k = k + 1usize;
+  };
+  if facing(s) { true } else { hit == 1u8 }
+}
+
+fn legal(s: [u32; 16], turn: u32, mv: u32) -> bool {
+  let after = apply(s, mv);
+  in_check(after, turn) == false
+}
+
+fn count_legal(s: [u32; 16], turn: u32) -> usize {
+  if get(s, 91u32) == 1u32 { return ccount_legal(s, turn); }
+  let mut moves = [0u32; 256];
+  let n = gen_all(s, turn, &mut moves);
+  let mut k = 0;
+  let mut good = 0usize;
+  while k < n {
+    if legal(s, turn, moves[k]) { good = good + 1usize; };
+    k = k + 1usize;
+  };
+  good
+}
+
+// 子力价值。
+fn worth(p: u32) -> i32 {
+  let k = if p > 7u32 { p - 7u32 } else { p };
+  if k == 1u32 { 10000i32 }
+  else if k == 2u32 { 200i32 }
+  else if k == 3u32 { 200i32 }
+  else if k == 4u32 { 450i32 }
+  else if k == 5u32 { 900i32 }
+  else if k == 6u32 { 450i32 }
+  else { 100i32 }
+}
+
+fn eval(s: [u32; 16]) -> i32 {
+  if get(s, 91u32) == 1u32 { return ceval(s); }
+  let mut total = 0i32;
+  let mut i = 0u32;
+  while i < 90u32 {
+    let p = get(s, i);
+    if is_red(p) { total = total + worth(p); };
+    if is_black(p) { total = total - worth(p); };
+    i = i + 1u32;
+  };
+  total
+}
+
+// 极小化极大，带一点剪枝。depth 0 时看子力。
+fn search(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
+  if get(s, 91u32) == 1u32 { return csearch(s, turn, depth, alpha0, beta0); }
+  if depth == 0u32 { return eval(s); }
+  // Rust will not let a parameter be assigned, so the window is copied.
+  let mut alpha = alpha0;
+  let mut beta = beta0;
+  let mut moves = [0u32; 256];
+  let n = gen_all(s, turn, &mut moves);
+  if n == 0usize { return if turn == 0u32 { 9000i32 } else { -9000i32 }; }
+  let mut best = if turn == 0u32 { -99999i32 } else { 99999i32 };
+  let mut k = 0usize;
+  let mut any = 0u8;
+  while k < n {
+    let mv = moves[k];
+    if legal(s, turn, mv) {
+      any = 1u8;
+      let after = apply(s, mv);
+      let v = search(after, 1u32 - turn, depth - 1u32, alpha, beta);
+      if turn == 0u32 {
+        if v > best { best = v; };
+        if best > alpha { alpha = best; };
+      } else {
+        if v < best { best = v; };
+        if best < beta { beta = best; };
+      };
+      if alpha >= beta { k = n; } else { k = k + 1usize; };
+    } else {
+      k = k + 1usize;
+    };
+  };
+  if any == 0u8 { return if turn == 0u32 { 9000i32 } else { -9000i32 }; }
+  best
+}
+
+// 电脑的应手。返回 0 表示没有合法走法。
+fn best_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
+  if get(s, 91u32) == 1u32 { return cbest_move(s, turn, depth); }
+  let mut moves = [0u32; 256];
+  let n = gen_all(s, turn, &mut moves);
+  let mut best = 0u32;
+  let mut bestv = if turn == 0u32 { -99999i32 } else { 99999i32 };
+  let mut k = 0usize;
+  while k < n {
+    let mv = moves[k];
+    if legal(s, turn, mv) {
+      let after = apply(s, mv);
+      let v = search(after, 1u32 - turn, depth - 1u32, -99999i32, 99999i32);
+      if turn == 0u32 {
+        if v > bestv { bestv = v; best = mv; };
+      } else {
+        if v < bestv { bestv = v; best = mv; };
+      };
+    };
+    k = k + 1usize;
+  };
+  best
+}
+
+// 初始局面。
+fn start(game: u32) -> [u32; 16] {
+  if game == 1u32 { return cstart(); }
+  let mut s = [0u32; 16];
+  // 黑方
+  s = put(s, 0u32, 12u32);
+  s = put(s, 1u32, 11u32);
+  s = put(s, 2u32, 10u32);
+  s = put(s, 3u32, 9u32);
+  s = put(s, 4u32, 8u32);
+  s = put(s, 5u32, 9u32);
+  s = put(s, 6u32, 10u32);
+  s = put(s, 7u32, 11u32);
+  s = put(s, 8u32, 12u32);
+  s = put(s, 19u32, 13u32);
+  s = put(s, 25u32, 13u32);
+  s = put(s, 27u32, 14u32);
+  s = put(s, 29u32, 14u32);
+  s = put(s, 31u32, 14u32);
+  s = put(s, 33u32, 14u32);
+  s = put(s, 35u32, 14u32);
+  // 红方
+  s = put(s, 54u32, 7u32);
+  s = put(s, 56u32, 7u32);
+  s = put(s, 58u32, 7u32);
+  s = put(s, 60u32, 7u32);
+  s = put(s, 62u32, 7u32);
+  s = put(s, 64u32, 6u32);
+  s = put(s, 70u32, 6u32);
+  s = put(s, 81u32, 5u32);
+  s = put(s, 82u32, 4u32);
+  s = put(s, 83u32, 3u32);
+  s = put(s, 84u32, 2u32);
+  s = put(s, 85u32, 1u32);
+  s = put(s, 86u32, 2u32);
+  s = put(s, 87u32, 3u32);
+  s = put(s, 88u32, 4u32);
+  s = put(s, 89u32, 5u32);
+  s = put(s, 91u32, game);
+  s
+}
+
+fn name(p: u32) -> &str {
+  if p == 0u32 { "" }
+  else if p == 1u32 { "帅" }
+  else if p == 2u32 { "仕" }
+  else if p == 3u32 { "相" }
+  else if p == 4u32 { "马" }
+  else if p == 5u32 { "车" }
+  else if p == 6u32 { "炮" }
+  else if p == 7u32 { "兵" }
+  else if p == 8u32 { "将" }
+  else if p == 9u32 { "士" }
+  else if p == 10u32 { "象" }
+  else if p == 11u32 { "馬" }
+  else if p == 12u32 { "車" }
+  else if p == 13u32 { "砲" }
+  else { "卒" }
+}
+
+
+// ---- 国际象棋 ----
+//
+// 棋盘 64 格，第 0 行是黑方底线（第 8 横线），第 7 行是白方底线。
+// 白方 1..6 是王 后 车 象 马 兵，黑方 8..13 是同样的。
+// 王车易位、吃过路兵、兵的升变都不做，升变一律变后。
+
+fn ccol(i: u32) -> u32 { i % 8u32 }
+fn crow(i: u32) -> u32 { i / 8u32 }
+fn cat(c: u32, r: u32) -> u32 { r * 8u32 + c }
+
+fn cwhite(p: u32) -> bool { p >= 1u32 && p <= 6u32 }
+fn cblack(p: u32) -> bool { p >= 8u32 && p <= 13u32 }
+
+fn cmine(p: u32, turn: u32) -> bool {
+  if turn == 0u32 { cwhite(p) } else { cblack(p) }
+}
+
+fn cfriendly(a: u32, b: u32) -> bool {
+  if a == 0u32 { false }
+  else if b == 0u32 { false }
+  else if cwhite(a) && cwhite(b) { true }
+  else if cblack(a) && cblack(b) { true }
+  else { false }
+}
+
+fn cadd(out: &mut [u32; 256], n: usize, from: u32, to: u32) -> usize {
+  if n < 256usize {
+    out[n] = (from * 256u32) + to;
+    n + 1usize
+  } else {
+    n
+  }
+}
+
+fn cpush(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, to: u32) -> usize {
+  if cfriendly(get(s, from), get(s, to)) { n } else { cadd(out, n, from, to) }
+}
+
+// 直走或斜走，遇到子就停。8 表示减一。
+fn cslide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+  let mut m = n;
+  let mut c = ccol(i);
+  let mut r = crow(i);
+  let mut go = 1u8;
+  while go == 1u8 {
+    c = shift(c, dc, 8u32);
+    r = shift(r, dr, 8u32);
+    if c > 7u32 || r > 7u32 {
+      go = 0u8;
+    } else {
+      let t = get(s, cat(c, r));
+      if t == 0u32 {
+        m = cadd(out, m, i, cat(c, r));
+      } else {
+        if cfriendly(get(s, i), t) == false {
+          m = cadd(out, m, i, cat(c, r));
+        };
+        go = 0u8;
+      };
+    };
+  };
+  m
+}
+
+fn cjump(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+  let c = shift(ccol(i), dc, 8u32);
+  let r = shift(crow(i), dr, 8u32);
+  if c > 7u32 || r > 7u32 { n }
+  else { cpush(out, n, s, i, cat(c, r)) }
+}
+
+fn cgen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+  let p = get(s, i);
+  let k = if p > 7u32 { p - 7u32 } else { p };
+  let white = cwhite(p);
+  let mut m = n;
+  if k == 1u32 {
+    m = cjump(out, m, s, i, 0u32, 1u32);
+    m = cjump(out, m, s, i, 0u32, 8u32);
+    m = cjump(out, m, s, i, 1u32, 0u32);
+    m = cjump(out, m, s, i, 8u32, 0u32);
+    m = cjump(out, m, s, i, 1u32, 1u32);
+    m = cjump(out, m, s, i, 1u32, 8u32);
+    m = cjump(out, m, s, i, 8u32, 1u32);
+    cjump(out, m, s, i, 8u32, 8u32)
+  } else if k == 2u32 {
+    m = cslide(out, m, s, i, 0u32, 1u32);
+    m = cslide(out, m, s, i, 0u32, 8u32);
+    m = cslide(out, m, s, i, 1u32, 0u32);
+    m = cslide(out, m, s, i, 8u32, 0u32);
+    m = cslide(out, m, s, i, 1u32, 1u32);
+    m = cslide(out, m, s, i, 1u32, 8u32);
+    m = cslide(out, m, s, i, 8u32, 1u32);
+    cslide(out, m, s, i, 8u32, 8u32)
+  } else if k == 3u32 {
+    m = cslide(out, m, s, i, 0u32, 1u32);
+    m = cslide(out, m, s, i, 0u32, 8u32);
+    m = cslide(out, m, s, i, 1u32, 0u32);
+    cslide(out, m, s, i, 8u32, 0u32)
+  } else if k == 4u32 {
+    m = cslide(out, m, s, i, 1u32, 1u32);
+    m = cslide(out, m, s, i, 1u32, 8u32);
+    m = cslide(out, m, s, i, 8u32, 1u32);
+    cslide(out, m, s, i, 8u32, 8u32)
+  } else if k == 5u32 {
+    m = cjump(out, m, s, i, 1u32, 2u32);
+    m = cjump(out, m, s, i, 2u32, 1u32);
+    m = cjump(out, m, s, i, 2u32, 8u32);
+    m = cjump(out, m, s, i, 1u32, 7u32);
+    m = cjump(out, m, s, i, 8u32, 7u32);
+    m = cjump(out, m, s, i, 7u32, 8u32);
+    m = cjump(out, m, s, i, 7u32, 1u32);
+    cjump(out, m, s, i, 8u32, 2u32)
+  } else {
+    let fwd = if white { 8u32 } else { 1u32 };
+    let start = if white { 6u32 } else { 1u32 };
+    let one = shift(crow(i), fwd, 8u32);
+    if one < 8u32 && get(s, cat(ccol(i), one)) == 0u32 {
+      m = cadd(out, m, i, cat(ccol(i), one));
+      let two = shift(one, fwd, 8u32);
+      if crow(i) == start && two < 8u32 && get(s, cat(ccol(i), two)) == 0u32 {
+        m = cadd(out, m, i, cat(ccol(i), two));
+      };
+    };
+    let l = shift(ccol(i), 8u32, 8u32);
+    if l < 8u32 && one < 8u32 {
+      let t = get(s, cat(l, one));
+      if t != 0u32 && cfriendly(p, t) == false { m = cadd(out, m, i, cat(l, one)); };
+    };
+    let rr = shift(ccol(i), 1u32, 8u32);
+    if rr < 8u32 && one < 8u32 {
+      let t = get(s, cat(rr, one));
+      if t != 0u32 && cfriendly(p, t) == false { m = cadd(out, m, i, cat(rr, one)); };
+    };
+    m
+  }
+}
+
+fn cgen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
+  let mut n = 0usize;
+  let mut i = 0u32;
+  while i < 64u32 {
+    if cmine(get(s, i), turn) {
+      n = cgen_piece(out, n, s, i);
+    };
+    i = i + 1u32;
+  };
+  n
+}
+
+fn cking(s: [u32; 16], turn: u32) -> u32 {
+  let want = if turn == 0u32 { 1u32 } else { 8u32 };
+  let mut i = 0u32;
+  let mut found = 99u32;
+  while i < 64u32 {
+    if get(s, i) == want { found = i; };
+    i = i + 1u32;
+  };
+  found
+}
+
+fn cin_check(s: [u32; 16], turn: u32) -> bool {
+  let k = cking(s, turn);
+  if k == 99u32 { true }
+  else {
+    let other = 1u32 - turn;
+    let mut moves = [0u32; 256];
+    let n = cgen_all(s, other, &mut moves);
+    let mut j = 0usize;
+    let mut hit = 0u8;
+    while j < n {
+      if moves[j] % 256u32 == k { hit = 1u8; };
+      j = j + 1usize;
+    };
+    hit == 1u8
+  }
+}
+
+fn clegal(s: [u32; 16], turn: u32, mv: u32) -> bool {
+  cin_check(apply(s, mv), turn) == false
+}
+
+fn ccount_legal(s: [u32; 16], turn: u32) -> usize {
+  let mut moves = [0u32; 256];
+  let n = cgen_all(s, turn, &mut moves);
+  let mut k = 0usize;
+  let mut good = 0usize;
+  while k < n {
+    if clegal(s, turn, moves[k]) { good = good + 1usize; };
+    k = k + 1usize;
+  };
+  good
+}
+
+fn cworth(p: u32) -> i32 {
+  let k = if p > 7u32 { p - 7u32 } else { p };
+  if k == 1u32 { 10000i32 }
+  else if k == 2u32 { 900i32 }
+  else if k == 3u32 { 500i32 }
+  else if k == 4u32 { 330i32 }
+  else if k == 5u32 { 320i32 }
+  else { 100i32 }
+}
+
+fn ceval(s: [u32; 16]) -> i32 {
+  let mut total = 0i32;
+  let mut i = 0u32;
+  while i < 64u32 {
+    let p = get(s, i);
+    if cwhite(p) { total = total + cworth(p); };
+    if cblack(p) { total = total - cworth(p); };
+    i = i + 1u32;
+  };
+  total
+}
+
+fn csearch(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
+  if depth == 0u32 { return ceval(s); }
+  let mut alpha = alpha0;
+  let mut beta = beta0;
+  let mut moves = [0u32; 256];
+  let n = cgen_all(s, turn, &mut moves);
+  let mut best = if turn == 0u32 { -99999i32 } else { 99999i32 };
+  let mut k = 0usize;
+  let mut any = 0u8;
+  while k < n {
+    let mv = moves[k];
+    if clegal(s, turn, mv) {
+      any = 1u8;
+      let after = apply(s, mv);
+      let v = csearch(after, 1u32 - turn, depth - 1u32, alpha, beta);
+      if turn == 0u32 {
+        if v > best { best = v; };
+        if best > alpha { alpha = best; };
+      } else {
+        if v < best { best = v; };
+        if best < beta { beta = best; };
+      };
+      if alpha >= beta { k = n; } else { k = k + 1usize; };
+    } else {
+      k = k + 1usize;
+    };
+  };
+  if any == 0u8 { return if turn == 0u32 { 9000i32 } else { -9000i32 }; }
+  best
+}
+
+fn cbest_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
+  let mut moves = [0u32; 256];
+  let n = cgen_all(s, turn, &mut moves);
+  let mut best = 0u32;
+  let mut bestv = if turn == 0u32 { -99999i32 } else { 99999i32 };
+  let mut k = 0usize;
+  while k < n {
+    let mv = moves[k];
+    if clegal(s, turn, mv) {
+      let after = apply(s, mv);
+      let v = csearch(after, 1u32 - turn, depth - 1u32, -99999i32, 99999i32);
+      if turn == 0u32 {
+        if v > bestv { bestv = v; best = mv; };
+      } else {
+        if v < bestv { bestv = v; best = mv; };
+      };
+    };
+    k = k + 1usize;
+  };
+  best
+}
+
+fn cstart() -> [u32; 16] {
+  let mut s = [0u32; 16];
+  s = put(s, 0u32, 10u32);
+  s = put(s, 1u32, 12u32);
+  s = put(s, 2u32, 11u32);
+  s = put(s, 3u32, 9u32);
+  s = put(s, 4u32, 8u32);
+  s = put(s, 5u32, 11u32);
+  s = put(s, 6u32, 12u32);
+  s = put(s, 7u32, 10u32);
+  let mut i = 0u32;
+  while i < 8u32 {
+    s = put(s, 8u32 + i, 13u32);
+    i = i + 1u32;
+  };
+  s = put(s, 56u32, 3u32);
+  s = put(s, 57u32, 5u32);
+  s = put(s, 58u32, 4u32);
+  s = put(s, 59u32, 2u32);
+  s = put(s, 60u32, 1u32);
+  s = put(s, 61u32, 4u32);
+  s = put(s, 62u32, 5u32);
+  s = put(s, 63u32, 3u32);
+  i = 0u32;
+  while i < 8u32 {
+    s = put(s, 48u32 + i, 6u32);
+    i = i + 1u32;
+  };
+  put(s, 91u32, 1u32)
+}
+
+// 英文字母，大写白方小写黑方。国际象棋的 Unicode 棋子符号（U+2654..U+265F）
+// simhei 一个都没有，会显示成方框；K Q R B N P 是标准记法，字体一定有。
+fn cname(p: u32) -> &str {
+  if p == 0u32 { "" }
+  else if p == 1u32 { "K" }
+  else if p == 2u32 { "Q" }
+  else if p == 3u32 { "R" }
+  else if p == 4u32 { "B" }
+  else if p == 5u32 { "N" }
+  else if p == 6u32 { "P" }
+  else if p == 8u32 { "k" }
+  else if p == 9u32 { "q" }
+  else if p == 10u32 { "r" }
+  else if p == 11u32 { "b" }
+  else if p == 12u32 { "n" }
+  else { "p" }
+}
+
+fn main() -> u8 { 0u8 }
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  let sel = get(state, 90u32);
+  if get(state, 91u32) == 1u32 {
+    ui::heading("国际象棋");
+    ui::text("点棋子选中，再点目标格走子。电脑执黑。");
+    ui::grid(8u32);
+    let mut i = 0u32;
+    while i < 64u32 {
+      let p = get(state, i);
+      let c = ccol(i);
+      let r = crow(i);
+      let shade = if (c + r) % 2u32 == 0u32 { 0u32 } else { 1u32 };
+      let shade2 = if sel == i + 1u32 { 2u32 } else { shade };
+      ui::cell(cname(p), i + 1u32, shade2);
+      i = i + 1u32;
+    };
+    ui::text(if get(state, 92u32) == 1u32 { "白方胜" } else { "轮到白方" });
+  } else {
+    ui::heading("中国象棋");
+    ui::text("点棋子选中，再点目标格走子。电脑执黑。");
+    ui::grid(9u32);
+    let mut i = 0u32;
+    while i < 90u32 {
+      let p = get(state, i);
+      let c = col(i);
+      let r = row(i);
+      let shade = if (c + r) % 2u32 == 0u32 { 0u32 } else { 1u32 };
+      let shade2 = if sel == i + 1u32 { 2u32 } else { shade };
+      ui::cell(name(p), i + 1u32, shade2);
+      i = i + 1u32;
+    };
+    ui::text(if get(state, 92u32) == 1u32 { "红方胜" } else { "轮到红方" });
+  };
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  if get(state, 92u32) == 1u32 { return state; }
+  let cell = id - 1u32;
+  let sel = get(state, 90u32);
+  let p = get(state, cell);
+  let chess = get(state, 91u32) == 1u32;
+  let own = if chess { cmine(p, 0u32) } else { mine(p, 0u32) };
+  // 点自己的棋子：选中它。
+  if own {
+    return put(state, 90u32, cell + 1u32);
+  };
+  // 点空格或对方棋子：如果有选中，就走这一步。
+  if sel > 0u32 {
+    let from = sel - 1u32;
+    let mv = (from * 256u32) + cell;
+    let mut moves = [0u32; 256];
+    let n = gen_all(state, 0u32, &mut moves);
+    let mut k = 0usize;
+    let mut ok = 0u8;
+    while k < n {
+      if moves[k] == mv && legal(state, 0u32, mv) { ok = 1u8; };
+      k = k + 1usize;
+    };
+    if ok == 1u8 {
+      let after = apply(state, mv);
+      let cleared = put(after, 90u32, 0u32);
+      if count_legal(cleared, 1u32) == 0usize {
+        return put(cleared, 92u32, 1u32);
+      };
+      // 电脑应手。
+      let reply = best_move(cleared, 1u32, 2u32);
+      if reply == 0u32 {
+        return put(cleared, 92u32, 1u32);
+      };
+      let done = apply(cleared, reply);
+      return put(done, 90u32, 0u32);
+    };
+  };
+  state
+}

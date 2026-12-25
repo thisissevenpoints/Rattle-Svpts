@@ -510,7 +510,98 @@ cross-check each other. Five unit tests (ready, winning, seven pairs, two distan
 **A is done:** `rattlec --gui hello.rt` opens a native window that shows the Rattle program's
 output.
 
-## 13. Unresolved
+## 13. TestDemos/games: Chinese chess and international chess, with a computer opponent
+
+`TestDemos/games/games.rt`, 929 lines, the whole program in Rattle. Two move
+generators and one shared minimax.
+
+### Where the state lives
+
+`state` is `[u32; 16]`, 512 bits. The board uses the first 90 cells at 4 bits each
+(cell `i` is bits `(i % 8) * 4` of `state[i / 8]`). 90 × 4 = 360 bits, which fits.
+
+**The metadata goes after the board**, not on it: cell 90 is the selected square,
+91 the game, 92 whether it is over, 93 the move count.
+
+The first version put the metadata in cells 13/14/15, which are **real board
+squares** (row 1, columns 4/5/6). A piece moving there overwrote it. The bug is
+there because "the state holds 128 cells and the board uses 90" was in hand and not
+used.
+
+### Move generation
+
+A move is one `u32`, `(from << 8) | to`, in an array of 256.
+
+The seven xiangqi pieces: general (one orthogonal step in the palace), advisor (one
+diagonal step in the palace), elephant (two diagonal, blocked at the midpoint, never
+across the river), horse (one orthogonal then one diagonal, blocked at the leg),
+chariot (slides, stops at a piece), cannon (slides to move, jumps exactly one piece
+to capture), soldier (forward, and sideways once across the river).
+
+The six of international chess: king (one step any direction), queen (slides eight
+ways), rook (four), bishop (four diagonal), knight (eight), pawn (one forward, two
+from the start, captures diagonally).
+
+**Not done:** castling, en passant, and promotion (a pawn always promotes to a
+queen).
+
+### Check
+
+Xiangqi needs one thing chess does not: **the generals may not face each other** on
+a file with nothing between them. That is not "a move can capture the general", it
+is a position that may not exist, so `facing` checks it separately.
+
+### The computer
+
+Minimax with alpha-beta, depth 2, material only. Depth 2 is "I move, you see one
+reply" — enough not to hang pieces, a long way from playing. Deeper is exponential:
+xiangqi opens with 42 moves, so depth 3 is 42 × 42 × 42 evaluations.
+
+### Verification
+
+`rust-backend/selfhost/tools/games.py` compiles it and drives its functions from a
+Rust harness:
+
+```
+xiangqi occupied=32 legal=42 reply_legal=1
+chess   occupied=33 legal=20 reply_legal=1
+xiangqi grids=1 cells=90
+chess   grids=1 cells=64
+```
+
+- `legal` is the number of legal moves in the starting position. **42 for xiangqi
+  and 20 for chess**, both known values. Those two numbers are the hardest evidence
+  in the chain: they cannot be guessed, and any fault in move generation changes
+  them.
+- `grids`/`cells` are the control stream `view` pushes: one grid, 90 cells and 64.
+  That is what the shell draws.
+- `occupied=33` for chess is because the count scans 128 cells and includes
+  `state[91]`, the game marker; the board holds 32.
+
+### Two things fixed on the way
+
+**An empty string literal.** `""` is zero constants in MIR, and `static_value`
+printed `[, 0]`, which Rust refuses. An empty string now prints `[0]` — one NUL,
+because the type is `[u8; 1]`. Rattle's `elim` will not let a case refer to the
+value it matched, so the empty and non-empty cases had to be split.
+
+**The token table limit.** `games.rt` has 8777 tokens, past the 8192 the table
+held, so the compiler truncated silently and produced a file with three unclosed
+braces. The limit is 16384 now, and **overflow is reported rather than truncated**:
+`tokenize` checks whether the source ran out before the table did, and `main`
+prints `too many tokens` and exits.
+
+### One thing that did not work
+
+`rattlec --gui` goes through `antt nf all_rust`, which prints at most 1 MiB and says
+so. `--whole` would fix it, but `unquote` parses "the last line that starts with a
+quote", and `--whole` has a different shape, so it would break the ordinary path.
+Left alone.
+
+The board is therefore verified by reading the control stream in `games.py`, not by
+looking at a window.
+
+## 14. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

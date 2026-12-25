@@ -163,6 +163,8 @@ fn ctl_value(n: u32) { unsafe { ui_push(2u8); } ctl_word(n); }
 fn ctl_checkbox(s: &str, id: u32, on: u32) { unsafe { ui_push(4u8); } ctl_str(s); ctl_word(id); ctl_word(on); }
 fn ctl_slider(s: &str, id: u32, now: u32, top: u32) { unsafe { ui_push(5u8); } ctl_str(s); ctl_word(id); ctl_word(now); ctl_word(top); }
 fn ctl_tile(s: &str, id: u32, count: u32) { unsafe { ui_push(6u8); } ctl_str(s); ctl_word(id); ctl_word(count); }
+fn ctl_grid(columns: u32) { unsafe { ui_push(7u8); } ctl_word(columns); }
+fn ctl_cell(s: &str, id: u32, shade: u32) { unsafe { ui_push(8u8); } ctl_str(s); ctl_word(id); ctl_word(shade); }
 "#;
 
 fn main() -> ExitCode {
@@ -417,6 +419,13 @@ enum Control {
     Check(String, u32, bool),
     Slider(String, u32, u32, u32),
     Tile(String, u32, u32),
+    /// A grid begins: `0` is the number of columns. Every `Cell` after it, until
+    /// anything else, is a cell in it. A board has no other way to be drawn:
+    /// `horizontal_wrapped` wraps by width, which is not eight.
+    Grid(u32),
+    /// One cell of the current grid: its label, its id, and a shade for the
+    /// background (`0` is the board's light square).
+    Cell(String, u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -469,6 +478,13 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let i = word(bytes, &mut at);
                 let n = word(bytes, &mut at);
                 out.push(Control::Tile(t, i, n));
+            }
+            7 => out.push(Control::Grid(word(bytes, &mut at))),
+            8 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let s = word(bytes, &mut at);
+                out.push(Control::Cell(t, i, s));
             }
             _ => break,
         }
@@ -553,6 +569,48 @@ impl eframe::App for Shell {
             ui.heading("Rattle window");
             let mut at = 0usize;
             while at < controls.len() {
+                // A grid takes every cell that follows it. The cells are
+                // consumed here rather than by the loop below, because a grid
+                // has to be opened and closed around them.
+                if let Control::Grid(columns) = controls[at] {
+                    at += 1;
+                    let mut cells: Vec<Control> = Vec::new();
+                    while at < controls.len() {
+                        match &controls[at] {
+                            Control::Cell(..) => {
+                                cells.push(controls[at].clone());
+                                at += 1;
+                            }
+                            _ => break,
+                        }
+                    }
+                    let columns = if columns == 0 { 1 } else { columns as usize };
+                    egui::Grid::new("board").num_columns(columns).spacing([2.0, 2.0]).show(ui, |ui| {
+                        for (index, c) in cells.iter().enumerate() {
+                            if let Control::Cell(t, id, shade) = c {
+                                // 0 is a light square, 1 a dark one, and 2 and 3
+                                // mark the selected square and a legal target.
+                                let fill = match shade {
+                                    1 => egui::Color32::from_rgb(118, 150, 86),
+                                    2 => egui::Color32::from_rgb(205, 210, 105),
+                                    3 => egui::Color32::from_rgb(170, 200, 240),
+                                    _ => egui::Color32::from_rgb(238, 238, 210),
+                                };
+                                if ui
+                                    .add(egui::Button::new(t.as_str()).fill(fill).min_size([34.0, 34.0]))
+                                    .on_hover_text(format!("cell {id}"))
+                                    .clicked()
+                                {
+                                    clicked = Some(*id);
+                                }
+                            }
+                            if (index + 1) % columns == 0 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+                    continue;
+                }
                 // Tiles are laid out side by side, wrapping; everything else
                 // keeps the panel's own vertical flow.
                 if matches!(controls[at], Control::Tile(..)) {
@@ -615,8 +673,10 @@ impl eframe::App for Shell {
                             __SLIDE__
                         }
                     }
-                    // tiles are handled above, in their own wrapping row
+                    // tiles and grids are handled above, in their own rows
                     Control::Tile(..) => {}
+                    Control::Grid(..) => {}
+                    Control::Cell(..) => {}
                 }
             }
         });

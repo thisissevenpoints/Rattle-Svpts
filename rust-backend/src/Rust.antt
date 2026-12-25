@@ -376,6 +376,9 @@ static_type_of g (Mir.aggregate_constant element variant cs) =
 static_type_of g c = "[]"
 
 abbrev pub static_value : Mir.Constant → String
+-- An empty string is one byte, the NUL that ends it: `utf8_len` is 0, so the
+-- type is `[u8; 1]`, and the array holds exactly that one zero.
+static_value (Mir.aggregate_constant ty variant Mir.no_constants) = "[0]"
 static_value (Mir.aggregate_constant ty variant cs) = "[" ++ utf8_text cs ++ ", 0]"
 static_value c = constant_text c
 
