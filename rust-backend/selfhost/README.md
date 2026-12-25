@@ -29,11 +29,15 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              486912 bytes
-  gen 1  compiled by gen 0    158720 bytes  output identical
-  gen 2  compiled by gen 1    158720 bytes  output identical
-  gen 3  compiled by gen 2    158720 bytes  output identical
+  gen 0  rattlec              502784 bytes
+  gen 1  compiled by gen 0    163840 bytes  output identical
+  gen 2  compiled by gen 1    163840 bytes  output identical
+  gen 3  compiled by gen 2    163840 bytes  output identical
   3 generations, every one byte-identical to the first
+  xiangqi occupied=32 legal=42 reply_legal=1
+  chess   occupied=33 legal=20 reply_legal=1
+  xiangqi grids=1 cells=90
+  chess   grids=1 cells=64
   gui   text=2 heading=1 button=2 value=1 tile=34
   mahjong 23 agree, 0 differ
 ```
@@ -183,6 +187,10 @@ $ echo $?
 
 `tools/gui.py` —— 编译麻将 GUI 程序，画一帧，数它推的控件。
 
+`tools/games.py` —— 编译中国象棋与国际象棋，检查初始局面的合法走法数
+（象棋 42、国际象棋 20，都是已知值），以及 `view` 推的控件流是不是
+一个 90 格和一个 64 格的网格。
+
 `tools/corpus.py` —— 把编译器指向仓库里每个 Rattle 文件。
 
 `tools/equivalent.py` —— 两条路径各编同一个程序，比两个二进制。有限制，见下面那节。
@@ -221,7 +229,9 @@ $ echo $?
 全被拆开加空格。
 
 **一个只有长大后才出现的限制。** `compiler.rt` 到了 4996 个 token，超过表容量的 4096，
-编译自己时产出被截断、少了 7 个 `}` 的文件。表现在 8192。
+编译自己时产出被截断、少了 7 个 `}` 的文件。现在表是 `const TOKENS`，16384，
+而且**溢出会报错**：`tokenize` 看「源码没完而表满了」，`main` 打印 `too many tokens`。
+名字表同理（`const NAMES`，1024，报 `too many names`）。
 
 **一个程序里的缺陷，不是编译器的。** `lex.rt` 把标签补到 5 字节用零填，然后把零打进了
 输出，于是流里带着 NUL 字节。没被发现是因为终端里 NUL 不可见，而抓到它的那个检查是

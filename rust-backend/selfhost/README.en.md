@@ -31,11 +31,15 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              486912 bytes
-  gen 1  compiled by gen 0    158720 bytes  output identical
-  gen 2  compiled by gen 1    158720 bytes  output identical
-  gen 3  compiled by gen 2    158720 bytes  output identical
+  gen 0  rattlec              502784 bytes
+  gen 1  compiled by gen 0    163840 bytes  output identical
+  gen 2  compiled by gen 1    163840 bytes  output identical
+  gen 3  compiled by gen 2    163840 bytes  output identical
   3 generations, every one byte-identical to the first
+  xiangqi occupied=32 legal=42 reply_legal=1
+  chess   occupied=33 legal=20 reply_legal=1
+  xiangqi grids=1 cells=90
+  chess   grids=1 cells=64
   gui   text=2 heading=1 button=2 value=1 tile=34
   mahjong 23 agree, 0 differ
 ```
@@ -220,6 +224,10 @@ checks the answer against the `// expects` line.
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts the
 controls it pushed.
 
+`tools/games.py` — compiles Chinese chess and international chess, checks the number of
+legal opening moves (42 and 20, both known), and checks that the control stream `view`
+pushes is a 90-cell grid and a 64-cell grid.
+
 `tools/corpus.py` — points the compiler at every Rattle file in the repository.
 
 `tools/equivalent.py` — builds the same program with both paths and compares the
@@ -270,7 +278,9 @@ check, and all four came from the official examples:
 
 **One limit found by growth.** `compiler.rt` reached 4996 tokens, past the 4096 the
 token table held, so compiling itself produced a truncated file with seven unclosed
-braces. The table is 8192 now.
+braces. The table is `const TOKENS` now, 16384, and **overflow is reported rather than
+truncated**: `tokenize` notices the source outrunning the table and `main` prints
+`too many tokens`. The name table is the same (`const NAMES`, 1024, `too many names`).
 
 **One fault in a program, not the compiler.** `lex.rt` padded its labels to five
 bytes with zeros and printed the padding, so the output carried NUL bytes. It went

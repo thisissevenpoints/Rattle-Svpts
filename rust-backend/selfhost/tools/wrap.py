@@ -36,7 +36,8 @@ def build(program: str, out: pathlib.Path) -> None:
     )
     out.write_text(source, encoding="utf-8", newline="\n")
     result = subprocess.run([RUSTC, "-O", str(out), "-o", str(out.with_suffix(".exe"))],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True,
+                            encoding="utf-8", errors="replace")
     if result.returncode != 0:
         print(result.stderr[:2000])
         raise SystemExit("rustc failed")

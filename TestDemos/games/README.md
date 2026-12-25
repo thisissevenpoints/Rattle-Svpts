@@ -1,14 +1,24 @@
 # 中国象棋与国际象棋，带电脑对手
 
-整个程序是 Rattle，929 行。一个 `main`，一个 `view`，一个 `on_click`，加
+整个程序是 Rattle，931 行。一个 `main`，一个 `view`，一个 `on_click`，加
 上两套走法生成和一套共用的极小化极大。
 
 ```powershell
-cd ..\..\rust-backend\rattlec; cargo build --offline
-.\target\debug\rattlec.exe ..\..\TestDemos\games\games.rt -o ..\..\temp\games\games.exe
+cd TestDemos\games; python build.py
 ```
 
-或者用自举编译器（它编得动这个程序，927 行 8777 个 token）：
+它用**自举编译器**（`rust-backend/selfhost/tools/build/compiler.exe`），不是
+`rattlec` —— `rattlec` 走 `antt nf all_rust`，那个命令的输出有 1 MiB 上限，
+这个程序（931 行、8777 个 token）超了。所以这个程序本身就是自举编译器的一条
+用途证明。
+
+第一次跑要先有编译器：
+
+```powershell
+cd rust-backend\selfhost\tools; python bootstrap.py
+```
+
+或者用自举编译器（它编得动这个程序，931 行 8777 个 token）：
 
 ```powershell
 cd rust-backend\selfhost\tools; python games.py

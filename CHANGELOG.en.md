@@ -512,7 +512,7 @@ output.
 
 ## 13. TestDemos/games: Chinese chess and international chess, with a computer opponent
 
-`TestDemos/games/games.rt`, 929 lines, the whole program in Rattle. Two move
+`TestDemos/games/games.rt`, 931 lines, the whole program in Rattle. Two move
 generators and one shared minimax.
 
 ### Where the state lives

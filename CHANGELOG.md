@@ -577,7 +577,7 @@ Rattle 侧要声明控件，就得先让打印器把名字带出来。
 
 ## 13. TestDemos/games：中国象棋与国际象棋，带电脑对手
 
-`TestDemos/games/games.rt`，929 行，整个程序是 Rattle。两套走法生成，一套共用的
+`TestDemos/games/games.rt`，931 行，整个程序是 Rattle。两套走法生成，一套共用的
 极小化极大。
 
 ### 状态怎么放

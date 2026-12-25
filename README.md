@@ -76,6 +76,18 @@ rattlec.exe input.rt -o output.exe
 cd rust-backend/selfhost/tools; python bootstrap.py
 ```
 
+## 跑 TestDemos
+
+两个真实程序，各自构建：
+
+```powershell
+cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # 23/23
+cd TestDemos\games;   python build.py                                 # 中国象棋 + 国际象棋
+```
+
+`mahjong` 是日麻向听检测器，`games` 是中国象棋与国际象棋（带电脑对手，走法生成
+和极小化极大都在 Rattle 里）。见 [`TestDemos/README.md`](TestDemos/README.md)。
+
 ## 图形界面
 
 `GuiEnv` 是一个原生窗口（egui/eframe），把这套环境放进一个界面：

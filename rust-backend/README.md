@@ -239,12 +239,18 @@ unsafe 37/37、期望 131。
 | `[value; n]` 打成 `[value; 0]` —— repeat 的长度在类型里 | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` 现在从类型里读 `n`。 |
 | 系统调用打成 `0` | `Mir.intrinsic (Mir.system_call name) args` 打 `unsafe { name(args) }`，下面垫一层 `std::io` 上的 shim；unsafe 计数把它算进去。 |
 
-### `real.py` 里写死的上界
+### 函数上界
 
 `functions_rust`、`all_type_ids_from`、`all_called_from`、`called_rust` 和
 `unsafe_program_from` 各带一个写死的 `64` —— 「前 64 个函数是核心库」。加一个库 crate
-就把 `main` 推过了它，于是函数缺失、unsafe 计数偏短。现在是 256 或 512。这是上界，不是
-有原则的限制；应该改成程序真实的函数数。
+就把 `main` 推过了它，于是函数缺失、unsafe 计数偏短。
+
+现在是 `abbrev pub function_ceiling : ℕ`（`template.antt` 和 `real.py` 各一份，值 256），
+而 `rattlec` **检查 `main_id`**，超了报明确的错，而不是打出一个缺函数的程序。
+
+这个上界**不能消除**：`Program` 不提供函数总数（`functions : FunctionId → Option Function`），
+所以任何遍历都得选一个停下的地方。它也是个**递归深度**而不只是计数 —— `functions_rust`
+不是尾递归 —— 所以调大要付栈的代价，这一点写在注释里了。
 
 ## 这里没有什么
 

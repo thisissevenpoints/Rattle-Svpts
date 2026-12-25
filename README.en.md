@@ -81,6 +81,19 @@ itself and every generation after the first produces byte-identical Rust. Its do
 cd rust-backend/selfhost/tools; python bootstrap.py
 ```
 
+## Running the test programs
+
+Two real programs, each built on its own:
+
+```powershell
+cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # 23/23
+cd TestDemos\games;   python build.py                                 # Chinese and international chess
+```
+
+`mahjong` is a riichi shanten detector; `games` is Chinese chess and international chess
+with a computer opponent, move generation and minimax both in Rattle. See
+[`TestDemos/README.md`](TestDemos/README.md).
+
 ## The graphical interface
 
 `GuiEnv` is a native window (egui/eframe) that puts this environment in one interface:

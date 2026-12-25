@@ -250,13 +250,20 @@ departure from upstream. The authoritative list of commits is `CHANGELOG.md` at 
 | `[value; n]` printed as `[value; 0]` — the repeat's length lives in the type | `Mir.intrinsic (Mir.repeat (Mir.array _ n))` now reads `n` out of the type. |
 | a system call printed as `0` | `Mir.intrinsic (Mir.system_call name) args` prints `unsafe { name(args) }`, over a shim on `std::io`; the unsafe count counts it. |
 
-### Hard-coded bounds in `real.py`
+### The function bound
 
 `functions_rust`, `all_type_ids_from`, `all_called_from`, `called_rust` and `unsafe_program_from`
 each carried a hard upper bound of `64` — "the first 64 functions are the core library". Adding a
-library crate pushed `main` past it, so functions went missing and the unsafe count was short.
-They are now 256 or 512. This is a bound, not a principled limit; it should become the program's
-real function count.
+library crate pushed `main` past it, so functions went missing and the unsafe count came up short.
+
+They are `abbrev pub function_ceiling : ℕ` now (one in `template.antt`, one in `real.py`, value
+256), and `rattlec` **checks `main_id`** against it, refusing with a message rather than printing a
+program with functions missing.
+
+The bound cannot be removed: `Program` does not say how many functions there are
+(`functions : FunctionId → Option Function`), so any walk has to choose where to stop. It is also a
+**recursion depth** as much as a count — `functions_rust` is not tail recursive — so raising it
+costs stack, which the comment says.
 
 ## What is not here
 
