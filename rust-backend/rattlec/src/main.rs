@@ -456,15 +456,49 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
     out
 }
 
+// egui's built-in fonts carry no CJK glyphs, so a label in Chinese or Japanese
+// would come out as boxes. The first system font that exists is added to the
+// proportional family, where it is tried before the built-ins.
+fn add_cjk_font(ctx: &egui::Context) {
+    let candidates = [
+        "C:/Windows/Fonts/simhei.ttf",
+        "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+        "C:/Windows/Fonts/msyh.ttc",
+    ];
+    for path in candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            let mut fonts = egui::FontDefinitions::default();
+            fonts
+                .font_data
+                .insert("cjk".to_owned(), egui::FontData::from_owned(bytes));
+            if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+                family.insert(0, "cjk".to_owned());
+            }
+            if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+                family.insert(0, "cjk".to_owned());
+            }
+            ctx.set_fonts(fonts);
+            eprintln!("cjk font: {}", path);
+            return;
+        }
+    }
+    eprintln!("cjk font: none of the candidates could be read");
+}
+
 struct Shell {
     state: [u32; __WORDS__],
     controls: Vec<Control>,
     built: bool,
+    fonts: bool,
     value: i32,
 }
 
 impl eframe::App for Shell {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if !self.fonts {
+            self.fonts = true;
+            add_cjk_font(ctx);
+        }
         if __VIEW__ == 0 {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Rattle window");
@@ -570,6 +604,7 @@ fn main() -> eframe::Result<()> {
                 state: [0; __WORDS__],
                 controls: Vec::new(),
                 built: false,
+                fonts: false,
                 value: 0,
             }))
         }),
