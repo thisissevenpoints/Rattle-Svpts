@@ -1,0 +1,198 @@
+#![total]
+use ui::ui;
+
+fn scale(k: u32) -> u32 {
+  if k == 0u32 { 1u32 }
+  else if k == 1u32 { 256u32 }
+  else if k == 2u32 { 65536u32 }
+  else { 16777216u32 }
+}
+
+fn get(s: [u32; 16], i: u32) -> u32 {
+  (s[(i / 4u32) as usize] / scale(i % 4u32)) % 256u32
+}
+
+fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  let sc = scale(i % 4u32);
+  let old = (t[(i / 4u32) as usize] / sc) % 256u32;
+  t[(i / 4u32) as usize] = t[(i / 4u32) as usize] - old * sc + v * sc;
+  t
+}
+
+fn tile_name(i: u32) -> &str {
+  if i == 0u32 { "1m" } else if i == 1u32 { "2m" } else if i == 2u32 { "3m" }
+  else if i == 3u32 { "4m" } else if i == 4u32 { "5m" } else if i == 5u32 { "6m" }
+  else if i == 6u32 { "7m" } else if i == 7u32 { "8m" } else if i == 8u32 { "9m" }
+  else if i == 9u32 { "1p" } else if i == 10u32 { "2p" } else if i == 11u32 { "3p" }
+  else if i == 12u32 { "4p" } else if i == 13u32 { "5p" } else if i == 14u32 { "6p" }
+  else if i == 15u32 { "7p" } else if i == 16u32 { "8p" } else if i == 17u32 { "9p" }
+  else if i == 18u32 { "1s" } else if i == 19u32 { "2s" } else if i == 20u32 { "3s" }
+  else if i == 21u32 { "4s" } else if i == 22u32 { "5s" } else if i == 23u32 { "6s" }
+  else if i == 24u32 { "7s" } else if i == 25u32 { "8s" } else if i == 26u32 { "9s" }
+  else if i == 27u32 { "1z" } else if i == 28u32 { "2z" } else if i == 29u32 { "3z" }
+  else if i == 30u32 { "4z" } else if i == 31u32 { "5z" } else if i == 32u32 { "6z" }
+  else { "7z" }
+}
+
+fn tr(lang: u32, what: u32) -> &str {
+  if what == 0u32 {
+    if lang == 0u32 { "向听" } else if lang == 1u32 { "Shanten" } else { "向聴" }
+  } else if what == 1u32 {
+    if lang == 0u32 { "点牌加入，再点循环" } else if lang == 1u32 { "click a tile, again to cycle" } else { "牌を押して追加、もう一度で回す" }
+  } else if what == 2u32 {
+    if lang == 0u32 { "结果" } else if lang == 1u32 { "result" } else { "結果" }
+  } else if what == 3u32 {
+    if lang == 0u32 { "清空" } else if lang == 1u32 { "clear" } else { "クリア" }
+  } else if what == 4u32 {
+    if lang == 0u32 { "语言" } else if lang == 1u32 { "language" } else { "言語" }
+  } else {
+    if lang == 0u32 { "和牌" } else if lang == 1u32 { "winning" } else { "和了" }
+  }
+}
+
+fn counts(s: [u32; 16]) -> [u8; 34] {
+  [get(s, 0u32) as u8, get(s, 1u32) as u8, get(s, 2u32) as u8, get(s, 3u32) as u8, get(s, 4u32) as u8, get(s, 5u32) as u8, get(s, 6u32) as u8, get(s, 7u32) as u8, get(s, 8u32) as u8, get(s, 9u32) as u8, get(s, 10u32) as u8, get(s, 11u32) as u8, get(s, 12u32) as u8, get(s, 13u32) as u8, get(s, 14u32) as u8, get(s, 15u32) as u8, get(s, 16u32) as u8, get(s, 17u32) as u8, get(s, 18u32) as u8, get(s, 19u32) as u8, get(s, 20u32) as u8, get(s, 21u32) as u8, get(s, 22u32) as u8, get(s, 23u32) as u8, get(s, 24u32) as u8, get(s, 25u32) as u8, get(s, 26u32) as u8, get(s, 27u32) as u8, get(s, 28u32) as u8, get(s, 29u32) as u8, get(s, 30u32) as u8, get(s, 31u32) as u8, get(s, 32u32) as u8, get(s, 33u32) as u8]
+}
+
+fn dfs(c: [u8; 34], i: usize, m: u8, d: u8, h: u8) -> i32 {
+  if m > 4u8 { return 99i32; }
+  if m + d + h > 5u8 { return 99i32; }
+  if i >= 34usize {
+    let cap = if 4u8 > m { 4u8 - m } else { 0u8 };
+    let dm = if d < cap { d } else { cap };
+    return 8i32 - 2i32 * (m as i32) - (dm as i32) - (h as i32);
+  }
+  let ci = c[i];
+  if ci == 0u8 { return dfs(c, i + 1usize, m, d, h); }
+  let mut best = dfs(c, i + 1usize, m, d, h);
+  let num = i % 9usize;
+  let is_suit = i < 27usize;
+  if ci >= 3u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 3u8;
+    let v = dfs(c2, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && c[i + 1usize] > 0u8 && c[i + 2usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 1usize] = c2[i + 1usize] - 1u8;
+    c2[i + 2usize] = c2[i + 2usize] - 1u8;
+    let v = dfs(c2, i, m + 1u8, d, h);
+    if v < best { best = v; }
+  }
+  if ci >= 2u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 2u8;
+    if h == 0u8 {
+      let v = dfs(c2, i, m, d, 1u8);
+      if v < best { best = v; }
+    }
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 7usize && c[i + 1usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 1usize] = c2[i + 1usize] - 1u8;
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  if is_suit && num <= 6usize && c[i + 2usize] > 0u8 {
+    let mut c2 = [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23], c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31], c[32], c[33]];
+    c2[i] = c2[i] - 1u8;
+    c2[i + 2usize] = c2[i + 2usize] - 1u8;
+    let v = dfs(c2, i, m, d + 1u8, h);
+    if v < best { best = v; }
+  }
+  best
+}
+
+fn shanten(c: [u8; 34]) -> i32 { dfs(c, 0usize, 0u8, 0u8, 0u8) }
+fn shanten_k(c: [u8; 34], k: u8) -> i32 { dfs(c, 0usize, k, 0u8, 0u8) }
+
+fn count_pairs(c: [u8; 34]) -> u8 {
+  let mut n = 0u8;
+  let mut i = 0usize;
+  while i < 34usize {
+    if c[i] >= 2u8 { n = n + 1u8; }
+    i = i + 1usize;
+  }
+  n
+}
+
+fn chiitoi(c: [u8; 34]) -> i32 {
+  let p = count_pairs(c);
+  if p >= 7u8 { -1i32 } else { 6i32 - (p as i32) }
+}
+
+fn kokushi(c: [u8; 34]) -> i32 {
+  let mut present = 0u8;
+  let mut paired = 0u8;
+  let mut i = 0usize;
+  while i < 13usize {
+    let idx = if i == 0usize { 0usize }
+      else if i == 1usize { 8usize }
+      else if i == 2usize { 9usize }
+      else if i == 3usize { 17usize }
+      else if i == 4usize { 18usize }
+      else if i == 5usize { 26usize }
+      else { 21usize + i };
+    if c[idx] > 0u8 { present = present + 1u8; }
+    if c[idx] >= 2u8 { paired = 1u8; }
+    i = i + 1usize;
+  }
+  if present == 13u8 && paired == 1u8 { -1i32 }
+  else if present == 13u8 { 0i32 }
+  else { 12i32 - (present as i32) }
+}
+
+fn best_of(c: [u8; 34], k: u8) -> i32 {
+  let mut best = shanten_k(c, k);
+  let p = chiitoi(c);
+  let k = kokushi(c);
+  if p < best { best = p; }
+  if k < best { best = k; }
+  best
+}
+
+fn shanten_of(s: [u32; 16]) -> i32 { best_of(counts(s), 0u8) }
+
+fn clear(s: [u32; 16]) -> [u32; 16] {
+  let mut t = s;
+  let mut i = 0u32;
+  while i < 34u32 {
+    t = put(t, i, 0u32);
+    i = i + 1u32;
+  };
+  t
+}
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  let lang = get(state, 34u32);
+  ui::heading(tr(lang, 0u32));
+  ui::text(tr(lang, 1u32));
+  let mut i = 0u32;
+  while i < 34u32 {
+    ui::button(tile_name(i), i + 1u32);
+    i = i + 1u32;
+  };
+  ui::text(tr(lang, 2u32));
+  let s = shanten_of(state);
+  if s < 0i32 { ui::text(tr(lang, 5u32)); };
+  if s >= 0i32 { ui::value((s as u32)); };
+  ui::button(tr(lang, 3u32), 35u32);
+  ui::button(tr(lang, 4u32), 36u32);
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  if id >= 1u32 && id <= 34u32 {
+    put(state, id - 1u32, (get(state, id - 1u32) + 1u32) % 5u32)
+  } else if id == 35u32 { clear(state) }
+  else if id == 36u32 { put(state, 34u32, (get(state, 34u32) + 1u32) % 3u32) }
+  else { state }
+}
+
+fn main() -> u8 { 0u8 }
