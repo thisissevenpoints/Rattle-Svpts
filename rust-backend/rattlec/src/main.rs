@@ -373,7 +373,8 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__CLICK__", &click)
         .replace("__SLIDE__", &slide)
         .replace("__LABEL__", &label)
-        .replace("__ONRUN__", &format!("{on_run:020}"));
+        .replace("__ONRUN__", &format!("{on_run:020}"))
+        .replace("__WORDS__", "16");
 
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
     fs::write(
@@ -449,7 +450,7 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
 }
 
 struct Shell {
-    state: u32,
+    state: [u32; __WORDS__],
     controls: Vec<Control>,
     built: bool,
     value: i32,
@@ -521,7 +522,7 @@ fn main() -> eframe::Result<()> {
         eframe::NativeOptions::default(),
         Box::new(|_| {
             Ok(Box::new(Shell {
-                state: 0,
+                state: [0; __WORDS__],
                 controls: Vec::new(),
                 built: false,
                 value: 0,

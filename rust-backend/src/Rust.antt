@@ -317,6 +317,37 @@ abbrev mutual
 
 -- A string's array carries a NUL on the end, so a reader can walk it without
 -- being told its length. That means the type grows by one too.
+-- A text's static holds UTF-8 bytes, but each element arrives as a code
+-- point, so the points are encoded here.
+abbrev pub utf8_width : ℕ → ℕ
+utf8_width n =
+  if ltb n 0x80 then 1
+  else if ltb n 0x800 then 2
+  else if ltb n 0x10000 then 3
+  else 4
+
+abbrev pub utf8_of : ℕ → String
+utf8_of n =
+  if ltb n 0x80 then num_full n
+  else if ltb n 0x800 then
+    num_full (0xc0 + n / 64) ++ ", " ++ num_full (0x80 + n % 64)
+  else if ltb n 0x10000 then
+    num_full (0xe0 + n / 4096) ++ ", " ++ num_full (0x80 + (n / 64) % 64) ++ ", " ++ num_full (0x80 + n % 64)
+  else
+    num_full (0xf0 + n / 262144) ++ ", " ++ num_full (0x80 + (n / 4096) % 64) ++ ", " ++ num_full (0x80 + (n / 64) % 64) ++ ", " ++ num_full (0x80 + n % 64)
+
+abbrev pub utf8_len : Mir.Constants → ℕ
+utf8_len Mir.no_constants = 0
+utf8_len (Mir.next_constant (Mir.scalar_constant ty bits) cs) = utf8_width bits + utf8_len cs
+utf8_len (Mir.next_constant other cs) = 1 + utf8_len cs
+
+abbrev pub utf8_text : Mir.Constants → String
+utf8_text Mir.no_constants = ""
+utf8_text (Mir.next_constant (Mir.scalar_constant ty bits) cs) =
+  utf8_of bits ++ (elim cs [ | Mir.no_constants ↦ "" | _ ↦ ", " ]) ++ utf8_text cs
+utf8_text (Mir.next_constant other cs) =
+  constant_text other ++ (elim cs [ | Mir.no_constants ↦ "" | _ ↦ ", " ]) ++ utf8_text cs
+
 abbrev pub constants_len : Mir.Constants → ℕ
 constants_len Mir.no_constants = 0
 constants_len (Mir.next_constant c cs) = 1 + constants_len cs
@@ -324,11 +355,11 @@ constants_len (Mir.next_constant c cs) = 1 + constants_len cs
 
 abbrev pub static_type_of : Mir.Generics → Mir.Constant → String
 static_type_of g (Mir.aggregate_constant element variant cs) =
-  "[u8; " ++ dec (constants_len cs + 1) ++ "]"
+  "[u8; " ++ dec (utf8_len cs + 1) ++ "]"
 static_type_of g c = "[]"
 
 abbrev pub static_value : Mir.Constant → String
-static_value (Mir.aggregate_constant ty variant cs) = "[" ++ constants_text cs ++ ", 0]"
+static_value (Mir.aggregate_constant ty variant cs) = "[" ++ utf8_text cs ++ ", 0]"
 static_value c = constant_text c
 
 -- Every static, as Rust.
