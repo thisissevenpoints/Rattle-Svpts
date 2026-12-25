@@ -652,7 +652,55 @@ Rust 拒收。现在空串打 `[0]`（一个 NUL，因为类型是 `[u8; 1]`）�
 
 窗口里的棋盘因此是用 `games.py` 读控件流验证的，不是用窗口看的。
 
-## 14. 还没解决的
+## 14. 写死的常量：清点与处理
+
+这一节记的是**同一类问题的第四次出现**，所以值得写下来。
+
+### 四处
+
+| 在哪 | 写死的是什么 | 怎么坏的 |
+|---|---|---|
+| `.gitignore` | `GuiEnv/target/`、`rust-backend/rattlec/target/` | 目录一移动就失效，`git add -A` 暂存了 3972 个构建文件 |
+| `compiler.rt` | token 表 16384、名字表 1024 | 程序更大时静默截断 |
+| `rattlec/template.antt`、`real.py` | `functions_rust program 256`、`unsafe_program_from p 512` | 加一个库就可能漏函数 |
+| `rattle_args` 的 argv 缓冲 | 4096 字节 | 参数更长时截断 |
+
+### 怎么处理的
+
+**路径**：`.gitignore` 改成 `**/target/`。路径写死的规则在目录移动时不会跟着动，
+`target/` 到处都有，所以按名字匹配而不是按位置。
+
+**token 表**：提成 `const TOKENS: usize = 16384usize;` 和 `const NAMES: usize = 1024usize;`。
+溢出**报错**而不是截断：`tokenize` 看「源码没完而表满了」，`collect_names` 和
+`collect_variants` 看「表满了」，`main` 打印 `too many tokens` / `too many names`。
+
+**函数上界**：提成 `abbrev pub function_ceiling : ℕ`，`rattlec` 检查 `main_id`，
+超了报明确的错。它不能完全消除——`Program` 不提供函数总数，任何遍历都得选一个
+停下的地方。它是个**递归深度**而不只是计数（`functions_rust` 不是尾递归），所以
+调大要付栈的代价，这一点写在注释里了。
+
+**argv 缓冲**：改成动态 `Vec`，和旁边的 `rattle_arg_byte` 一致。原来那个用
+`vec![0u8; 4096]` 但**没有 truncate**，返回的是整个 4096 字节，后面全是 0。
+
+### 没处理的
+
+**领域值不该处理**：90（象棋盘）、64（国际象棋盘）、34（麻将牌）、8×8 的棋盘格数。
+这些是问题本身的形状，不是「够不够大」的问题。
+
+### 修的时候发现的一个真 bug
+
+`collect_variants` 的溢出判断写成了 `if m < n`，而 `m` 是**内层循环**的索引——
+enum 后面还有代码时 `m < n` 成立，于是**每个带 enum 的程序都报 `too many names`**。
+`features.py` 的 `enum` 用例立刻抓到了（`enum refused: too many names`）。
+
+判断应该写在「表满了」那个分支里，而不是「循环正常结束」的地方。
+
+### 一句
+
+四次里有三次是**静默截断**：不报错，只是少给你一点。这类问题只能靠
+「输出比预期短」或者「数量对不上」发现。现在四处都会明确说。
+
+## 15. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

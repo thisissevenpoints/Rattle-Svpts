@@ -1,5 +1,14 @@
 use alloc::sys;
 
+// The token table. A token is at least one byte, so this many entries hold any
+// source that fits in one argument; anything past it is refused by name rather
+// than truncated, which is what `tokenize` reports and `main` prints.
+const TOKENS: usize = 16384usize;
+
+// The table of defined names: functions first, then the variants of every enum.
+// A program with more names than this is refused the same way.
+const NAMES: usize = 1024usize;
+
 // A compiler from a small Rattle subset to Rust, written in Rattle.
 //
 // The subset is the part of Rattle that this program itself uses: items, let,
@@ -26,10 +35,10 @@ fn put(b: u8) {
 fn scan() -> usize {
   let mut k = 0usize;
   let mut at = 0usize;
-  while k < 16384usize {
+  while k < TOKENS {
     let c = unsafe { sys::arg_byte(at) };
     if c == 0u8 {
-      k = 16384usize;
+      k = TOKENS;
     } else {
       at = at + 1usize;
     };
@@ -210,10 +219,10 @@ fn punct_len(base: usize, i: usize) -> usize {
   }
 }
 
-fn tokenize(base: usize, kind: &mut [u8; 16384], start: &mut [u32; 16384], len: &mut [u32; 16384], more: &mut u8) -> usize {
+fn tokenize(base: usize, kind: &mut [u8; TOKENS], start: &mut [u32; TOKENS], len: &mut [u32; TOKENS], more: &mut u8) -> usize {
   let mut i = 0usize;
   let mut n = 0usize;
-  while src(base, i) != 0u8 && n < 16384usize {
+  while src(base, i) != 0u8 && n < TOKENS {
     let c = src(base, i);
     if is_space(c) {
       i = i + 1usize;
@@ -269,7 +278,7 @@ fn tokenize(base: usize, kind: &mut [u8; 16384], start: &mut [u32; 16384], len: 
 }
 
 // The token's text, one byte at a time.
-fn text(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) {
+fn text(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) {
   let s = start[i] as usize;
   let l = len[i] as usize;
   let mut j = 0usize;
@@ -282,7 +291,7 @@ fn text(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) {
 
 // The token as a word of up to five bytes, compared by length as well as by
 // content, so `if` does not match the head of `ifx`.
-fn tok_is(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
+fn tok_is(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
   let at = start[i] as usize;
   let l = len[i] as usize;
   if l != n {
@@ -305,7 +314,7 @@ fn tok_is(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize, a: u8
 
 // Two tokens with the same text. Used to match a call against a definition,
 // where the lengths are not known in advance.
-fn same_tok(base: usize, start: &[u32; 16384], len: &[u32; 16384], a: usize, b: usize) -> bool {
+fn same_tok(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], a: usize, b: usize) -> bool {
   let la = len[a] as usize;
   let lb = len[b] as usize;
   if la != lb {
@@ -324,7 +333,7 @@ fn same_tok(base: usize, start: &[u32; 16384], len: &[u32; 16384], a: usize, b: 
 }
 
 // A word that can be followed by a parenthesis without being a call.
-fn is_keyword(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) -> bool {
+fn is_keyword(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
   tok_is(base, start, len, i, 105u8, 102u8, 0u8, 0u8, 0u8, 2usize)
     || tok_is(base, start, len, i, 119u8, 104u8, 105u8, 108u8, 101u8, 5usize)
     || tok_is(base, start, len, i, 114u8, 101u8, 116u8, 117u8, 114u8, 6usize)
@@ -341,7 +350,7 @@ fn is_keyword(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) -
 
 // A name the prelude provides, which no file defines. Without this, `Some(x)`
 // is read as a call to a function that was never written.
-fn is_prelude(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) -> bool {
+fn is_prelude(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
   tok_is(base, start, len, i, 83u8, 111u8, 109u8, 101u8, 0u8, 4usize)
     || tok_is(base, start, len, i, 78u8, 111u8, 110u8, 101u8, 0u8, 4usize)
     || tok_is(base, start, len, i, 79u8, 107u8, 0u8, 0u8, 0u8, 2usize)
@@ -353,7 +362,7 @@ fn is_prelude(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) -
 // Whether a `|` at `i` opens a closure's parameter list rather than being the
 // or operator. A closure follows something that wants a value: `(`, a comma,
 // `=`, `{`, or `;`. Anywhere else the bar is an operator.
-fn opens_closure(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize) -> bool {
+fn opens_closure(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
   if i == 0usize {
     false
   } else {
@@ -367,7 +376,7 @@ fn opens_closure(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize
   }
 }
 
-fn count_args(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize, open: usize) -> usize {
+fn count_args(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, open: usize) -> usize {
   let mut i = open;
   let mut depth = 0usize;
   // Angle depth, so a comma inside `List<'a, T>` is not read as a separator.
@@ -463,10 +472,10 @@ fn count_args(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32;
 }
 
 // The token index of every function name, its arity, and how many there are.
-fn collect_names(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize, names: &mut [u32; 1024], arities: &mut [u32; 1024]) -> usize {
+fn collect_names(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, names: &mut [u32; NAMES], arities: &mut [u32; NAMES], more: &mut u8) -> usize {
   let mut i = 0usize;
   let mut k = 0usize;
-  while i + 1usize < n && k < 512usize {
+  while i + 1usize < n && k < NAMES {
     if kind[i] == 0u8 && tok_is(base, start, len, i, 102u8, 110u8, 0u8, 0u8, 0u8, 2usize) {
       if kind[i + 1usize] == 0u8 {
         names[k] = ((i + 1usize) as u32);
@@ -480,10 +489,14 @@ fn collect_names(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u
     };
     i = i + 1usize;
   };
+  // The source is not over and the table is: a name was dropped.
+  if i + 1usize < n {
+    *more = 1u8;
+  };
   k
 }
 
-fn is_defined(base: usize, start: &[u32; 16384], len: &[u32; 16384], names: &[u32; 1024], k: usize, i: usize) -> bool {
+fn is_defined(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], names: &[u32; NAMES], k: usize, i: usize) -> bool {
   let mut j = 0usize;
   let mut found = 0u8;
   while j < k {
@@ -498,7 +511,7 @@ fn is_defined(base: usize, start: &[u32; 16384], len: &[u32; 16384], names: &[u3
 // The names an enum declares. A variant is written `Name(..)`, which is
 // indistinguishable from a call without knowing the enum, so they are collected
 // here rather than reported as calls to functions that were never written.
-fn collect_variants(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize, names: &mut [u32; 1024], arities: &mut [u32; 1024], from: usize) -> usize {
+fn collect_variants(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, names: &mut [u32; NAMES], arities: &mut [u32; NAMES], from: usize, more: &mut u8) -> usize {
   let mut i = 0usize;
   let mut count = from;
   while i < n {
@@ -526,7 +539,10 @@ fn collect_variants(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: 
               done = 1u8;
             };
           } else if depth == 1usize && kind[m] == 0u8 {
-            if count < 1024usize {
+            if count >= NAMES {
+              *more = 1u8;
+            };
+            if count < NAMES {
               names[count] = (m as u32);
               // A variant with a payload is written `Name(..)`, so it has an
               // arity like a function. Without this, `Number(5)` is compared
@@ -549,7 +565,7 @@ fn collect_variants(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: 
 }
 
 // The arity of the definition of the name at `i`, or 0 when there is none.
-fn arity_of(base: usize, start: &[u32; 16384], len: &[u32; 16384], names: &[u32; 1024], arities: &[u32; 1024], k: usize, i: usize) -> usize {
+fn arity_of(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], names: &[u32; NAMES], arities: &[u32; NAMES], k: usize, i: usize) -> usize {
   let mut j = 0usize;
   let mut found = 0usize;
   while j < k {
@@ -568,7 +584,7 @@ fn arity_of(base: usize, start: &[u32; 16384], len: &[u32; 16384], names: &[u32;
 // function type being called. All of those look exactly like a call to a
 // function that was never written, and on real programs they are more common
 // than the mistake this is meant to catch.
-fn first_undefined(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize, names: &[u32; 1024], k: usize) -> usize {
+fn first_undefined(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, names: &[u32; NAMES], k: usize) -> usize {
   let mut i = 1usize;
   let mut bad = 0usize;
   while i + 1usize < n && bad == 0usize {
@@ -609,7 +625,7 @@ fn first_undefined(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &
 // A method call is written `value.method(args)`, and the receiver is the first
 // parameter the definition declares, so one fewer argument is expected at the
 // call site than the definition has.
-fn first_bad_arity(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize, names: &[u32; 1024], arities: &[u32; 1024], k: usize) -> usize {
+fn first_bad_arity(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, names: &[u32; NAMES], arities: &[u32; NAMES], k: usize) -> usize {
   let mut i = 1usize;
   let mut bad = 0usize;
   while i + 1usize < n && bad == 0usize {
@@ -697,7 +713,7 @@ fn put_num(n: usize) {
   }
 }
 
-fn place(base: usize, start: &[u32; 16384], at: usize) {
+fn place(base: usize, start: &[u32; TOKENS], at: usize) {
   let line = line_at(base, start[at] as usize);
   let col = col_at(base, start[at] as usize);
   put_num(line);
@@ -708,7 +724,7 @@ fn place(base: usize, start: &[u32; 16384], at: usize) {
 }
 
 // The token after the `]` that closes the attribute whose `[` is at `open`.
-fn skip_attribute(base: usize, start: &[u32; 16384], len: &[u32; 16384], n: usize, open: usize) -> usize {
+fn skip_attribute(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, open: usize) -> usize {
   let mut i = open;
   let mut depth = 0usize;
   let mut done = 0u8;
@@ -726,12 +742,12 @@ fn skip_attribute(base: usize, start: &[u32; 16384], len: &[u32; 16384], n: usiz
   i
 }
 
-fn kind_is(base: usize, start: &[u32; 16384], len: &[u32; 16384], i: usize, b: u8) -> bool {
+fn kind_is(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize, b: u8) -> bool {
   tok_is(base, start, len, i, b, 0u8, 0u8, 0u8, 0u8, 1usize)
 }
 
 // The token after the `;` that ends the statement starting at `from`.
-fn skip_to_semicolon(base: usize, start: &[u32; 16384], len: &[u32; 16384], n: usize, from: usize) -> usize {
+fn skip_to_semicolon(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, from: usize) -> usize {
   let mut i = from;
   let mut done = 0u8;
   while i < n && done == 0u8 {
@@ -754,7 +770,7 @@ fn lit_rattle() {
 }
 
 // The rewritten program, one token at a time.
-fn emit(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384], n: usize) {
+fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize) {
   let mut i = 0usize;
   while i < n {
     // `#![name(...)]` is an inner attribute. Rattle's own ones, such as
@@ -851,9 +867,9 @@ fn emit(base: usize, kind: &[u8; 16384], start: &[u32; 16384], len: &[u32; 16384
 // variant from another file, or a parameter of function type being called.
 fn main() -> u8 {
   let base = scan() + 1usize;
-  let mut kind = [0u8; 16384];
-  let mut start = [0u32; 16384];
-  let mut len = [0u32; 16384];
+  let mut kind = [0u8; TOKENS];
+  let mut start = [0u32; TOKENS];
+  let mut len = [0u32; TOKENS];
   let mut more = 0u8;
   let n = tokenize(base, &mut kind, &mut start, &mut len, &mut more);
   if more == 1u8 {
@@ -865,10 +881,17 @@ fn main() -> u8 {
     put(51u8); put(56u8); put(52u8); put(10u8);
     return 1u8;
   };
-  let mut names = [0u32; 1024];
-  let mut arities = [0u32; 1024];
-  let k0 = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities);
-  let k = collect_variants(base, &kind, &start, &len, n, &mut names, &mut arities, k0);
+  let mut names = [0u32; NAMES];
+  let mut arities = [0u32; NAMES];
+  let mut full = 0u8;
+  let k0 = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities, &mut full);
+  let k = collect_variants(base, &kind, &start, &len, n, &mut names, &mut arities, k0, &mut full);
+  if full == 1u8 {
+    put(116u8); put(111u8); put(111u8); put(32u8); put(109u8); put(97u8); put(110u8);
+    put(121u8); put(32u8); put(110u8); put(97u8); put(109u8); put(101u8); put(115u8);
+    put(10u8);
+    return 1u8;
+  };
   let bad = first_bad_arity(base, &kind, &start, &len, n, &names, &arities, k);
   if bad == 0usize {
     let unknown = first_undefined(base, &kind, &start, &len, n, &names, k);

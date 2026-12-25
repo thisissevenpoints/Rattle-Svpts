@@ -601,7 +601,64 @@ Left alone.
 The board is therefore verified by reading the control stream in `games.py`, not by
 looking at a window.
 
-## 14. Unresolved
+## 14. Hard-coded constants: an inventory, and what was done
+
+This is the fourth time the same kind of problem has appeared, which is why it
+gets its own section.
+
+### Four of them
+
+| Where | What was hard-coded | How it broke |
+|---|---|---|
+| `.gitignore` | `GuiEnv/target/`, `rust-backend/rattlec/target/` | a directory move stopped it matching; `git add -A` staged 3972 build files |
+| `compiler.rt` | the token table 16384, the name table 1024 | a larger program was truncated silently |
+| `rattlec/template.antt`, `real.py` | `functions_rust program 256`, `unsafe_program_from p 512` | adding a library could drop functions |
+| `rattle_args`'s argv buffer | 4096 bytes | longer arguments were cut short |
+
+### What was done
+
+**Paths:** `.gitignore` now says `**/target/`. A rule written as a path does not
+follow a directory when it moves, and `target/` appears everywhere, so it matches
+by name rather than by place.
+
+**The token table:** named `const TOKENS: usize = 16384usize;` and
+`const NAMES: usize = 1024usize;`. Overflow is **reported** rather than
+truncated: `tokenize` notices the source outrunning the table, `collect_names`
+and `collect_variants` notice the table filling, and `main` prints
+`too many tokens` or `too many names`.
+
+**The function bound:** named `abbrev pub function_ceiling : ℕ`, and `rattlec`
+checks `main_id` against it, refusing with a message rather than printing a
+program with functions missing. It cannot be removed: `Program` does not say how
+many functions there are, so any walk has to choose where to stop. It is a
+**recursion depth** as much as a count — `functions_rust` is not tail recursive —
+so raising it costs stack, which the comment says.
+
+**The argv buffer:** a dynamic `Vec`, like `rattle_arg_byte` beside it. The old
+one used `vec![0u8; 4096]` and never truncated, so it returned the whole 4096
+bytes with zeros after the real ones.
+
+### What was left alone
+
+**Domain values are not constants to remove:** 90 (the xiangqi board), 64 (the
+chess board), 34 (mahjong tiles), the eight columns of a chess rank. Those are
+the shape of the problem, not a question of whether something is big enough.
+
+### A real bug found while fixing this
+
+`collect_variants` had its overflow test as `if m < n`, where `m` is the **inner**
+loop's index — which is true whenever an enum is followed by more code, so **every
+program with an enum reported `too many names`**. `features.py`'s `enum` case
+caught it at once (`enum refused: too many names`). The test belongs in the branch
+where the table is full, not where the loop ends normally.
+
+### One sentence
+
+Three of the four failed **silently**: no error, just slightly less than asked
+for. Those can only be found by output that is shorter than expected, or a count
+that does not match. All four now say so.
+
+## 15. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

@@ -15,5 +15,8 @@ __pycache__/
 # editor
 .vscode/
 .idea/
-GuiEnv/target/
-rust-backend/rattlec/target/
+
+# Cargo's target directory, wherever a crate is. Written as a path, this list
+# silently stops matching when a directory moves -- which is exactly what
+# happened when GuiEnv moved to the root and 3972 build files were staged.
+**/target/

@@ -118,16 +118,10 @@ unsafe fn rattle_kongs() -> u8 {
 unsafe fn rattle_args() -> *mut u8 {
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let v = ARGS.get_or_init(|| {
-        let mut b = vec![0u8; 4096];
-        let mut at = 0usize;
+        let mut b = Vec::new();
         for a in std::env::args() {
-            let bytes = a.as_bytes();
-            for &byte in bytes {
-                if at == 4096 { break; }
-                b[at] = byte;
-                at += 1;
-            }
-            if at < 4096 { b[at] = 0; at += 1; }
+            b.extend_from_slice(a.as_bytes());
+            b.push(0);
         }
         b
     });
@@ -230,6 +224,14 @@ run_main =
 abbrev pub main_function : Option Mir.Function
 main_function = elim (compiled tt) [ | accepted ((p, i), _) ↦ p.functions i | refused _ ↦ none ]
 
+-- How far the walks below are willing to go. Not a limit on how many functions a
+-- program may have: nothing in `Program` says how many there are, so the walks
+-- stop somewhere, and this is where. It is a recursion bound as much as a count,
+-- because `functions_rust` is not tail recursive. `rattlec` checks `main_id`
+-- against it and refuses rather than printing a program with functions missing.
+abbrev pub function_ceiling : ℕ
+function_ceiling = 256
+
 abbrev pub unsafe_program_from : RattleDenotation.Program.Program → ℕ → ℕ
 unsafe_program_from _ zero = 0
 unsafe_program_from program (suc n) =
@@ -237,7 +239,7 @@ unsafe_program_from program (suc n) =
     + (elim (program.functions n) [ | some f ↦ unsafe_ops_function f | none ↦ 0 ])
 
 abbrev pub unsafe_main : ℕ
-unsafe_main = elim (compiled tt) [ | accepted ((p, _), _) ↦ unsafe_program_from p 512 | refused _ ↦ 0 ]
+unsafe_main = elim (compiled tt) [ | accepted ((p, _), _) ↦ unsafe_program_from p function_ceiling | refused _ ↦ 0 ]
 
 abbrev pub failure_text : Failure → String
 failure_text (invalid reason) = reason
@@ -312,9 +314,9 @@ abbrev pub all_rust : String
 all_rust =
   elim (compiled tt)
     [ | accepted ((program, _), _) ↦
-        types_for_ids program.declarations (nub_ids (all_type_ids_from program 256))
-          ++ functions_rust program 256
-          ++ called_rust program (nub_ids (all_called_from program 256))
+        types_for_ids program.declarations (nub_ids (all_type_ids_from program function_ceiling))
+          ++ functions_rust program function_ceiling
+          ++ called_rust program (nub_ids (all_called_from program function_ceiling))
     | refused _ ↦ "refused" ]
 '''
 

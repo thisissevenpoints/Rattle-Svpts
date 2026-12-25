@@ -125,16 +125,10 @@ unsafe fn rattle_kongs() -> u8 {
 unsafe fn rattle_args() -> *mut u8 {
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let v = ARGS.get_or_init(|| {
-        let mut b = vec![0u8; 4096];
-        let mut at = 0usize;
+        let mut b = Vec::new();
         for a in std::env::args() {
-            let bytes = a.as_bytes();
-            for &byte in bytes {
-                if at == 4096 { break; }
-                b[at] = byte;
-                at += 1;
-            }
-            if at < 4096 { b[at] = 0; at += 1; }
+            b.extend_from_slice(a.as_bytes());
+            b.push(0);
         }
         b
     });

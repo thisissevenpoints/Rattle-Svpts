@@ -41,18 +41,14 @@ unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
     }
 }
 unsafe fn rattle_args() -> *mut u8 {
+    // Grown to whatever the arguments are, like `rattle_arg_byte` below. It used
+    // to be a fixed 4096 bytes, silently cut short past that.
     static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let v = ARGS.get_or_init(|| {
-        let mut b = vec![0u8; 4096];
-        let mut at = 0usize;
+        let mut b = Vec::new();
         for a in std::env::args() {
-            let bytes = a.as_bytes();
-            for &byte in bytes {
-                if at == 4096 { break; }
-                b[at] = byte;
-                at += 1;
-            }
-            if at < 4096 { b[at] = 0; at += 1; }
+            b.extend_from_slice(a.as_bytes());
+            b.push(0);
         }
         b
     });
@@ -313,6 +309,19 @@ fn emit(input: &Path) -> Result<String, String> {
     .trim_matches('"')
     .parse()
     .map_err(|e| format!("cannot read main_id: {e}"))?;
+
+    // The walks that print the program stop at `function_ceiling`, because
+    // nothing in `Program` says how many functions there are. A program whose
+    // main is past it would be printed with functions missing, which compiles
+    // into something that fails to link rather than something that says so.
+    // This is the same number as `function_ceiling` in template.antt.
+    const FUNCTION_CEILING: u64 = 256;
+    if main_id >= FUNCTION_CEILING {
+        return Err(format!(
+            "the program has {main_id} functions, past the {} this template can              print; raise `function_ceiling` in template.antt (it is also a              recursion bound, so raising it costs stack)",
+            FUNCTION_CEILING
+        ));
+    }
 
     // `&str` is a one-field wrapper around a pointer; its type id has to be
     // found by shape, because the front end hands back a Program, not the
