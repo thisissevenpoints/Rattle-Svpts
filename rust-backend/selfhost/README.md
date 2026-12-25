@@ -64,4 +64,5 @@ The repeat form is fixed; the comment is not a fault of the emitter at all.
   missing position is the part worth improving.
 - `[0u8; 512]` printed as `[l0001; 0]`. `Mir.repeat` carries the erased type, an
   array arrives as a generic index into the table, and the length was never
-  read back out. `array_length_ty` now does that, and `[0u8; 8]` works.
+  read back out. `array_length_ty` now does that, and `[0u8; 8]` and `[0u8; 64]`
+  both work, so a buffer of a realistic size can be sized this way.
