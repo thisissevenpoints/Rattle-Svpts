@@ -218,7 +218,7 @@ Miri clean, unsafe 37/37, expected 131.
 ## Differences from upstream Rattle
 
 This folder is new; the fixes to the front end are in `Rattle/`. Together they are the whole
-departure from upstream. The authoritative list of commits is `LOCAL-CHANGES.md` at the root of
+departure from upstream. The authoritative list of commits is `CHANGELOG.md` at the root of
 `anthropic-repos/`.
 
 ### Fixes to the reference front end (`Rattle/`)

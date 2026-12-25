@@ -12,7 +12,7 @@ guienv.exe
 ## 构建
 
 ```
-cd DevTools/GuiEnv
+cd GuiEnv
 cargo build --release --offline
 ```
 
@@ -22,7 +22,7 @@ cargo build --release --offline
 
 | 选中项 | 内容 |
 |---|---|
-| `Rattle` / `AnTT` / `x86-model` / `rust-backend` | 各组件的说明 |
+| `Rattle` / `AnTT` / `rust-backend` | 各组件的说明 |
 | `run_tests.py` / `verify.py` / `matrix/run.py` | 三个套件，可点「运行」 |
 | `mahjong` | 图形化向听面板 + 构建按钮 |
 | `rattlec` | 一条命令从源码到 exe |

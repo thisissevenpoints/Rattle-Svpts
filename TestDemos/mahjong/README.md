@@ -64,5 +64,5 @@ python checks/crosscheck.py
 
 ## 相关文档
 
-- 顶层 `LOCAL-CHANGES.md` 第 7 节：这个 demo 的来龙去脉
+- 顶层 `CHANGELOG.md` 第 7 节：这个 demo 的来龙去脉
 - `rust-backend/rattlec/`：把同一条链路做成一条命令的编译器

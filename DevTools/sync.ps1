@@ -40,7 +40,7 @@ $src = Join-Path $tmp 'rattle-main'
 $map = @(
     @{ src = 'rattle';     dst = 'Rattle' },
     @{ src = 'antt';       dst = 'AnTT' },
-    @{ src = 'x86-model';  dst = 'x86-model' }
+    @{ src = 'x86-model';  dst = 'Legacy/x86-model' }
 )
 
 Write-Host '== copy'

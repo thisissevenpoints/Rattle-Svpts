@@ -4,7 +4,7 @@ Upstream: `anthropics/rattle` @ `3237c1496bb7566637d2bacf51c67d8c984d4e56` (main
 The initial commit of each of the three repositories records that SHA. This file is **the
 authoritative list of every change made on this machine** — what changed, why, and the trade-offs.
 
-Chinese original: [`LOCAL-CHANGES.md`](LOCAL-CHANGES.md).
+Chinese original: [`CHANGELOG.md`](CHANGELOG.md).
 
 Changes fall into three groups:
 
@@ -485,9 +485,9 @@ as a Rust library — a real program, written by someone else, compiled by a com
 the language it compiles. `plain.rt` and `with_io.rt` carry `#![dialect(Rust)]` and a
 `builtin #` macro, which have no Rust spelling, so rustc refuses them.
 
-## 12. DevTools/Guienv: a native window
+## 12. GuiEnv: a native window
 
-`DevTools/GuiEnv` is a graphical interface for this environment, egui/eframe, built offline
+`GuiEnv` is a graphical interface for this environment, egui/eframe, built offline
 against this machine's cargo cache:
 
 ```

@@ -15,5 +15,5 @@ __pycache__/
 # editor
 .vscode/
 .idea/
-DevTools/GuiEnv/target/
+GuiEnv/target/
 rust-backend/rattlec/target/

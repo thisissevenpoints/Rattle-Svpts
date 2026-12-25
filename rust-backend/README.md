@@ -208,7 +208,7 @@ unsafe 37/37、期望 131。
 ## 与上游 Rattle 的差别
 
 本目录是新增的；对前端的修复在 `Rattle/` 里。两者合起来就是相对上游的全部改动。提交的
-权威清单是 `anthropic-repos/` 根下的 `LOCAL-CHANGES.md`。
+权威清单是 `anthropic-repos/` 根下的 `CHANGELOG.md`。
 
 ### 对参考前端的修复（`Rattle/`）
 

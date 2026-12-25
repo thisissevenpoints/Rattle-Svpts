@@ -8,22 +8,23 @@
 
 本地相对上游的全部改动（AnTT 的 Windows 移植、8 个修复、新增的 `rust-backend/`、
 `rattlec` 与自举编译器 `selfhost/`）逐条记在
-[`LOCAL-CHANGES.md`](LOCAL-CHANGES.md)。四个项目各自的提交历史都保留在本库中。
+[`CHANGELOG.md`](CHANGELOG.md)。四个项目各自的提交历史都保留在本库中。
 
 ```
 Rattle-Svpts/
 ├── Rattle/         rattle/ 的内容      （上游子树 + 本地修复）
 ├── AnTT/           antt/ 的内容        （上游子树 + Windows 移植 + 本地修复）
-├── x86-model/      x86-model/ 的内容   （上游子树）
 ├── rust-backend/   新增：MIR → Rust 转译器，以及用 Rattle 写的自举编译器 selfhost/
+├── GuiEnv/         新增：原生窗口（egui），这套环境的图形界面
 ├── TestDemos/      测试子项目（每个一个目录，与组件平级）
 │   └── mahjong/        日麻向听检测器（整个程序都是 Rattle）
-├── DevTools/       工具脚本（上游解包、同步），以及 Guienv（原生窗口）
+├── DevTools/       工具脚本（上游解包、同步）
 ├── skills/         上游 skills/
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
-├── LOCAL-CHANGES.md   本地相对上游的全部改动
-├── Legacy/            上游的根 README / AGENTS / NOTICE
-└── LICENSE            上游 Apache-2.0 许可
+├── Legacy/         上游遗产：根 README / AGENTS / NOTICE，以及 x86-model/
+│   └── x86-model/      x86-model/ 的内容（上游子树，Lean + AnTT 的 x86 与 Linux 模型）
+├── CHANGELOG.md    本地相对上游的全部改动
+└── LICENSE         上游 Apache-2.0 许可
 ```
 
 `DevTools/` 与 `TestDemos/` 是这次整理的产物：工具脚本不再散落在各组件根
@@ -77,10 +78,10 @@ cd rust-backend/selfhost/tools; python bootstrap.py
 
 ## 图形界面
 
-`DevTools/GuiEnv` 是一个原生窗口（egui/eframe），把这套环境放进一个界面：
+`GuiEnv` 是一个原生窗口（egui/eframe），把这套环境放进一个界面：
 
 ```powershell
-cd DevTools/GuiEnv; cargo build --release --offline
+cd GuiEnv; cargo build --release --offline
 .\target\release\guienv.exe
 ```
 

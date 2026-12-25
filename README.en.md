@@ -6,7 +6,7 @@ contents are organised as **a local working copy**, not following the upstream m
 
 Every local change against upstream — the AnTT Windows port, eight fixes, and the new
 `rust-backend/`, `rattlec` and the self-hosting compiler `selfhost/` — is listed item by item in
-[`LOCAL-CHANGES.md`](LOCAL-CHANGES.md) ([English](LOCAL-CHANGES.en.md)). The commit history of
+[`CHANGELOG.md`](CHANGELOG.md) ([English](CHANGELOG.en.md)). The commit history of
 each of the four projects is preserved in this repository.
 
 Chinese original: [`README.md`](README.md).
@@ -15,16 +15,17 @@ Chinese original: [`README.md`](README.md).
 Rattle-Svpts/
 ├── Rattle/         contents of rattle/   (upstream subtree + local fixes)
 ├── AnTT/           contents of antt/     (upstream subtree + Windows port + local fixes)
-├── x86-model/      contents of x86-model/ (upstream subtree)
 ├── rust-backend/   new: MIR → Rust transpiler, and the self-hosting compiler selfhost/
+├── GuiEnv/         new: a native window (egui), the graphical interface for this environment
 ├── TestDemos/      test subprojects (one directory each, level with the components)
 │   └── mahjong/        riichi shanten detector (the whole program is Rattle)
-├── DevTools/       tool scripts (upstream unpacking, syncing), and Guienv (native window)
+├── DevTools/       tool scripts (upstream unpacking, syncing)
 ├── skills/         upstream skills/
 ├── temp/           build products and intermediates (not committed, ignored by .gitignore)
-├── LOCAL-CHANGES.md   every local change against upstream
-├── Legacy/            the upstream root README / AGENTS / NOTICE
-└── LICENSE            the upstream Apache-2.0 licence
+├── Legacy/         upstream legacy: the root README / AGENTS / NOTICE, and x86-model/
+│   └── x86-model/      contents of x86-model/ (upstream subtree, the Lean + AnTT model of x86 and Linux)
+├── CHANGELOG.md    every local change against upstream
+└── LICENSE         the upstream Apache-2.0 licence
 ```
 
 `DevTools/` and `TestDemos/` are products of this reorganisation: tool scripts no longer sit
@@ -82,10 +83,10 @@ cd rust-backend/selfhost/tools; python bootstrap.py
 
 ## The graphical interface
 
-`DevTools/GuiEnv` is a native window (egui/eframe) that puts this environment in one interface:
+`GuiEnv` is a native window (egui/eframe) that puts this environment in one interface:
 
 ```powershell
-cd DevTools/GuiEnv; cargo build --release --offline
+cd GuiEnv; cargo build --release --offline
 .\target\release\guienv.exe
 ```
 

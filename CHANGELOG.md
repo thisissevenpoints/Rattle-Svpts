@@ -1,6 +1,6 @@
 # Rattle-Svpts 相对上游的全部改动
 
-中文原文。英文版本见 [`LOCAL-CHANGES.en.md`](LOCAL-CHANGES.en.md)。
+中文原文。英文版本见 [`CHANGELOG.en.md`](CHANGELOG.en.md)。
 
 上游：`anthropics/rattle` @ `3237c1496bb7566637d2bacf51c67d8c984d4e56`（main，2026-12-18）。
 三个仓库的初始提交都记录了这个 SHA。本文件是**这台机器上做的每一处改动的权威清单**，
@@ -544,9 +544,9 @@ Rust 库。这是这台编译器走到最远的地方：别人写的真程序，
 宏。两者都没有 Rust 写法，rustc 拒绝。编译器原样传过去让 rustc 说，这诚实但没用；
 教它一门它没实现的方言会更糟。
 
-## 12. DevTools/Guienv：一个原生窗口
+## 12. GuiEnv：一个原生窗口
 
-`DevTools/GuiEnv` 是这套环境的一个图形界面，egui/eframe，本机 cargo 缓存离线构建：
+`GuiEnv` 是这套环境的一个图形界面，egui/eframe，本机 cargo 缓存离线构建：
 
 ```
 guienv.exe
