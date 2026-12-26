@@ -23,7 +23,7 @@ stage 1  compiler.exe   -> self.exe
 stage 2  self.exe       -> identical output (fixed point)
 both paths compiled expr.rt
 10 agree, 0 differ
-  warning  a call to an undefined name is named, and the program is still emitted
+  warning  a call to an undefined name is named, and a program is still written
   refusal  a call with the wrong arity is rejected and named
 the self-built compiler, on every program here:
   expr  carries 2+3*4 into the output
@@ -37,15 +37,18 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              502784 bytes
+  gen 0  rattlec              684032 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical
   3 generations, every one byte-identical to the first
+  guienv unselected  text=2 heading=1 button=9 value=0
+  guienv run         lines=21
+  guienv selected    text=2 heading=2 button=10 value=0
   xiangqi occupied=32 legal=42 reply_legal=1
   chess   occupied=33 legal=20 reply_legal=1
-  xiangqi grids=1 cells=90
-  chess   grids=1 cells=64
+  xiangqi grid=1 cells=90
+  chess   grid=1 cells=64
   gui   text=2 heading=1 button=2 value=1 tile=34
   mahjong 23 agree, 0 differ
 ```
