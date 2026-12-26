@@ -351,7 +351,9 @@ fn emit(input: &Path) -> Result<String, String> {
     // 3. the Rust
     let emitted = run(
         &antt,
-        &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "all_rust"],
+        // `--whole` prints all of it. Without it a program over 1 MiB is cut
+        // short and the front end says so, which reads as a refusal.
+        &["nf", "--whole", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "all_rust"],
         &build,
         &[],
     )?;
