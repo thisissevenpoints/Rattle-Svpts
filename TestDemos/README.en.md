@@ -13,15 +13,25 @@ Chinese original: [`README.md`](README.md).
 |---|---|
 | `mahjong/` | a riichi shanten detector: **the whole program is Rattle**, the only Rust left is the system-call shim. A kong is named with `--kan`, never inferred from the tiles |
 | `games/` | Chinese chess and international chess with a computer opponent: **the whole program is Rattle**. Two boards, 9×10 and 8×8, 90 and 64 cells, one shared minimax |
+| `guienv/` | the workbench: **the whole program is Rattle**. Lists the entries, runs the suites, shows the output. The shanten detector is not here |
+| `gallery/` | the control gallery: one of each of the sixteen controls. When a control is added, this is where it is seen to reach the window |
+| `calculator/` | a calculator: fifteen keys, with the accumulator, the operator and the number being typed kept in `state` |
 
 Each subproject builds itself, and the products land under `temp/` at the repository root (see the
 top-level README):
 
 ```powershell
-cd TestDemos\mahjong; python build.py     # with rattlec
-cd TestDemos\games;   python build.py     # with the self-hosting compiler
-cd TestDemos\guienv;  python build.py     # with the self-hosting compiler
+cd TestDemos\mahjong;    python build.py     # with rattlec
+cd TestDemos\games;      python build.py     # with the self-hosting compiler
+cd TestDemos\guienv;     python build.py     # with the self-hosting compiler
+cd TestDemos\gallery;    python build.py     # with rattlec; add --gui for a window
+cd TestDemos\calculator; python build.py     # with rattlec; add --gui for a window
 ```
+
+`gallery` and `calculator` both go through `rattlec`: at 104 and 118 lines they fit under
+`antt nf`'s 1 MiB ceiling, so that path is exercised too. Both have an empty `main` — they are
+interface programs, with the controls in `view`, and the counting done by `tally` in
+`rust-backend/selfhost/tools/wrap.py` (see below).
 
 `mahjong` goes through `rattlec` (148 lines, which fits under `antt nf`'s 1 MiB ceiling). `games`
 goes through the self-hosting compiler, because it is 931 lines and 8777 tokens, past that
@@ -37,3 +47,18 @@ by checking terminals; `crosscheck.py` runs **the final exe** and compares hand 
 The reason is a lesson: `mahjong` was once declared to have a printer defect, with evidence that
 looked solid, and all three claims were wrong (see section 6 of the top-level `CHANGELOG.md`). Only
 another algorithmic path can disprove a result.
+
+`gallery` and `calculator` each have one of their own:
+
+- `gallery` has no second algorithm; what it checks is the **stream**. `wrap.tally` walks the bytes
+  `view` pushes and counts them by kind, and each of the sixteen controls has to come out as many
+  times as the program draws it; a control that was never implemented, or whose kind byte does not
+  match, counts as zero. On the window's side, `RATTLE_WINDOW_LOG=1` prints the counts it parsed,
+  and they agree with these digit for digit.
+- `calculator` checks the **arithmetic**. `checks/keys.py` drives seven key sequences straight into
+  `on_click` and reads the accumulator back. That path found a real bug: `=` followed by an operator
+  folded `apply(acc, 0, 0)`, which is `0`, and threw the result away.
+
+Neither opens a window. An egui window cannot be captured with GDI (a flip-model swapchain, so both
+`CopyFromScreen` and `PrintWindow` return the desktop behind it), so what can be checked is the
+stream and the state machine, not a screenshot.

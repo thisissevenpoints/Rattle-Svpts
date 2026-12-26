@@ -774,7 +774,68 @@ tile 的解析是错的**。麻将和棋盘没有 button，所以从没暴露。
 `guienv`（工作台）也进了 bootstrap：`guienv run lines=21` 证明它真的执行了
 `run_tests.py` 并读回输出。
 
-## 16. 还没解决的
+## 16. 七个控件，与两个新样例
+
+这一轮加的是**控件**，不是机制：流还是 kind 字节加定长参数，但多了 7 种。
+
+### 新增的控件
+
+| kind | `ui::` | 参数 | 画成 |
+|---|---|---|---|
+| 9 | `separator` | — | 一条横线 |
+| 10 | `progress` | 现在, 上限 | 进度条，带百分数 |
+| 11 / 12 | `scroll` / `scroll_end` | — | 之间是一层纵向滚动区 |
+| 13 | `link` | 文本, id | 透明底的一行，点了给 id |
+| 14 | `spacer` | 点数 | 一段空白 |
+| 15 | `selectable` | 文本, id, 选中 | 选中项，像列表里的当前行 |
+
+`scroll` 只有一层，没有嵌套。所以 shell 不需要维护栈：按两个标记把控件列表切成
+三段，中间那段进 `ScrollArea::vertical().max_height(360.0)`。
+
+### `draw` 从 `update` 里抽出来
+
+滚动区要把同一段控件列表渲染两次（`scroll` 之前、之中、之后），所以那段 `match`
+不能再留在 `update` 的闭包里 —— 抽出成 `fn draw(ui, controls, clicked, moved)`。
+
+抽的时候踩了三个坑，都是「能编译但不对」那类：
+
+1. **`self` 在自由函数里不存在**。滑块要调 `on_value`，原来那行是
+   `self.state = ...`，抽出来就编译不过。改成 `draw` 把 `(id, v)` 交回 `moved`，
+   由 `update` 去改 state。
+2. **`min_size([34.0, 34.0])`**：`egui` 要 `Vec2`，不是数组。
+3. **`match` 各臂类型不一致**：`ui.separator()` 返回 `Response`，别的臂返回 `()`。
+
+### 一个把失败当成功的检查
+
+`--gui` 编窗口项目时只看了 `Command::output()` 的 `Err`，也就是「cargo 能不能启动」，
+**没看退出码**。于是 `cargo build` 失败时，它照样去 spawn 上一轮留下的
+`target/release/rattle-window.exe`。
+
+结果是：`--gui` 打开的窗口是**三天前**那个程序的（`ls` 显示 exe 的时间戳是
+12-25 19:45），而 `rattlec` 退出码 0、一句报错都没有。上面那三个编译错误就是这么
+藏起来的 —— 窗口一直「能开」，只是开的不是当前程序。
+
+现在失败会打印 cargo 自己的 stderr 并返回失败码。
+
+顺带说明：窗口的像素抓不到。egui 用翻转链的交换链，GDI 的 `CopyFromScreen` 和
+`PrintWindow(PW_RENDERFULLCONTENT)` 都只拿得到后面的桌面（本机桌面是一片纯蓝，
+两次抓取都返回同一片蓝）。所以控件流是**两边各数一遍对拍**：`wrap.tally` 在
+Python 侧按 kind 数，`RATTLE_WINDOW_LOG=1` 让窗口打印它解析出的数目，16 个数逐位
+相同。
+
+### 两个新样例
+
+`TestDemos/gallery/`（104 行）：16 种控件各一份，是「加一个控件，先看它能不能到
+窗口」的最短路径。16 个 kind 全在流里，数目与程序画的一致。
+
+`TestDemos/calculator/`（118 行）：加减乘，`state` 四格。它证明控件能**写**状态，
+不只是读。`checks/keys.py` 7 条按键序列全过。
+
+两个都走 `rattlec`，因为 104 与 118 行都在 `antt nf` 的 1 MiB 上限之内 —— 于是这条
+路也被跑到了。两个都进了 `bootstrap.py`，并且**加了退出码检查**：它们的脚本失败时
+是 `SystemExit`，返回码 1、没有输出，原来的写法会当成通过。
+
+## 17. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
@@ -819,6 +880,8 @@ cd ..\rust-backend\selfhost\tools; python bootstrap.py
 python generations.py 5     # 跨代稳定性
 python corpus.py            # 720 个文件的覆盖率
 python gui.py               # 麻将 GUI 的控件流
+python gallery.py           # 控件陈列室：16 种控件
+python calculator.py        # 计算器：控件流 + 7 条按键序列
 ```
 
 `bootstrap.py` 会打印每一阶段的结果。实测跑完 4 分 27 秒，因为要编十几次

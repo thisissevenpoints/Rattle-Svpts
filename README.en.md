@@ -18,7 +18,11 @@ Rattle-Svpts/
 ├── rust-backend/   new: MIR → Rust transpiler, and the self-hosting compiler selfhost/
 ├── GuiEnv/         new: a native window (egui), the graphical interface for this environment
 ├── TestDemos/      test subprojects (one directory each, level with the components)
-│   └── mahjong/        riichi shanten detector (the whole program is Rattle)
+│   ├── mahjong/        riichi shanten detector (the whole program is Rattle)
+│   ├── games/          Chinese chess and international chess, with a computer opponent
+│   ├── guienv/         the workbench
+│   ├── gallery/        the control gallery (one of each of sixteen controls)
+│   └── calculator/     a calculator
 ├── DevTools/       tool scripts (upstream unpacking, syncing)
 ├── skills/         upstream skills/
 ├── temp/           build products and intermediates (not committed, ignored by .gitignore)
@@ -44,6 +48,9 @@ source tree:
 | `temp/antt/` | AnTT's cargo products (`antt.exe` is in `temp/antt/debug/`). Set by `target-dir` in `AnTT/.cargo/config.toml` |
 | `temp/rattle/` | Rattle's x86 build tree (not built yet, empty) |
 | `temp/mahjong/` | products of `TestDemos/mahjong` (`mahjong.exe`, `main.rs`) |
+| `temp/gallery/` | products of `TestDemos/gallery` |
+| `temp/calculator/` | products of `TestDemos/calculator` |
+| `temp/rattle-window/` | the window project `--gui` builds (cargo's products) |
 | `temp/rust-backend/out/` | `.rs` and `.exe` produced by `real.py` / `verify.py` / `run_tests.py` / `matrix/run.py` |
 | `temp/rust-backend/miri/` | Miri's build products. `rust-backend/miri/target` is a junction to it, because cargo-miri's runner hard-codes `<workspace>/target` |
 
@@ -87,12 +94,15 @@ cd rust-backend/selfhost/tools; python bootstrap.py
 Two real programs, each built on its own:
 
 ```powershell
-cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # 23/23
-cd TestDemos\games;   python build.py                                 # Chinese and international chess
+cd TestDemos\mahjong;    python build.py; python checks\crosscheck.py   # 23/23
+cd TestDemos\games;      python build.py                                 # Chinese and international chess
+cd TestDemos\gallery;    python build.py --gui                            # the control gallery
+cd TestDemos\calculator; python build.py --gui                            # the calculator
 ```
 
 `mahjong` is a riichi shanten detector; `games` is Chinese chess and international chess
-with a computer opponent, move generation and minimax both in Rattle. See
+with a computer opponent, move generation and minimax both in Rattle; `gallery` is the control
+gallery; `calculator` is a calculator. See
 [`TestDemos/README.md`](TestDemos/README.md).
 
 ## The graphical interface
@@ -107,6 +117,18 @@ cd GuiEnv; cargo build --release --offline
 A directory tree on the left, a description and a run entry for the selected item on the right.
 Selecting `mahjong` gives a graphical shanten panel (click tiles to add them, the shanten count
 shows). Its algorithm is an **independent implementation** that cross-checks the Rattle detector.
+
+Any program under `TestDemos/` can also open a window of its own, without going through `GuiEnv`:
+
+```powershell
+cd TestDemos\gallery;    python build.py --gui     # sixteen controls
+cd TestDemos\calculator; python build.py --gui     # the keys and the display
+```
+
+`--gui` turns the program into Rust, builds an egui shell in `temp/rattle-window/` and opens it.
+The bytes of the controls are pushed by the `ui::` functions, and the shell parses them by kind
+byte; `RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, which agree with what
+`wrap.tally` counts on the Python side, digit for digit.
 
 ## Upstream reality (background)
 

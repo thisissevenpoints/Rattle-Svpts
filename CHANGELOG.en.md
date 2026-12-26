@@ -735,7 +735,77 @@ move, the path to it is one step shorter.
 `guienv` (the workbench) is in bootstrap now: `guienv run lines=21` shows it really
 ran `run_tests.py` and read the output back.
 
-## 16. Unresolved
+## 16. Seven controls, and two new samples
+
+What this round added is **controls**, not machinery: the stream is still a kind byte and
+fixed-width arguments, but there are seven more kinds.
+
+### The new controls
+
+| kind | `ui::` | arguments | drawn as |
+|---|---|---|---|
+| 9 | `separator` | — | a rule |
+| 10 | `progress` | now, top | a progress bar, with the percentage |
+| 11 / 12 | `scroll` / `scroll_end` | — | one vertical scroll area between them |
+| 13 | `link` | text, id | a transparent row that yields its id |
+| 14 | `spacer` | points | blank space |
+| 15 | `selectable` | text, id, selected | a selected row, like a list's current item |
+
+`scroll` has one level and does not nest. So the shell needs no stack: it splits the control list
+at the two markers into three parts, and the middle one goes into
+`ScrollArea::vertical().max_height(360.0)`.
+
+### `draw` taken out of `update`
+
+A scroll area has to render the same run of controls more than once (before, inside and after), so
+that `match` could no longer stay in `update`'s closure — it became
+`fn draw(ui, controls, clicked, moved)`.
+
+Three things went wrong in the taking out, all of the "compiles but is wrong" kind:
+
+1. **`self` does not exist in a free function.** A slider calls `on_value`, and the line was
+   `self.state = ...`, which does not compile once moved. `draw` now hands `(id, v)` back through
+   `moved`, and `update` changes the state.
+2. **`min_size([34.0, 34.0])`**: egui wants a `Vec2`, not an array.
+3. **The `match` arms had incompatible types**: `ui.separator()` returns a `Response`, the others
+   return `()`.
+
+### A check that treated failure as success
+
+`--gui` built the window project and looked only at `Command::output()`'s `Err`, that is, whether
+cargo could be started — **not the exit status**. So when `cargo build` failed it went ahead and
+spawned the `target/release/rattle-window.exe` left by the previous round.
+
+The result: the window `--gui` opened was that of a program from **three days earlier** (`ls`
+showed the exe's timestamp as 12-25 19:45), while `rattlec` exited 0 and said nothing. That is how
+the three compile errors above stayed hidden — the window always "opened", it just was not the
+current program.
+
+A failure now prints cargo's own stderr and returns a failure code.
+
+One thing to record: the window's pixels cannot be captured. egui uses a flip-model swapchain, and
+both GDI's `CopyFromScreen` and `PrintWindow(PW_RENDERFULLCONTENT)` return the desktop behind it
+(this machine's desktop is a flat blue, so both captures came back as that same blue). So the
+control stream is **counted twice and compared**: `wrap.tally` counts by kind on the Python side,
+and `RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, and the sixteen numbers
+agree digit for digit.
+
+### Two new samples
+
+`TestDemos/gallery/` (104 lines): one of each of the sixteen controls, the shortest path to "does
+this control reach the window". All sixteen kinds are in the stream, in the numbers the program
+draws.
+
+`TestDemos/calculator/` (118 lines): addition, subtraction and multiplication, in four cells of
+`state`. It shows a control **writing** state, not only reading it. The seven key sequences in
+`checks/keys.py` all pass.
+
+Both go through `rattlec`, because 104 and 118 lines fit under `antt nf`'s 1 MiB ceiling — so that
+path is exercised too. Both are in `bootstrap.py`, which now **checks their exit codes**: their
+scripts fail with `SystemExit`, return code 1 and no output, and the old way of calling them would
+have counted that as a pass.
+
+## 17. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
@@ -786,6 +856,8 @@ cd ..\rust-backend\selfhost\tools; python bootstrap.py
 python generations.py 5     # stability across generations
 python corpus.py            # coverage over 720 files
 python gui.py               # the mahjong GUI's control stream
+python gallery.py           # the gallery: sixteen controls
+python calculator.py        # the calculator: its stream and seven key sequences
 ```
 
 `bootstrap.py` prints the result of each stage. Measured at 4 minutes 27 seconds, because it

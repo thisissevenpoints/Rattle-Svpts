@@ -17,7 +17,11 @@ Rattle-Svpts/
 ├── rust-backend/   新增：MIR → Rust 转译器，以及用 Rattle 写的自举编译器 selfhost/
 ├── GuiEnv/         新增：原生窗口（egui），这套环境的图形界面
 ├── TestDemos/      测试子项目（每个一个目录，与组件平级）
-│   └── mahjong/        日麻向听检测器（整个程序都是 Rattle）
+│   ├── mahjong/        日麻向听检测器（整个程序都是 Rattle）
+│   ├── games/          中国象棋与国际象棋，带电脑对手
+│   ├── guienv/         工作台
+│   ├── gallery/        控件陈列室（16 种控件各一份）
+│   └── calculator/     计算器
 ├── DevTools/       工具脚本（上游解包、同步）
 ├── skills/         上游 skills/
 ├── temp/           编译结果与中间产物（不入库，.gitignore 忽略）
@@ -40,6 +44,9 @@ Rattle-Svpts/
 | `temp/antt/` | AnTT 的 cargo 产物（`antt.exe` 在 `temp/antt/debug/`）。由 `AnTT/.cargo/config.toml` 的 `target-dir` 指定 |
 | `temp/rattle/` | Rattle 的 x86 构建树（尚未构建过，空） |
 | `temp/mahjong/` | `TestDemos/mahjong` 的产物（`mahjong.exe`、`main.rs`） |
+| `temp/gallery/` | `TestDemos/gallery` 的产物 |
+| `temp/calculator/` | `TestDemos/calculator` 的产物 |
+| `temp/rattle-window/` | `--gui` 编出来的窗口项目（`cargo build` 的产物） |
 | `temp/rust-backend/out/` | `real.py` / `verify.py` / `run_tests.py` / `matrix/run.py` 生成的 `.rs` 与 `.exe` |
 | `temp/rust-backend/miri/` | Miri 的构建产物。`rust-backend/miri/target` 是指向这里的 junction，因为 cargo-miri 的 runner 把依赖写死在 `<workspace>/target` |
 
@@ -82,12 +89,15 @@ cd rust-backend/selfhost/tools; python bootstrap.py
 两个真实程序，各自构建：
 
 ```powershell
-cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # 23/23
-cd TestDemos\games;   python build.py                                 # 中国象棋 + 国际象棋
+cd TestDemos\mahjong;    python build.py; python checks\crosscheck.py   # 23/23
+cd TestDemos\games;      python build.py                                 # 中国象棋 + 国际象棋
+cd TestDemos\gallery;    python build.py --gui                            # 控件陈列室
+cd TestDemos\calculator; python build.py --gui                            # 计算器
 ```
 
 `mahjong` 是日麻向听检测器，`games` 是中国象棋与国际象棋（带电脑对手，走法生成
-和极小化极大都在 Rattle 里）。见 [`TestDemos/README.md`](TestDemos/README.md)。
+和极小化极大都在 Rattle 里），`gallery` 是控件陈列室，`calculator` 是计算器。
+见 [`TestDemos/README.md`](TestDemos/README.md)。
 
 ## 图形界面
 
@@ -100,6 +110,17 @@ cd GuiEnv; cargo build --release --offline
 
 左边目录树，右边选中项的说明和运行入口。选中 `mahjong` 时是图形化向听面板
 （点牌加入手牌，显示向听），其算法是**独立实现**，与 Rattle 检测器互相印证。
+
+任何一个 `TestDemos/` 下的程序都能直接开窗口，不用进 `GuiEnv`：
+
+```powershell
+cd TestDemos\gallery;    python build.py --gui     # 16 种控件
+cd TestDemos\calculator; python build.py --gui     # 键盘与显示
+```
+
+`--gui` 会把程序翻成 Rust，在 `temp/rattle-window/` 编一个 egui 壳并打开它。
+控件的字节流是 `ui::` 函数推的，shell 按 kind 字节解析；`RATTLE_WINDOW_LOG=1`
+会让窗口打印它解析出的控件数目，与 `wrap.tally` 在 Python 侧数的逐位相同。
 
 ## 上游实况（背景）
 

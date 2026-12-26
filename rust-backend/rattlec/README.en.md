@@ -35,18 +35,44 @@ no dependencies, so `cargo build --offline` is enough.
 
     rattlec input.rt --gui
 
-opens a native window instead of an exe. The Rattle side declares the
-controls by name: a function called `label` returns a `u32` of up to four
-characters (big-endian, NUL-padded) that the window shows, and a function
-called `on_run` is what the button calls. So
+opens a native window instead of an exe. There are two ways to do it.
+
+**The control stream** (the main one now). The program writes
+`view(state: [u32; 16]) -> [u32; 16]`, pushes controls into the stream with the `ui::` functions,
+and the window parses them by kind byte and draws them. `on_click(state, id)` receives a click and
+`on_value(state, id, v)` a slider's value; both are optional. `state` is always 16 `u32`s.
+
+    use ui::ui;
+
+    fn view(state: [u32; 16]) -> [u32; 16] {
+      ui::heading("hello");
+      ui::button("press", 1u32);
+      state
+    }
+
+Without a `view` it falls back to the older pair: a function called `label` returns a `u32` of up
+to four characters (big-endian, NUL-padded) that the window shows, and a function called `on_run`
+is what the button calls. So
 
     fn label() -> u32 { 1919510880u32 }   -- "run"
     fn on_run() -> u32 { 42u32 }
     fn main() -> u8 { 0u8 }
 
-shows the line `run` above a button that displays `42`. Without a `label`
-the window shows just the heading, and without `on_run` the button calls
-`main`.
+shows the line `run` above a button that displays `42`. Without a `label` the window shows just
+the heading, and without `on_run` the button calls `main`.
+
+`--gui` creates `temp/rattle-window/`, runs `cargo build --release --offline`, then opens
+`target/release/rattle-window.exe`. **A failed build prints cargo's stderr and returns a failure
+code**: earlier this looked only at `output()`'s `Err` (whether cargo could be started), not the
+exit status, so on failure it still spawned the stale exe left by the previous round — the window
+opened, but not for the current program.
+
+The window's pixels cannot be captured (a flip-model swapchain, which GDI cannot read).
+`RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, which are compared with
+`wrap.tally`.
+
+There are sixteen controls, kind 0 to 15, from `text` to `selectable`; the full table of kinds and
+arguments is in [`TestDemos/gallery/README.md`](../../TestDemos/gallery/README.md).
 
 The names come from `Program.function_names`, which the linker fills from
 the item each function was written as. `--names` prints the same table:

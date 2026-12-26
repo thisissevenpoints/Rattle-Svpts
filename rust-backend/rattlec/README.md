@@ -31,9 +31,23 @@
 
     rattlec input.rt --gui
 
-打开原生窗口而不是 exe。Rattle 侧按名字声明控件：一个当前叫 `label` 的函数返回
-一个最多四字符的 `u32`（大端，NUL 填充），窗口显示它；一个当前叫 `on_run` 的
-函数是按钮调的。所以
+打开原生窗口而不是 exe。两条路。
+
+**控件流**（现在的主路）。程序写一个 `view(state: [u32; 16]) -> [u32; 16]`，用
+`ui::` 函数把控件推进流里，窗口按 kind 字节解析并画出来。`on_click(state, id)`
+收点击，`on_value(state, id, v)` 收滑块的值，两个都可选。`state` 固定 16 个
+`u32`。
+
+    use ui::ui;
+
+    fn view(state: [u32; 16]) -> [u32; 16] {
+      ui::heading("你好");
+      ui::button("点我", 1u32);
+      state
+    }
+
+没有 `view` 就退回旧的两件：一个当前叫 `label` 的函数返回一个最多四字符的
+`u32`（大端，NUL 填充），窗口显示它；一个当前叫 `on_run` 的函数是按钮调的。所以
 
     fn label() -> u32 { 1919510880u32 }   -- "run"
     fn on_run() -> u32 { 42u32 }
@@ -41,6 +55,17 @@
 
 在按钮上方显示 `run`，按钮显示 `42`。没有 `label` 就只显示标题，没有 `on_run`
 按钮就调 `main`。
+
+`--gui` 会建 `temp/rattle-window/`，跑 `cargo build --release --offline`，然后
+打开 `target/release/rattle-window.exe`。**构建失败会打印 cargo 的 stderr 并返回
+失败码**：早先这里只看 `output()` 的 `Err`（cargo 能不能启动），不看退出码，
+于是失败时照样 spawn 上一轮留下的旧 exe —— 窗口能开，但开的不是当前程序。
+
+窗口的像素抓不到（翻转链的交换链，GDI 拿不到）。`RATTLE_WINDOW_LOG=1` 让窗口
+打印它解析出的控件数目，用来和 `wrap.tally` 对拍。
+
+控件一共 16 种，kind 0 到 15，从 `text` 到 `selectable`；完整的表和参数见
+[`TestDemos/gallery/README.md`](../../TestDemos/gallery/README.md)。
 
 名字来自 `Program.function_names`，linker 按每个函数写在哪一项填它。`--names` 打印
 同一张表：

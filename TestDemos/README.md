@@ -14,14 +14,23 @@
 | `mahjong/` | 日麻向听检测器：**整个程序都是 Rattle**，剩下的 Rust 只有系统调用 shim。杠显式 `--kan`，不从牌面推断 |
 | `games/` | 中国象棋与国际象棋，带电脑对手：**整个程序都是 Rattle**。9×10 与 8×8 两种棋盘，各 90 与 64 格，共用一套极小化极大 |
 | `guienv/` | 工作台：**整个程序都是 Rattle**。列出条目、运行套件、看输出。向听器不在这里 |
+| `gallery/` | 控件陈列室：16 种控件各一份。加一个新控件，先在这里看它能不能到窗口 |
+| `calculator/` | 计算器：15 个键，`state` 里存累加器、运算符和正在输入的数 |
 
 每个子项目自己构建，产物落在库根的 `temp/` 下（见顶层 README）：
 
 ```powershell
-cd TestDemos\mahjong; python build.py     # 用 rattlec
-cd TestDemos\games;   python build.py     # 用自举编译器
-cd TestDemos\guienv;  python build.py     # 用自举编译器
+cd TestDemos\mahjong;    python build.py     # 用 rattlec
+cd TestDemos\games;      python build.py     # 用自举编译器
+cd TestDemos\guienv;     python build.py     # 用自举编译器
+cd TestDemos\gallery;    python build.py     # 用 rattlec，加 --gui 开窗口
+cd TestDemos\calculator; python build.py     # 用 rattlec，加 --gui 开窗口
 ```
+
+`gallery` 和 `calculator` 都走 `rattlec`：它们只有 104 与 118 行，`antt nf` 的
+1 MiB 上限装得下，于是这一条路也被跑到了。两个程序的 `main` 都是空的 ——
+它们是纯界面程序，控件在 `view` 里，计数由 `rust-backend\selfhost\tools\wrap.py`
+的 `tally` 做（见下）。
 
 `mahjong` 走 `rattlec`（148 行，`antt nf` 的 1 MiB 上限装得下）。`games` 走自举
 编译器，因为它有 931 行、8777 个 token，超了那个上限 —— 于是这个程序本身就成了
@@ -35,3 +44,16 @@ cd TestDemos\guienv;  python build.py     # 用自举编译器
 
 理由是实战教训：`mahjong` 一度被断定有打印器缺陷，证据看着很硬，其实三处都错
 （见顶层 `CHANGELOG.md` 第 6 节）。只有另一条算法路径能证伪。
+
+`gallery` 和 `calculator` 各有自己的一条：
+
+- `gallery` 没有第二条算法，它验的是**流**。`wrap.tally` 把 `view` 推的字节按
+  kind 数一遍，16 种控件各自的数目都要和程序里画的一致；哪种控件没实现、
+  kind 字节对不上，都会数成 0。窗口侧用 `RATTLE_WINDOW_LOG=1` 打印它自己解析出
+  的数目，两边逐位相同。
+- `calculator` 验的是**算术**。`checks/keys.py` 把 7 条按键序列直接灌进
+  `on_click`，读回累加器。这条路径抓到过一个真 bug：`=` 之后再按运算符会
+  `apply(acc, 0, 0)`，也就是 0，结果被清掉。
+
+两条都不开窗口。egui 的窗口用 GDI 抓不到像素（翻转链的交换链，`CopyFromScreen`
+和 `PrintWindow` 都只拿到后面的桌面），所以能查的是流与状态机，不是截图。
