@@ -132,12 +132,79 @@ pub fn ui_clear() { unsafe { UI.clear() } }
 pub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }
 // A text, NUL-terminated in the static the program points at: the length goes
 // first, then the bytes, so the shell can read either.
+// The bytes of a string. `__RUN_TEXT__` is the body that reads one, filled in
+// by whoever emits this file: the front end's `&str` is a pointer with a NUL
+// after it, while the self-hosting compiler's is `&'static str` with a length.
+unsafe fn run_bytes(s: __REF_STR__) -> &'static [u8] {
+    __RUN_TEXT__
+}
+
 unsafe fn ui_text(s: __REF_STR__) {
-    let s = s.f0000 as *const u8;
-    let mut n = 0usize;
-    while *s.add(n) != 0 { n += 1; }
-    UI.extend_from_slice(&(n as u32).to_le_bytes());
-    UI.extend_from_slice(std::slice::from_raw_parts(s, n));
+    let b = run_bytes(s);
+    UI.extend_from_slice(&(b.len() as u32).to_le_bytes());
+    UI.extend_from_slice(b);
+}
+
+// Running a command, so a program can be a front end for the suites rather than
+// only a window onto them. The output is kept as lines: a Rattle program cannot
+// build a string, so it asks for line `i` and hands the answer to `ui::text`.
+static mut RUN_LINES: Vec<&'static str> = Vec::new();
+
+// Where a command is run from. The workbench is built into temp/guienv/ and may
+// be started from anywhere, so the repository root is found by walking up from
+// the executable until a marker appears, rather than trusting the caller's cwd.
+fn repo_root() -> std::path::PathBuf {
+    let mut at = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    loop {
+        if at.join("CHANGELOG.md").exists() || at.join(".git").exists() {
+            return at;
+        }
+        if !at.pop() {
+            return std::path::PathBuf::from(".");
+        }
+    }
+}
+
+unsafe fn rattle_run(cmd: __REF_STR__) {
+    let text = std::str::from_utf8(run_bytes(cmd)).unwrap_or("");
+    let out = std::process::Command::new("sh")
+        .current_dir(repo_root())
+        .args(["-c", text])
+        .output();
+    let text = match out {
+        Ok(o) => {
+            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
+            s.push_str(&String::from_utf8_lossy(&o.stderr));
+            s
+        }
+        Err(e) => format!("cannot run {text}: {e}"),
+    };
+    RUN_LINES.clear();
+    for line in text.lines() {
+        RUN_LINES.push(Box::leak(line.to_string().into_boxed_str()));
+    }
+    if RUN_LINES.is_empty() {
+        RUN_LINES.push(Box::leak(String::new().into_boxed_str()));
+    }
+}
+
+unsafe fn rattle_run_lines() -> usize {
+    RUN_LINES.len()
+}
+
+// Pushes one line into the control stream as a text control. A Rattle program
+// cannot hold a string, so it asks for line  and the shell draws it -- the
+// program never has to build one.
+unsafe fn rattle_run_push(i: usize) {
+    if let Some(line) = RUN_LINES.get(i) {
+        let bytes = line.as_bytes();
+        ui_push(0u8);
+        UI.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        UI.extend_from_slice(bytes);
+    }
 }
 
 // The controls a program draws, one per call, as the `ui` crate writes them:
@@ -336,9 +403,16 @@ fn emit(input: &Path) -> Result<String, String> {
     .trim_matches('"')
     .parse()
     .map_err(|e| format!("cannot read ref_str_id: {e}"))?;
-    let shim_text = SHIM.replace("__REF_STR__", &format!("T{ref_str:020}"));
+    let shim_text = SHIM
+        .replace("__REF_STR__", &format!("T{ref_str:020}"))
+        .replace(
+            "__RUN_TEXT__",
+            "{ let p = s.f0000 as *const u8; let mut n = 0usize; while *p.add(n) != 0 { n += 1; } \
+             &*std::slice::from_raw_parts(p, n) }",
+        );
 
-    let shim = if rust.contains("write(") || rust.contains("rattle_args(") || rust.contains("ui_push(") {
+    let shim = if rust.contains("write(") || rust.contains("rattle_args(") || rust.contains("ui_push(")
+        || rust.contains("rattle_run(") {
         format!("{shim_text}\n")
     } else {
         String::new()

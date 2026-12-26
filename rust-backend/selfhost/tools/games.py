@@ -2,7 +2,8 @@
 
 The window cannot be driven headlessly, so this checks what does not need one:
 that the starting position is right for both games, that the move counts match
-the known values, and that the computer answers with a legal move.
+the known values, that the computer answers with a legal move, and that the
+board `view` pushes is the right size.
 
     python games.py
 """
@@ -16,44 +17,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 BUILD = HERE / "build"
 SOURCE = ROOT / "TestDemos/games/games.rt"
-RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
 CHECK = """
-// Count what `view` pushes, the same way gui.py does: the shell reads these
-// bytes to draw, so this is what the board will be.
-fn draw(state: [u32; 16], label: &str) {
-    let _ = view(state);
-    let bytes = ui_take();
-    let mut grids = 0usize;
-    let mut cells = 0usize;
-    let mut at = 0usize;
-    while at < bytes.len() {
-        let kind = bytes[at] as usize;
-        at += 1;
-        if kind == 7 { grids += 1; }
-        else if kind == 8 { cells += 1; }
-        if kind == 0 || kind == 3 {
-            let mut n = 0usize;
-            for i in 0..4 { n |= (bytes[at + i] as usize) << (8 * i); }
-            at += 4 + n;
-        } else if kind == 8 {
-            let mut n = 0usize;
-            for i in 0..4 { n |= (bytes[at + i] as usize) << (8 * i); }
-            at += 4 + n + 8;
-        } else if kind == 7 {
-            at += 4;
-        } else if kind == 1 || kind == 6 {
-            at += 4;
-        } else if kind == 2 {
-            at += 4;
-        } else if kind == 4 || kind == 5 {
-            at += 8 + 4;
-        }
-    }
-    ui_clear();
-    println!("{} grids={} cells={}", label, grids, cells);
-}
-
 fn report(label: &str, state: [u32; 16], turn: u32) {
     let mut occupied = 0u32;
     let mut i = 0u32;
@@ -85,8 +50,6 @@ fn report(label: &str, state: [u32; 16], turn: u32) {
 fn main() {
     report("xiangqi", start(0u32), 0u32);
     report("chess  ", start(1u32), 0u32);
-    draw(start(0u32), "xiangqi");
-    draw(start(1u32), "chess  ");
 }
 """
 
@@ -104,19 +67,34 @@ def main() -> None:
         raise SystemExit(f"the compiler refused it: {done.stdout.strip()[:200]}")
     program = done.stdout
     for name in ("view", "on_click", "ui_take", "ui_clear", "gen_all", "count_legal",
-                 "apply", "best_move", "get", "start", "legal", "draw"):
+                 "apply", "best_move", "get", "start", "legal"):
         program = program.replace(f"fn {name} (", f"pub fn {name} (")
-    source = "use std::mem::MaybeUninit;\n" + wrap.shim() + "\n" + program + CHECK
-    rs = BUILD / "games.rs"
-    rs.write_text(source, encoding="utf-8", newline="\n")
-    built = run([RUSTC, "-O", str(rs), "-o", str(BUILD / "games.exe")])
-    if built.returncode != 0:
-        first = [line for line in built.stderr.splitlines() if line.startswith("error")]
-        raise SystemExit(f"rustc refused it: {first[0][:200] if first else built.stderr[:300]}")
-    result = run([BUILD / "games.exe"])
+
+    # The move counts are the hard evidence: 42 and 20 are known values, so they
+    # cannot be guessed and any fault in move generation moves them.
+    build = BUILD / "games.rs"
+    wrap.build(program, build, main=CHECK)
+    result = run([build.with_suffix(".exe")])
     print(result.stdout.strip())
     if result.returncode != 0:
         raise SystemExit(f"it failed: {result.stderr[:300]}")
+
+    # What `view` pushes: one grid of 90 cells for xiangqi, one of 64 for chess.
+    # `start` puts the game marker where `view` reads it -- a bit inside a board
+    # cell, not the state word it looks like.
+    xiangqi = wrap.tally(program, BUILD / "games_xiangqi.rs", state="start(0u32)")
+    print(f"  xiangqi grid={xiangqi['grid']} cells={xiangqi['cell']}")
+    expect(xiangqi, grid=1, cell=90)
+
+    chess = wrap.tally(program, BUILD / "games_chess.rs", state="start(1u32)")
+    print(f"  chess   grid={chess['grid']} cells={chess['cell']}")
+    expect(chess, grid=1, cell=64)
+
+
+def expect(counts: dict, **want: int) -> None:
+    for key, value in want.items():
+        if counts[key] != value:
+            raise SystemExit(f"{key} is {counts[key]}, expected {value}")
 
 
 if __name__ == "__main__":

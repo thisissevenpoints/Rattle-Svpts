@@ -1,8 +1,13 @@
-"""Wrap a program emitted by the self-hosting compiler and build it.
+"""Wrap a program emitted by the self-hosting compiler, build it, and read what it draws.
 
 The compiler emits the program on its own. The shim that gives the system
 calls a body, and the wrapper that turns rattle_main's return value into an
 exit code, are added here -- the same split the real pipeline uses.
+
+`tally` draws one frame and counts the controls, which is what the window will
+show. Three scripts need that (gui, games, guienv) and each had its own copy of
+the parser; two of the three had it wrong for buttons and tiles. One copy lives
+here now.
 """
 import pathlib
 import subprocess
@@ -12,27 +17,76 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 MAIN_RS = ROOT / "rust-backend/rattlec/src/main.rs"
 RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
+DEFAULT_MAIN = "fn main() { std::process::exit(rattle_main() as i32); }"
+
+KINDS = ("text", "button", "value", "heading", "check", "slider", "tile", "grid", "cell")
+
+# Walks the control stream. Each control is a kind byte and then its arguments;
+# a text is a u32 length and that many bytes, so the walk has to know each
+# shape exactly or it lands in the wrong place and counts nothing.
+COUNTER = """
+fn skip_text(b: &[u8], at: &mut usize) {
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < 4 {
+        n |= (b[*at + i] as usize) << (i * 8);
+        i += 1;
+    }
+    *at = *at + 4 + n;
+}
+
+fn tally(b: &[u8], kinds: &mut [usize; 10]) {
+    let mut i = 0usize;
+    while i < 10 { kinds[i] = 0; i += 1; }
+    let mut at = 0usize;
+    while at < b.len() {
+        let k = b[at] as usize;
+        kinds[k] += 1;
+        at += 1;
+        match k {
+            0 | 3 => { skip_text(b, &mut at); }
+            1 => { skip_text(b, &mut at); at += 4; }
+            2 => { at += 4; }
+            4 | 8 => { skip_text(b, &mut at); at += 8; }
+            5 => { skip_text(b, &mut at); at += 12; }
+            6 => { skip_text(b, &mut at); at += 8; }
+            7 => { at += 4; }
+            _ => { at = b.len(); }
+        }
+    }
+}
+"""
+
 
 def shim() -> str:
+    """The shim, as this pipeline spells it.
+
+    `SHIM` names the `&str` type through `__REF_STR__` and reads its bytes
+    through `__RUN_TEXT__`, because the front end and this pipeline represent a
+    string differently. `rattlec` fills both in with the front end's version;
+    here they are filled in with `&'static str`, which is what the self-hosting
+    compiler emits.
+    """
     text = MAIN_RS.read_text(encoding="utf-8")
     start = text.index('const SHIM: &str = r#"') + len('const SHIM: &str = r#"')
     end = text.index('"#;', start)
-    body = text[start:end]
-    # `ui_text` names the `&str` type through a placeholder that the real
-    # pipeline fills with the front end's own type name, and its body reads a
-    # field of it. Nothing here draws a window, so the whole function goes.
-    start_ui = body.index("unsafe fn ui_text(")
-    end_ui = body.index("\n}\n", start_ui) + 3
-    return body[:start_ui] + body[end_ui:]
+    return (
+        text[start:end]
+        .replace("__REF_STR__", "&'static str")
+        .replace("__RUN_TEXT__", "{ s.as_bytes() }")
+    )
 
 
-def build(program: str, out: pathlib.Path) -> None:
+def build(program: str, out: pathlib.Path, main: str | None = None) -> None:
+    tail = DEFAULT_MAIN if main is None else main
     source = (
         "use std::mem::MaybeUninit;\nuse std::io::Write as _;\n"
         + shim()
         + "\n"
         + program
-        + "\nfn main() { std::process::exit(rattle_main() as i32); }\n"
+        + "\n"
+        + tail
+        + "\n"
     )
     out.write_text(source, encoding="utf-8", newline="\n")
     result = subprocess.run([RUSTC, "-O", str(out), "-o", str(out.with_suffix(".exe"))],
@@ -41,6 +95,34 @@ def build(program: str, out: pathlib.Path) -> None:
     if result.returncode != 0:
         print(result.stderr[:2000])
         raise SystemExit("rustc failed")
+
+
+def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
+    """Draw one frame from `state` and count the controls it pushes."""
+    harness = (
+        COUNTER
+        + "\nfn main() {\n"
+        + f"    let state = {state};\n"
+        + "    let _ = view(state);\n"
+        + "    let bytes = ui_take();\n"
+        + "    let mut kinds = [0usize; 10];\n"
+        + "    tally(&bytes, &mut kinds);\n"
+        + '    println!("{} {} {} {} {} {} {} {} {}", kinds[0], kinds[1], kinds[2], kinds[3],'
+        + " kinds[4], kinds[5], kinds[6], kinds[7], kinds[8]);\n"
+        + "}\n"
+    )
+    #  is added only where it is missing, so tally can be called twice on
+    # the same program without producing `pub pub fn`.
+    for name in ("view", "on_click", "ui_take", "ui_clear", "start"):
+        program = program.replace(f"fn {name} (", f"pub fn {name} (")
+        program = program.replace(f"pub pub fn {name} (", f"pub fn {name} (")
+    build(program, out, main=harness)
+    done = subprocess.run([str(out.with_suffix(".exe"))], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    if done.returncode != 0:
+        raise SystemExit(f"{out.name} failed: {done.stderr[:300]}")
+    numbers = [int(x) for x in done.stdout.split()]
+    return dict(zip(KINDS, numbers))
 
 
 if __name__ == "__main__":

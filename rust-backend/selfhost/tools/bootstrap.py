@@ -190,6 +190,10 @@ def main() -> None:
     for line in done.stdout.strip().splitlines():
         print("  " + line.strip())
 
+    done = run([sys.executable, str(HERE / "guienv.py")])
+    for line in done.stdout.strip().splitlines():
+        print("  " + line.strip())
+
     done = run([sys.executable, str(HERE / "games.py")])
     for line in done.stdout.strip().splitlines():
         print("  " + line.strip())

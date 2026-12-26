@@ -1,0 +1,118 @@
+use alloc::sys;
+use ui::ui;
+
+// 工作台：一个用 Rattle 写的 GuiEnv。
+//
+// 左边是条目，选中一项，按运行，输出显示在下面。跟 Rust 那版
+// （GuiEnv/）的区别是布局：控件流是线性的，没有分栏，所以条目和说明
+// 上下排列。向听器不在这里 —— 那是 TestDemos/mahjong 的事。
+//
+// 状态：state[0] 是选中的条目（0 表示没选），state[1] 是运行过哪个
+// （0 表示没运行过）。
+
+const ENTRIES: u32 = 9u32;
+
+fn label(i: u32) -> &str {
+  if i == 0u32 { "Rattle —— 语言本身" }
+  else if i == 1u32 { "AnTT —— 前端与证明助手" }
+  else if i == 2u32 { "rust-backend —— MIR 到 Rust 的转译器" }
+  else if i == 3u32 { "MIR 语料（run_tests.py）" }
+  else if i == 4u32 { "五道门（verify.py）" }
+  else if i == 5u32 { "特性矩阵（matrix/run.py）" }
+  else if i == 6u32 { "自举编译器（bootstrap.py）" }
+  else if i == 7u32 { "麻将（build + crosscheck）" }
+  else { "象棋与国际象棋（build）" }
+}
+
+fn detail(i: u32) -> &str {
+  if i == 0u32 { "Rattle/ —— 上游子树加本地修复" }
+  else if i == 1u32 { "AnTT/ —— 上游子树加 Windows 移植" }
+  else if i == 2u32 { "rust-backend/ —— src/Rust.antt 是 MIR 到 Rust 的打印器" }
+  else if i == 3u32 { "16 个手写 MIR 程序，一次发射，编译，运行，比对" }
+  else if i == 4u32 { "9 个程序过五道门：前端、rustc、Miri、unsafe 计数、期望值" }
+  else if i == 5u32 { "38 个特性用例，一个特性一个" }
+  else if i == 6u32 { "compiler.rt 编自己，三代逐字节相同" }
+  else if i == 7u32 { "日麻向听检测器，23 手对拍" }
+  else { "中国象棋与国际象棋，带电脑对手" }
+}
+
+fn command(i: u32) -> &str {
+  if i == 3u32 { "cd rust-backend && python run_tests.py" }
+  else if i == 4u32 { "cd rust-backend && python verify.py" }
+  else if i == 5u32 { "cd rust-backend/matrix && python run.py" }
+  else if i == 6u32 { "cd rust-backend/selfhost/tools && python bootstrap.py" }
+  else if i == 7u32 { "cd TestDemos/mahjong && python build.py && python checks/crosscheck.py" }
+  else if i == 8u32 { "cd TestDemos/games && python build.py" }
+  else { "" }
+}
+
+fn runnable(i: u32) -> bool {
+  i >= 3u32
+}
+
+fn main() -> u8 { 0u8 }
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  let sel = state[0];
+  let ran = state[1];
+  ui::heading("工作台");
+  ui::text("选一项，按运行。");
+  let mut i = 0u32;
+  while i < ENTRIES {
+    let mark = if sel == i + 1u32 { "* " } else { "  " };
+    let name = label(i);
+    // 名字前面加一个星号表示选中。不能拼字符串，所以选中时另给一个。
+    if sel == i + 1u32 {
+      ui::button("=> 选中", i + 1u32);
+    } else {
+      ui::button(name, i + 1u32);
+    };
+    i = i + 1u32;
+  };
+  if sel > 0u32 {
+    ui::heading(label(sel - 1u32));
+    ui::text(detail(sel - 1u32));
+    if runnable(sel - 1u32) {
+      ui::button("运行", 100u32);
+    } else {
+      ui::text("这一项没有可运行的命令。");
+    };
+  } else {
+    ui::text("上面选一项。");
+  };
+  if ran > 0u32 {
+    ui::heading("输出");
+    let n = unsafe { sys::run_lines() };
+    // 只留最后 14 行，否则窗口会被刷满。
+    let start = if n > 14usize { n - 14usize } else { 0usize };
+    let mut k = start;
+    while k < n {
+      unsafe { sys::run_push(k) };
+      k = k + 1usize;
+    };
+  };
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  if id == 100u32 {
+    let sel = state[0];
+    if sel > 0u32 && runnable(sel - 1u32) {
+      let c = command(sel - 1u32);
+      unsafe { sys::run(c) };
+      return put2(state, 1u32, sel);
+    };
+    return state;
+  };
+  if id >= 1u32 && id <= ENTRIES {
+    return put2(state, 0u32, id);
+  };
+  state
+}
+
+// state 是 [u32; 16]，直接按下标写。
+fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  t[(i as usize)] = v;
+  t
+}
