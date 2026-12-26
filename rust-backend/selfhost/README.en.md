@@ -2,9 +2,17 @@
 
 English. The Chinese original is [`README.md`](README.md).
 
-`compiler.rt` is a Rattle compiler written in Rattle. `rattlec` compiles it into a
-native binary, that binary compiles `compiler.rt` again, and every generation after
-that produces the same Rust, byte for byte.
+`compiler.rt` is a Rattle compiler written in Rattle. It emits a **native binary**:
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+It writes the complete `.rs` itself (shim, program, wrapper) and runs rustc. No
+Python in between.
+
+`rattlec` compiles it into a native binary, that binary compiles `compiler.rt`
+again, and every generation after that produces the same Rust, byte for byte.
 
 That is the whole claim, and it is checked rather than asserted. `tools/bootstrap.py`
 runs everything below in one command.

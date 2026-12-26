@@ -1,7 +1,15 @@
 # 自举：一个用 Rattle 写的编译器
 
-`compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。`rattlec` 把它编成原生程序，那个
-程序再编 `compiler.rt`，之后每一代产出的 Rust 都**逐字节相同**。
+`compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。它**直接产出原生二进制**：
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+它自己写完整的 `.rs`（shim + 程序 + wrapper），自己调 rustc。不经过 Python。
+
+`rattlec` 把它编成原生程序，那个程序再编 `compiler.rt`，之后每一代产出的 Rust
+都**逐字节相同**。
 
 这个结论是检查出来的，不是声称的。`tools/bootstrap.py` 一条命令跑完全部内容。
 

@@ -40,14 +40,26 @@ def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
     Both now take a file and produce a binary. The compiler reads the source
     itself and hands rustc a complete file, so no wrapper is needed here.
     """
+    # Absolute, and with forward slashes: the compiler hands the path to ,
+    # and a backslash is an escape there.  arrived as .
+    out = out.resolve()
     rs = out.with_suffix(".rs")
+    rs_text = rs.as_posix()
+    out_text = out.as_posix()
     if driver == RATTLEC:
         done = run([driver, source, "-o", out])
     else:
-        done = run([driver, source, "-o", rs,
-                    f"rustc -O {rs} -o {out}"])
+        done = run([driver, source, "-o", rs_text,
+                    f"rustc -O {rs_text} -o {out_text}"])
     if done.returncode != 0:
         raise SystemExit(f"{driver.name} failed on {source.name}:\n{done.stdout}{done.stderr}")
+    # The compiler runs rustc through `run_arg`, which reports nothing about how
+    # the command fared, so a rustc that failed still leaves the exit code at 0.
+    # The product is what matters: check it is there.
+    if not out.exists():
+        raise SystemExit(
+            f"{driver.name} did not produce {out.name} from {source.name} -- "
+            "the command it ran was " + (done.args[4] if len(done.args) > 4 else "unknown"))
 
 
 def check_expr(exe: pathlib.Path) -> None:
@@ -160,12 +172,18 @@ def main() -> None:
     compile_with(stage0, compiler_rt, stage1)
     print("stage 1  compiler.exe   -> self.exe")
 
+    # Stage 2: both compilers turn compiler.rt into Rust. The files are compared
+    # rather than the binaries, because the binaries differ only in the shim they
+    # were built against. `-o out.rs` alone makes the compiler write the Rust and
+    # stop, which is what a comparison wants.
     again = BUILD / "again.rs"
     first = BUILD / "first.rs"
     for driver, out in ((stage1, again), (stage0, first)):
         done = run([driver, compiler_rt, "-o", out])
         if done.returncode != 0:
             raise SystemExit(f"{driver.name} failed: {done.stdout}{done.stderr}")
+        if not out.exists():
+            raise SystemExit(f"{driver.name} wrote no {out.name}")
     if again.read_text(encoding="utf-8") != first.read_text(encoding="utf-8"):
         raise SystemExit("stage 2 differs from stage 1: the compiler is not a fixed point")
     print("stage 2  self.exe       -> identical output (fixed point)")
