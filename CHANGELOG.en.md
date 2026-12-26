@@ -658,7 +658,84 @@ Three of the four failed **silently**: no error, just slightly less than asked
 for. Those can only be found by output that is shorter than expected, or a count
 that does not match. All four now say so.
 
-## 15. Unresolved
+## 15. The compiler emits a native binary
+
+**Before**: the compiler printed Rust to stdout, and `tools/wrap.py` read it, added
+the shim and the wrapper, and ran `rustc`. One Python step in the chain.
+
+**Now**:
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+The compiler writes the complete `.rs` itself (shim, program, and the wrapper that
+turns `rattle_main`'s return value into an exit code), runs `rustc`, and produces a
+**native binary**.
+
+Checked: `compiler.exe expr.rt -o /tmp/k1.rs "rustc -O /tmp/k1.rs -o /tmp/k1.exe"`
+gives a 137216-byte exe that prints `fn main(){std::process::exit((2+3*4) as i32)}`
+for `2+3*4`. The self-compiled one, `compiler.exe compiler.rt`, gives 294912 bytes.
+
+### The seven system calls this needed
+
+| Name | What it does |
+|---|---|
+| `rattle_open_file(name, create)` | open a file, returns a descriptor |
+| `rattle_close_file(fd)` | close it |
+| `rattle_write_str(fd, s)` | write a whole string |
+| `rattle_redirect_arg(n)` | point fd 1 at `argv[n]` |
+| `rattle_run_arg(n)` | run `argv[n]` |
+| `rattle_load_arg(n)` | read `argv[n]` as a file |
+| `rattle_loaded_len()` / `rattle_loaded_byte(i)` | read the file just loaded |
+
+`write_str` takes a whole string rather than a buffer and a length, because **a
+Rattle program cannot walk a `&str`** — it only knows `RefStr { bytes: *const u8 }`
+and has no indexing. So `emit` hands the shim the whole text at once.
+
+`load_arg` / `loaded_len` / `loaded_byte` are **what makes self-compilation
+possible**: `compiler.rt`'s own source is past the 32767 characters a Windows
+command line holds, so it cannot be passed as an argument and has to be read from a
+file.
+
+### Names, made uniform
+
+The two pipelines mapped `sys::x` differently:
+
+| | `sys::write` | `sys::open_file` |
+|---|---|---|
+| `rattlec` | `write` (a special case) | whatever the attribute says |
+| the self-hosting compiler | `write` (a special case) | `rattle_open_file` (a prefix, always) |
+
+Every new call is **`rattle_x` in both**, and `rattlec`'s attribute says so. That is
+what `rattle_arg_byte` always did, which is why it never had a problem.
+
+### Two real bugs
+
+**`arg_start` read the wrong place.** It walked `src()`, and after `load_arg` `src()`
+reads the **loaded file**, not the argument blob. So `-o` was invisible and everything
+went to stdout. It now walks `arg_byte` directly.
+
+**Backslashes in the path.** `run_arg` hands the command to `sh`, and `sh` treats
+`\` as an escape: `D:\simpletasks\...` arrived as `D:simpletasks...`. The driver
+scripts now use `Path.as_posix()`.
+
+### One side effect: the control-stream parser, unified
+
+`wrap.py`, `games.py` and `gui.py` each had their own code to parse the control
+stream, and **two of the three parsed button and tile wrongly**. Mahjong and the
+boards have no button, so it never showed. All three now go through `wrap.tally`.
+
+### bootstrap.py changed too
+
+`bootstrap.py` now has the compiler produce the binary itself and does not go through
+`wrap.py`. Generations 1, 2 and 3 are still byte-identical — the fixed point did not
+move, the path to it is one step shorter.
+
+`guienv` (the workbench) is in bootstrap now: `guienv run lines=21` shows it really
+ran `run_tests.py` and read the output back.
+
+## 16. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

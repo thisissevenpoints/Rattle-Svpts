@@ -94,9 +94,92 @@ the self-built compiler, on every program here:
 
 其余原样复制，每个 token 后加一个空格。Rust 不在乎空白，够解析即可。
 
-编译器只产出程序本身。给系统调用一个函数体的 shim，和把 `rattle_main` 的返回值变成
-退出码的包装器，由驱动方补 —— 也就是 `tools/wrap.py`。这个分工也正是两条路径可以
-对比的原因。
+编译器自己写完整的文件：shim、程序、把 `rattle_main` 的返回值变成退出码的包装器，
+然后自己调 `rustc`。所以它产出的是**原生二进制**，不是 Rust 文本：
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+`-o` 后面是 `.rs` 的路径，第三个参数是要跑的命令。没有 `-o` 就写 stdout —— 测试
+脚本读的就是这个。
+
+`tools/wrap.py` 现在只服务测试：它给一段 Rust 补上 shim 和包装器再编译，好让
+`games.py`、`gui.py`、`guienv.py` 能拿一段程序去跑。正式路径不经过它。
+
+## 系统调用
+
+程序能用的就这些。名字在 shim 里（`rattlec/src/main.rs` 的 `SHIM`），
+在 `Rattle/reference/src/Encoding/Lang.antt` 的白名单里登记。
+
+**参数**
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_args()` | 参数块的地址 |
+| `rattle_arg_byte(i)` | 参数块的第 i 字节（`argv[0]`、NUL、`argv[1]`……） |
+
+**文件**
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_open_file(name, create)` | 开文件，返回 fd（3 以上） |
+| `rattle_close_file(fd)` | 关文件 |
+| `rattle_write_str(fd, s)` | 写整个字符串 |
+| `rattle_redirect_stdout(name)` | 把 stdout 指向一个文件 |
+| `rattle_redirect_arg(n)` | 把 fd 1 指向 `argv[n]` |
+| `write(fd, buf, len)` | 裸写 |
+| `read(fd, buf, len)` | 裸读 |
+
+**命令**
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_run(cmd)` | 跑一条命令，输出进控件流 |
+| `rattle_run_arg(n)` | 把 `argv[n]` 当命令跑 |
+| `rattle_run_lines()` | 输出有多少行 |
+| `rattle_run_push(i)` | 把第 i 行推进控件流 |
+
+**从文件读源码**
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_load_arg(n)` | 把 `argv[n]` 当文件读进来 |
+| `rattle_loaded_len()` | 加载了多少字节 |
+| `rattle_loaded_byte(i)` | 第 i 字节 |
+
+**界面**
+
+| 名字 | 作用 |
+|---|---|
+| `ui_push(byte)` | 往控件流推一个字节 |
+| `ui_text(s)` | 推一段文本 |
+
+**麻将**
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_count(tile)` | 数某种牌有几张 |
+| `rattle_kongs()` | 杠数 |
+
+`rattle_write_str` 收整个字符串而不是缓冲区和长度，因为 **Rattle 程序不能遍历
+`&str`** —— 它只知道 `RefStr { bytes: *const u8 }`，走不了下标。所以 `emit` 把整段
+文本一次交给 shim。
+
+`load_arg` / `loaded_len` / `loaded_byte` 是**自举的前提**：`compiler.rt` 的源码超过
+Windows 命令行 32767 字符上限，传不进来，只能从文件读。
+
+## 两条管线的命名
+
+`sys::x` 在两条管线里映射成不同的名字，这是历史遗留：
+
+| | `sys::write` | `sys::open_file` |
+|---|---|---|
+| `rattlec` | `write`（特例） | 属性里写什么就是什么 |
+| 自举编译器 | `write`（特例） | `rattle_open_file`（统一加前缀） |
+
+新加的调用**两边都叫 `rattle_x`**，`rattlec` 的属性也这么写。这是跟
+`rattle_arg_byte` 学的 —— 它一开始就这么叫，所以从来没出过问题。
 
 ## 分词器
 

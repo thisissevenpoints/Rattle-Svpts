@@ -104,10 +104,99 @@ what differs:
 Everything else is copied one token at a time with a space after each. Rust does
 not care about the spacing, so that is enough to make it parse.
 
-The compiler emits the program on its own. The shim that gives the system calls a
-body, and the wrapper that turns `rattle_main`'s return value into an exit code,
-are added by whoever drives it — `tools/wrap.py` — which is also what makes the two
-paths comparable.
+The compiler writes the whole file itself: the shim, the program, and the wrapper
+that turns `rattle_main`'s return value into an exit code. Then it runs `rustc`.
+So it emits a **native binary**, not Rust text:
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+`-o` takes the path of the `.rs`; the third argument is the command to run.
+Without `-o` the program goes to standard output, which is what the test
+harnesses read.
+
+`tools/wrap.py` now serves only the tests: it adds the shim and the wrapper to a
+piece of Rust and builds it, so `games.py`, `gui.py` and `guienv.py` can run a
+program. The real path does not go through it.
+
+## System calls
+
+These are all a program has. The names live in the shim (`SHIM` in
+`rattlec/src/main.rs`) and are registered in the whitelist in
+`Rattle/reference/src/Encoding/Lang.antt`.
+
+**Arguments**
+
+| Name | What it does |
+|---|---|
+| `rattle_args()` | address of the argument blob |
+| `rattle_arg_byte(i)` | byte `i` of it (`argv[0]`, NUL, `argv[1]`, ...) |
+
+**Files**
+
+| Name | What it does |
+|---|---|
+| `rattle_open_file(name, create)` | open a file, returns a descriptor (3 and up) |
+| `rattle_close_file(fd)` | close it |
+| `rattle_write_str(fd, s)` | write a whole string |
+| `rattle_redirect_stdout(name)` | point stdout at a file |
+| `rattle_redirect_arg(n)` | point fd 1 at `argv[n]` |
+| `write(fd, buf, len)` | plain write |
+| `read(fd, buf, len)` | plain read |
+
+**Commands**
+
+| Name | What it does |
+|---|---|
+| `rattle_run(cmd)` | run a command, its output into the control stream |
+| `rattle_run_arg(n)` | run `argv[n]` as a command |
+| `rattle_run_lines()` | how many lines came back |
+| `rattle_run_push(i)` | push line `i` into the control stream |
+
+**Reading source from a file**
+
+| Name | What it does |
+|---|---|
+| `rattle_load_arg(n)` | read `argv[n]` as a file |
+| `rattle_loaded_len()` | how many bytes were loaded |
+| `rattle_loaded_byte(i)` | byte `i` |
+
+**Interface**
+
+| Name | What it does |
+|---|---|
+| `ui_push(byte)` | push one byte into the control stream |
+| `ui_text(s)` | push a run of text |
+
+**Mahjong**
+
+| Name | What it does |
+|---|---|
+| `rattle_count(tile)` | count how many of a tile |
+| `rattle_kongs()` | the number of kongs |
+
+`rattle_write_str` takes a whole string rather than a buffer and a length, because
+**a Rattle program cannot walk a `&str`** — it only knows
+`RefStr { bytes: *const u8 }` and has no indexing. So `emit` hands the shim the
+whole text at once.
+
+`load_arg` / `loaded_len` / `loaded_byte` are **what makes self-compilation
+possible**: `compiler.rt`'s own source is past the 32767 characters a Windows
+command line holds, so it cannot be passed as an argument and has to be read from
+a file.
+
+## How the two pipelines name things
+
+`sys::x` maps to a different name in each pipeline, and that is historical:
+
+| | `sys::write` | `sys::open_file` |
+|---|---|---|
+| `rattlec` | `write` (a special case) | whatever the attribute says |
+| the self-hosting compiler | `write` (a special case) | `rattle_open_file` (a prefix, always) |
+
+Every new call is **`rattle_x` in both**, and `rattlec`'s attribute says so. That
+is what `rattle_arg_byte` always did, which is why it never had a problem.
 
 ## The tokenizer
 
@@ -218,7 +307,11 @@ must print on its first line.
 
 `tools/bootstrap.py` — everything above, in one command.
 
-`tools/wrap.py` — adds the shim and the wrapper, then builds with `rustc`.
+`tools/wrap.py` — adds the shim and the wrapper to a piece of Rust and builds it.
+Only the tests use it now; the compiler writes its own file.
+
+`tools/gen_shim.py` — writes the shim into `compiler.rt` as a string literal, so the
+compiler carries it.
 
 `tools/compare.py` — builds and runs both paths' programs over ten expressions and
 compares the exit codes.

@@ -64,7 +64,13 @@ rattlec.exe input.rt -o output.exe
 
 ## `selfhost/`：一个用 Rattle 写的编译器
 
-`selfhost/compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。`rattlec` 编译它，它编译它
+`selfhost/compiler.rt` 是一个用 Rattle 写的 Rattle 编译器。它**直接产出原生二进制**：
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+自己写完整的 `.rs`（shim + 程序 + wrapper），自己调 rustc。`rattlec` 编译它，它编译它
 自己，之后每一代产出的 Rust 都逐字节相同。`tools/bootstrap.py` 一条命令检查全部。
 
 ```powershell

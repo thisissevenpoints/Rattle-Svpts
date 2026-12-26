@@ -20,6 +20,7 @@ top-level README):
 ```powershell
 cd TestDemos\mahjong; python build.py     # with rattlec
 cd TestDemos\games;   python build.py     # with the self-hosting compiler
+cd TestDemos\guienv;  python build.py     # with the self-hosting compiler
 ```
 
 `mahjong` goes through `rattlec` (148 lines, which fits under `antt nf`'s 1 MiB ceiling). `games`

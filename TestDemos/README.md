@@ -20,6 +20,7 @@
 ```powershell
 cd TestDemos\mahjong; python build.py     # 用 rattlec
 cd TestDemos\games;   python build.py     # 用自举编译器
+cd TestDemos\guienv;  python build.py     # 用自举编译器
 ```
 
 `mahjong` 走 `rattlec`（148 行，`antt nf` 的 1 MiB 上限装得下）。`games` 走自举

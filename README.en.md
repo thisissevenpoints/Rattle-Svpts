@@ -72,8 +72,9 @@ the output (the AnTT project, the generated Rust), with mount paths written as a
 
 ## The self-hosting compiler
 
-`rust-backend/selfhost/` holds `compiler.rt`, a Rattle compiler written in Rattle that compiles
-itself and every generation after the first produces byte-identical Rust. Its documentation is
+`rust-backend/selfhost/` holds `compiler.rt`, a Rattle compiler written in Rattle. It emits a
+native binary directly — it writes the complete `.rs` and runs rustc itself, no Python — and it
+compiles itself, every generation after the first producing byte-identical Rust. Its documentation is
 [`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md)
 ([English](rust-backend/selfhost/README.en.md)).
 

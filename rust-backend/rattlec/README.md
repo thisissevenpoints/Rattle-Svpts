@@ -16,8 +16,15 @@
 ## 它带什么
 
 * `template.antt` —— 把程序交给前端的项目，`__SOURCE__` 处放程序。
-* 系统调用的 shim，程序用到 `write`、`read`、`rattle_args` 或 `rattle_arg_byte`
-  时注入。
+* 系统调用的 shim。程序里出现 `write(`、`rattle_args(` 或 `ui_push(` 时注入 ——
+  判断方式是**在生成的 Rust 里搜这几个串**，不是解析调用。
+
+  shim 里有这些：`write`/`read`（裸 I/O）、`rattle_args`/`rattle_arg_byte`（参数）、
+  `ui_push`/`ui_text`（控件流）、`rattle_count`/`rattle_kongs`（麻将）、
+  `rattle_open_file`/`rattle_close_file`/`rattle_write_str`/`rattle_redirect_stdout`/
+  `rattle_redirect_arg`（文件）、`rattle_run`/`rattle_run_arg`/`rattle_run_lines`/
+  `rattle_run_push`（跑命令）、`rattle_load_arg`/`rattle_loaded_len`/
+  `rattle_loaded_byte`（读文件）。
 * 一个调程序自己的 `main` 的 `main`，于是二进制的退出码就是它的答案。
 
 ## 窗口
@@ -43,5 +50,8 @@
 ## 它继承的限制
 
 * 程序必须过前端的检查。
+* `antt nf` 的输出有 1 MiB 上限，而 `all_rust`（整个程序）经常超。所以查
+  `all_rust` 时加 `--whole`，其余查询不加 —— 加了会改变输出格式，`main_id` 那些
+  解析会失败。
 * 指针不能走（`Mir.further` 的边界契约无法为变量下标证明），所以参数按索引读。
 * 真库放不下：前端耗尽 commit 内存，而且 `read_type` 没有宏写的类型的分支。

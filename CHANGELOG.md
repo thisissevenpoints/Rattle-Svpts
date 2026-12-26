@@ -700,7 +700,81 @@ enum 后面还有代码时 `m < n` 成立，于是**每个带 enum 的程序都�
 四次里有三次是**静默截断**：不报错，只是少给你一点。这类问题只能靠
 「输出比预期短」或者「数量对不上」发现。现在四处都会明确说。
 
-## 15. 还没解决的
+## 15. 编译器直接产出二进制
+
+**之前**：编译器把 Rust 打到 stdout，`tools/wrap.py` 读它、补 shim 和包装器、再调
+`rustc`。整条链有一个 Python 环节。
+
+**现在**：
+
+```
+compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
+```
+
+编译器自己写完整的 `.rs`（shim + 程序 + 把 `rattle_main` 的返回值变成退出码的
+包装器），自己调 `rustc`，产出**原生二进制**。
+
+实测：`compiler.exe expr.rt -o /tmp/k1.rs "rustc -O /tmp/k1.rs -o /tmp/k1.exe"` 得到
+137216 字节的 exe，运行 `2+3*4` 输出
+`fn main(){std::process::exit((2+3*4) as i32)}`。自编译产物 `compiler.exe
+compiler.rt` 得到 294912 字节。
+
+### 为此加的七个系统调用
+
+| 名字 | 作用 |
+|---|---|
+| `rattle_open_file(name, create)` | 开文件，返回 fd |
+| `rattle_close_file(fd)` | 关文件 |
+| `rattle_write_str(fd, s)` | 写整个字符串 |
+| `rattle_redirect_arg(n)` | 把 fd 1 指向 `argv[n]` |
+| `rattle_run_arg(n)` | 执行 `argv[n]` |
+| `rattle_load_arg(n)` | 把 `argv[n]` 当文件读进来 |
+| `rattle_loaded_len()` / `rattle_loaded_byte(i)` | 读刚加载的文件 |
+
+`write_str` 收整个字符串而不是缓冲区和长度，因为 **Rattle 程序不能遍历 `&str`** ——
+它只知道 `RefStr { bytes: *const u8 }`，走不了下标。所以 `emit` 把整段文本一次交给
+shim。
+
+`load_arg` / `loaded_len` / `loaded_byte` 是**自举的前提**：`compiler.rt` 的源码超过
+Windows 命令行 32767 字符上限，传不进来，只能从文件读。
+
+### 命名统一
+
+两条管线对 `sys::x` 的映射本来不一样：
+
+| | `sys::write` | `sys::open_file` |
+|---|---|---|
+| `rattlec` | `write`（特例） | 属性里写什么就是什么 |
+| 自举编译器 | `write`（特例） | `rattle_open_file`（统一加前缀） |
+
+新加的调用**两边都叫 `rattle_x`**，`rattlec` 的属性也这么写。这是跟
+`rattle_arg_byte` 学的 —— 它一开始就这么叫，所以从来没出过问题。
+
+### 两个真 bug
+
+**`arg_start` 读错地方。** 它用 `src()` 扫参数块，而 `src()` 在 `load_arg` 之后读的是
+**已加载的文件**，不是参数块。所以 `-o` 完全看不见，一切输出到 stdout。改成
+`arg_byte` 直接扫。
+
+**路径里的反斜杠。** `run_arg` 把命令交给 `sh`，而 `sh` 把 `\` 当转义：
+`D:\simpletasks\...` 到了那里成了 `D:simpletasks...`。驱动脚本改用
+`Path.as_posix()`。
+
+### 一个副作用：控件流解析器统一
+
+`wrap.py`、`games.py`、`gui.py` 各自有一份解析控件流的代码，**其中两份对 button 和
+tile 的解析是错的**。麻将和棋盘没有 button，所以从没暴露。现在统一成 `wrap.tally`，
+三处都走它。
+
+### bootstrap 也改了
+
+`bootstrap.py` 现在让编译器直接产出二进制，不再经过 `wrap.py`。`gen 1/2/3` 依然逐字节
+相同 —— 定点没有变，只是到达它的路径短了一环。
+
+`guienv`（工作台）也进了 bootstrap：`guienv run lines=21` 证明它真的执行了
+`run_tests.py` 并读回输出。
+
+## 16. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

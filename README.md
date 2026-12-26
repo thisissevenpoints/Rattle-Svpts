@@ -67,8 +67,9 @@ rattlec.exe input.rt -o output.exe
 
 ## 自举编译器
 
-`rust-backend/selfhost/` 里是 `compiler.rt`：一个用 Rattle 写的 Rattle 编译器。它能编译
-自己，而且第一代之后每一代产出的 Rust 都逐字节相同。文档在
+`rust-backend/selfhost/` 里是 `compiler.rt`：一个用 Rattle 写的 Rattle 编译器。它直接产出
+原生二进制（自己写完整的 `.rs`、自己调 rustc，不经过 Python），能编译自己，而且第一代之后
+每一代产出的 Rust 都逐字节相同。文档在
 [`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md)
 （[英文](rust-backend/selfhost/README.en.md)）。
 
