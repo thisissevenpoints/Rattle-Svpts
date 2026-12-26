@@ -23,14 +23,121 @@ const TEMPLATE: &str = include_str!("../template.antt");
 /// not carry the Windows CRT's `_write`. The emitted code calls one name, and
 /// this shim gives it to them over the standard library.
 const SHIM: &str = r#"
+// Descriptors 0, 1 and 2 are stdin, stdout and stderr. Anything above them is a
+// file the program opened, kept here. A program that is going to write a file
+// needs them: the compiler writes the Rust it emits and then hands it to rustc.
+static mut FILES: Vec<Option<std::fs::File>> = Vec::new();
+
+unsafe fn rattle_open_file(name: __REF_STR__, create: u32) -> u32 {
+    while FILES.len() < 3 { FILES.push(None); }
+    let text = std::str::from_utf8(run_bytes(name)).unwrap_or("");
+    let opened = if create == 1 {
+        std::fs::File::create(text)
+    } else {
+        std::fs::File::open(text)
+    };
+    match opened {
+        Ok(f) => { FILES.push(Some(f)); (FILES.len() - 1) as u32 }
+        Err(_) => 0,
+    }
+}
+
+unsafe fn rattle_close_file(fd: u32) {
+    let i = fd as usize;
+    if i < FILES.len() { FILES[i] = None; }
+}
+
+// When this is set, descriptor 1 goes here instead of the terminal. A program
+// that is going to hand a file to rustc writes it the same way it would print,
+// which is what lets the compiler emit without a separate code path.
+static mut REDIRECT: Option<std::fs::File> = None;
+
+// Where argument n begins. Argument 0 is the program's own name.
+unsafe fn arg_at(n: usize) -> *const u8 {
+    let v = rattle_args();
+    let mut i = 0usize;
+    let mut k = 0usize;
+    while i < n {
+        while *v.add(k) != 0 { k += 1; }
+        k += 1;
+        i += 1;
+    }
+    v.add(k)
+}
+
+unsafe fn rattle_redirect_arg(n: usize) -> u32 {
+    let p = arg_at(n);
+    let mut len = 0usize;
+    while *p.add(len) != 0 { len += 1; }
+    let text = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or("");
+    match std::fs::File::create(text) {
+        Ok(f) => { REDIRECT = Some(f); 1 }
+        Err(_) => 0,
+    }
+}
+
+unsafe fn rattle_run_arg(n: usize) {
+    let p = arg_at(n);
+    let mut len = 0usize;
+    while *p.add(len) != 0 { len += 1; }
+    let text = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or("");
+    let out = std::process::Command::new("sh")
+        .current_dir(repo_root())
+        .args(["-c", text])
+        .output();
+    RUN_LINES.clear();
+    match out {
+        Ok(o) => {
+            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
+            s.push_str(&String::from_utf8_lossy(&o.stderr));
+            for line in s.lines() {
+                RUN_LINES.push(Box::leak(line.to_string().into_boxed_str()));
+            }
+        }
+        Err(e) => RUN_LINES.push(Box::leak(format!("cannot run {text}: {e}").into_boxed_str())),
+    }
+    if RUN_LINES.is_empty() {
+        RUN_LINES.push(Box::leak(String::new().into_boxed_str()));
+    }
+}
+
+unsafe fn rattle_redirect_stdout(name: __REF_STR__) -> u32 {
+    let text = std::str::from_utf8(run_bytes(name)).unwrap_or("");
+    match std::fs::File::create(text) {
+        Ok(f) => { REDIRECT = Some(f); 1 }
+        Err(_) => 0,
+    }
+}
+
 unsafe fn write(fd: u32, buf: *const u8, len: usize) -> isize {
     let bytes = std::slice::from_raw_parts(buf, len);
+    if fd == 1 {
+        if let Some(f) = &mut REDIRECT {
+            return match f.write_all(bytes) { Ok(()) => len as isize, Err(_) => -1 };
+        }
+    }
+    if fd >= 3 {
+        let i = fd as usize;
+        if i < FILES.len() {
+            if let Some(f) = &mut FILES[i] {
+                return match f.write_all(bytes) { Ok(()) => len as isize, Err(_) => -1 };
+            }
+        }
+        return -1;
+    }
     let result = match fd {
         1 => std::io::Write::write_all(&mut std::io::stdout(), bytes),
         2 => std::io::Write::write_all(&mut std::io::stderr(), bytes),
         _ => return -1,
     };
     match result { Ok(()) => len as isize, Err(_) => -1 }
+}
+
+// Writes a whole string to a descriptor. A Rattle program cannot walk a &str,
+// so a program that wants to write a literal has to hand it over whole.
+unsafe fn rattle_write_str(fd: u32, s: __REF_STR__) {
+    let b = run_bytes(s);
+    write(fd, b.as_ptr(), b.len());
 }
 unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
     if fd != 0 { return -1; }
@@ -40,6 +147,30 @@ unsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {
         Err(_) => -1,
     }
 }
+// A whole file, read into memory. A program that is going to compile a file has
+// to be able to read one: a compiler's own source is far too long to pass as a
+// command-line argument, and Windows caps an argument list at 32767 characters.
+static mut LOADED: Option<Vec<u8>> = None;
+
+unsafe fn rattle_load_arg(n: usize) -> usize {
+    let p = arg_at(n);
+    let mut len = 0usize;
+    while *p.add(len) != 0 { len += 1; }
+    let name = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or("");
+    match std::fs::read(name) {
+        Ok(bytes) => { let size = bytes.len(); LOADED = Some(bytes); size }
+        Err(_) => { LOADED = None; 0 }
+    }
+}
+
+unsafe fn rattle_loaded_len() -> usize {
+    match &LOADED { Some(b) => b.len(), None => 0 }
+}
+
+unsafe fn rattle_loaded_byte(i: usize) -> u8 {
+    match &LOADED { Some(b) => if i < b.len() { b[i] } else { 0 }, None => 0 }
+}
+
 unsafe fn rattle_args() -> *mut u8 {
     // Grown to whatever the arguments are, like `rattle_arg_byte` below. It used
     // to be a fixed 4096 bytes, silently cut short past that.

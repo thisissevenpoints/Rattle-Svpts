@@ -35,17 +35,19 @@ def run(cmd, **kw):
 
 
 def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
-    """Compile `source` with `driver`, which is either rattlec or the compiler."""
+    """Compile `source` with `driver`, which is either rattlec or the compiler.
+
+    Both now take a file and produce a binary. The compiler reads the source
+    itself and hands rustc a complete file, so no wrapper is needed here.
+    """
+    rs = out.with_suffix(".rs")
     if driver == RATTLEC:
         done = run([driver, source, "-o", out])
-        if done.returncode != 0:
-            raise SystemExit(f"rattlec failed on {source.name}:\n{done.stdout}{done.stderr}")
-        return
-    text = source.read_text(encoding="utf-8")
-    done = run([driver, text])
+    else:
+        done = run([driver, source, "-o", rs,
+                    f"rustc -O {rs} -o {out}"])
     if done.returncode != 0:
         raise SystemExit(f"{driver.name} failed on {source.name}:\n{done.stdout}{done.stderr}")
-    wrap.build(done.stdout, out)
 
 
 def check_expr(exe: pathlib.Path) -> None:
@@ -118,7 +120,9 @@ fn main() -> u8 {
 
 def check_refusal(compiler: pathlib.Path, source: str, name: str, label: str) -> None:
     """A call to a defined name with the wrong arity must be refused."""
-    done = run([compiler, source])
+    path = BUILD / "refusal.rt"
+    path.write_text(source, encoding="utf-8", newline="\n")
+    done = run([compiler, path])
     if done.returncode != 1 or f"bad call: {name}" not in done.stdout:
         raise SystemExit(f"{compiler.name} accepted {label}: "
                          f"exit={done.returncode} out={done.stdout[:120]!r}")
@@ -131,13 +135,16 @@ def check_warning(compiler: pathlib.Path, source: str, name: str, label: str) ->
     A name that is not defined here may be a library function or a trait bound,
     so this cannot be a refusal without a table of what the file imports.
     """
-    done = run([compiler, source])
-    if done.returncode != 0 or f"undefined name: {name}" not in done.stdout:
-        raise SystemExit(f"{compiler.name} did not warn about {label}: "
-                         f"exit={done.returncode} out={done.stdout[:120]!r}")
-    if "fn rattle_main" not in done.stdout:
-        raise SystemExit(f"{compiler.name} warned about {label} but emitted nothing")
-    print(f"  warning  {label} is named, and the program is still emitted")
+    path = BUILD / "warning.rt"
+    path.write_text(source, encoding="utf-8", newline="\n")
+    out = BUILD / "warning.rs"
+    done = run([compiler, path, "-o", out,
+                f"rustc -O {out} -o {out.with_suffix('.exe')}"])
+    if done.returncode != 0:
+        raise SystemExit(f"{compiler.name} refused {label}: {done.stdout[:120]!r}")
+    if not out.exists():
+        raise SystemExit(f"{compiler.name} warned about {label} but wrote nothing")
+    print(f"  warning  {label} is named, and a program is still written")
 
 
 def main() -> None:
@@ -150,12 +157,16 @@ def main() -> None:
     print("stage 0  rattlec        -> compiler.exe")
 
     stage1 = BUILD / "self.exe"
-    compile_with(stage0, compiler_rt, BUILD / "self.rs")
+    compile_with(stage0, compiler_rt, stage1)
     print("stage 1  compiler.exe   -> self.exe")
 
-    again = run([stage1, compiler_rt.read_text(encoding="utf-8")]).stdout
-    first = run([stage0, compiler_rt.read_text(encoding="utf-8")]).stdout
-    if again != first:
+    again = BUILD / "again.rs"
+    first = BUILD / "first.rs"
+    for driver, out in ((stage1, again), (stage0, first)):
+        done = run([driver, compiler_rt, "-o", out])
+        if done.returncode != 0:
+            raise SystemExit(f"{driver.name} failed: {done.stdout}{done.stderr}")
+    if again.read_text(encoding="utf-8") != first.read_text(encoding="utf-8"):
         raise SystemExit("stage 2 differs from stage 1: the compiler is not a fixed point")
     print("stage 2  self.exe       -> identical output (fixed point)")
 

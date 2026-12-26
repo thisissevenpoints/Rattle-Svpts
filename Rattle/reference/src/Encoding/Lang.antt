@@ -111,7 +111,7 @@ intrinsics =
         -- the window's control stream, which the shell reads
         "ui_push", "ui_text",
         -- running a command, so a program can drive the suites
-        "rattle_run", "rattle_run_lines", "rattle_run_push" ]
+        "rattle_run", "rattle_run_lines", "rattle_run_push", "rattle_open_file", "rattle_close_file", "rattle_write_str", "rattle_redirect_stdout", "rattle_redirect_arg", "rattle_run_arg", "rattle_load_arg", "rattle_loaded_len", "rattle_loaded_byte" ]
 
 abbrev pub intrinsic_of : Item → Option Intrinsic
 intrinsic_of it =

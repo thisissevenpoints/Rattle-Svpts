@@ -28,6 +28,26 @@ const NAMES: usize = 1024usize;
 // main's return value into an exit code are added by whoever drives the
 // compiler, which is also how the two paths are compared.
 
+// The shim, as a string. The compiler writes it out ahead of the program, so
+// that whoever runs rustc gets a complete file. It is generated from the real
+// shim in rattlec/src/main.rs; tools/gen_shim.py does it, so the two cannot
+// drift apart.
+const WRAPPER_TEXT: &str = "fn main() { std::process::exit(rattle_main() as i32); }";
+
+// The shim, as a string. The compiler writes it out ahead of the program, so
+// that whoever runs rustc gets a complete file. It is generated from the real
+// shim in rattlec/src/main.rs; tools/gen_shim.py does it, so the two cannot
+// drift apart.
+// The shim, as a string. The compiler writes it out ahead of the program, so
+// that whoever runs rustc gets a complete file. It is generated from the real
+// shim in rattlec/src/main.rs; tools/gen_shim.py does it, so the two cannot
+// drift apart.
+// The shim, as a string. The compiler writes it out ahead of the program, so
+// that whoever runs rustc gets a complete file. It is generated from the real
+// shim in rattlec/src/main.rs; tools/gen_shim.py does it, so the two cannot
+// drift apart.
+const SHIM_TEXT: &str = "use std::mem::MaybeUninit;\nuse std::io::Write as _;\n\n// Descriptors 0, 1 and 2 are stdin, stdout and stderr. Anything above them is a\n// file the program opened, kept here. A program that is going to write a file\n// needs them: the compiler writes the Rust it emits and then hands it to rustc.\nstatic mut FILES: Vec<Option<std::fs::File>> = Vec::new();\n\nunsafe fn rattle_open_file(name: &'static str, create: u32) -> u32 {\n    while FILES.len() < 3 { FILES.push(None); }\n    let text = std::str::from_utf8(run_bytes(name)).unwrap_or(\"\");\n    let opened = if create == 1 {\n        std::fs::File::create(text)\n    } else {\n        std::fs::File::open(text)\n    };\n    match opened {\n        Ok(f) => { FILES.push(Some(f)); (FILES.len() - 1) as u32 }\n        Err(_) => 0,\n    }\n}\n\nunsafe fn rattle_close_file(fd: u32) {\n    let i = fd as usize;\n    if i < FILES.len() { FILES[i] = None; }\n}\n\n// When this is set, descriptor 1 goes here instead of the terminal. A program\n// that is going to hand a file to rustc writes it the same way it would print,\n// which is what lets the compiler emit without a separate code path.\nstatic mut REDIRECT: Option<std::fs::File> = None;\n\n// Where argument n begins. Argument 0 is the program's own name.\nunsafe fn arg_at(n: usize) -> *const u8 {\n    let v = rattle_args();\n    let mut i = 0usize;\n    let mut k = 0usize;\n    while i < n {\n        while *v.add(k) != 0 { k += 1; }\n        k += 1;\n        i += 1;\n    }\n    v.add(k)\n}\n\nunsafe fn rattle_redirect_arg(n: usize) -> u32 {\n    let p = arg_at(n);\n    let mut len = 0usize;\n    while *p.add(len) != 0 { len += 1; }\n    let text = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or(\"\");\n    match std::fs::File::create(text) {\n        Ok(f) => { REDIRECT = Some(f); 1 }\n        Err(_) => 0,\n    }\n}\n\nunsafe fn rattle_run_arg(n: usize) {\n    let p = arg_at(n);\n    let mut len = 0usize;\n    while *p.add(len) != 0 { len += 1; }\n    let text = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or(\"\");\n    let out = std::process::Command::new(\"sh\")\n        .current_dir(repo_root())\n        .args([\"-c\", text])\n        .output();\n    RUN_LINES.clear();\n    match out {\n        Ok(o) => {\n            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();\n            s.push_str(&String::from_utf8_lossy(&o.stderr));\n            for line in s.lines() {\n                RUN_LINES.push(Box::leak(line.to_string().into_boxed_str()));\n            }\n        }\n        Err(e) => RUN_LINES.push(Box::leak(format!(\"cannot run {text}: {e}\").into_boxed_str())),\n    }\n    if RUN_LINES.is_empty() {\n        RUN_LINES.push(Box::leak(String::new().into_boxed_str()));\n    }\n}\n\nunsafe fn rattle_redirect_stdout(name: &'static str) -> u32 {\n    let text = std::str::from_utf8(run_bytes(name)).unwrap_or(\"\");\n    match std::fs::File::create(text) {\n        Ok(f) => { REDIRECT = Some(f); 1 }\n        Err(_) => 0,\n    }\n}\n\nunsafe fn write(fd: u32, buf: *const u8, len: usize) -> isize {\n    let bytes = std::slice::from_raw_parts(buf, len);\n    if fd == 1 {\n        if let Some(f) = &mut REDIRECT {\n            return match f.write_all(bytes) { Ok(()) => len as isize, Err(_) => -1 };\n        }\n    }\n    if fd >= 3 {\n        let i = fd as usize;\n        if i < FILES.len() {\n            if let Some(f) = &mut FILES[i] {\n                return match f.write_all(bytes) { Ok(()) => len as isize, Err(_) => -1 };\n            }\n        }\n        return -1;\n    }\n    let result = match fd {\n        1 => std::io::Write::write_all(&mut std::io::stdout(), bytes),\n        2 => std::io::Write::write_all(&mut std::io::stderr(), bytes),\n        _ => return -1,\n    };\n    match result { Ok(()) => len as isize, Err(_) => -1 }\n}\n\n// Writes a whole string to a descriptor. A Rattle program cannot walk a &str,\n// so a program that wants to write a literal has to hand it over whole.\nunsafe fn rattle_write_str(fd: u32, s: &'static str) {\n    let b = run_bytes(s);\n    write(fd, b.as_ptr(), b.len());\n}\nunsafe fn read(fd: u32, buf: *mut u8, len: usize) -> isize {\n    if fd != 0 { return -1; }\n    let bytes = std::slice::from_raw_parts_mut(buf, len);\n    match std::io::Read::read(&mut std::io::stdin(), bytes) {\n        Ok(n) => n as isize,\n        Err(_) => -1,\n    }\n}\n// A whole file, read into memory. A program that is going to compile a file has\n// to be able to read one: a compiler's own source is far too long to pass as a\n// command-line argument, and Windows caps an argument list at 32767 characters.\nstatic mut LOADED: Option<Vec<u8>> = None;\n\nunsafe fn rattle_load_arg(n: usize) -> usize {\n    let p = arg_at(n);\n    let mut len = 0usize;\n    while *p.add(len) != 0 { len += 1; }\n    let name = std::str::from_utf8(std::slice::from_raw_parts(p, len)).unwrap_or(\"\");\n    match std::fs::read(name) {\n        Ok(bytes) => { let size = bytes.len(); LOADED = Some(bytes); size }\n        Err(_) => { LOADED = None; 0 }\n    }\n}\n\nunsafe fn rattle_loaded_len() -> usize {\n    match &LOADED { Some(b) => b.len(), None => 0 }\n}\n\nunsafe fn rattle_loaded_byte(i: usize) -> u8 {\n    match &LOADED { Some(b) => if i < b.len() { b[i] } else { 0 }, None => 0 }\n}\n\nunsafe fn rattle_args() -> *mut u8 {\n    // Grown to whatever the arguments are, like `rattle_arg_byte` below. It used\n    // to be a fixed 4096 bytes, silently cut short past that.\n    static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();\n    let v = ARGS.get_or_init(|| {\n        let mut b = Vec::new();\n        for a in std::env::args() {\n            b.extend_from_slice(a.as_bytes());\n            b.push(0);\n        }\n        b\n    });\n    v.as_ptr() as *mut u8\n}\nunsafe fn rattle_arg_byte(i: usize) -> u8 {\n    static ARGS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();\n    let v = ARGS.get_or_init(|| {\n        let mut b = Vec::new();\n        for a in std::env::args() {\n            b.extend_from_slice(a.as_bytes());\n            b.push(0);\n        }\n        b\n    });\n    if i < v.len() { v[i] } else { 0 }\n}\nunsafe fn rattle_count(tile: usize) -> u8 {\n    static COUNTS: std::sync::OnceLock<[u8; 34]> = std::sync::OnceLock::new();\n    let c = COUNTS.get_or_init(|| {\n        let mut c = [0u8; 34];\n        let args: Vec<String> = std::env::args().collect();\n        let text = args.get(1).map(|s| s.as_str()).unwrap_or(\"\");\n        let b = text.as_bytes();\n        let mut i = 0usize;\n        while i + 1 < b.len() {\n            if (b'1'..=b'9').contains(&b[i]) {\n                let base = match b[i + 1] {\n                    b'm' => 0usize,\n                    b'p' => 9,\n                    b's' => 18,\n                    b'z' => 27,\n                    _ => { i += 2; continue; }\n                };\n                c[base + (b[i] - b'0') as usize - 1] += 1;\n            }\n            i += 2;\n        }\n        let mut j = 2usize;\n        while j + 1 < args.len() {\n            if args[j] == \"--kan\" {\n                let t = parse_one(&args[j + 1]);\n                if t < 34 && c[t] >= 3 { c[t] -= 3; }\n            }\n            j += 1;\n        }\n        c\n    });\n    if tile < 34 { c[tile] } else { 0 }\n}\nfn parse_one(text: &str) -> usize {\n    let b = text.as_bytes();\n    let mut i = 0usize;\n    while i + 1 < b.len() {\n        if (b'1'..=b'9').contains(&b[i]) {\n            let base = match b[i + 1] {\n                b'm' => 0usize,\n                b'p' => 9,\n                b's' => 18,\n                b'z' => 27,\n                _ => { i += 2; continue; }\n            };\n            return base + (b[i] - b'0') as usize - 1;\n        }\n        i += 2;\n    }\n    34\n}\nunsafe fn rattle_kongs() -> u8 {\n    let mut n = 0u8;\n    for a in std::env::args() { if a == \"--kan\" { n += 1; } }\n    n\n}\n// The window's control stream: `ui_push` appends one byte, and `ui_take`\n// hands the shell what the program has built so far.\nstatic mut UI: Vec<u8> = Vec::new();\nunsafe fn ui_push(byte: u8) {\n    UI.push(byte);\n}\npub fn ui_clear() { unsafe { UI.clear() } }\npub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }\n// A text, NUL-terminated in the static the program points at: the length goes\n// first, then the bytes, so the shell can read either.\n// The bytes of a string. `{ s.as_bytes() }` is the body that reads one, filled in\n// by whoever emits this file: the front end's `&str` is a pointer with a NUL\n// after it, while the self-hosting compiler's is `&'static str` with a length.\nunsafe fn run_bytes(s: &'static str) -> &'static [u8] {\n    { s.as_bytes() }\n}\n\nunsafe fn ui_text(s: &'static str) {\n    let b = run_bytes(s);\n    UI.extend_from_slice(&(b.len() as u32).to_le_bytes());\n    UI.extend_from_slice(b);\n}\n\n// Running a command, so a program can be a front end for the suites rather than\n// only a window onto them. The output is kept as lines: a Rattle program cannot\n// build a string, so it asks for line `i` and hands the answer to `ui::text`.\nstatic mut RUN_LINES: Vec<&'static str> = Vec::new();\n\n// Where a command is run from. The workbench is built into temp/guienv/ and may\n// be started from anywhere, so the repository root is found by walking up from\n// the executable until a marker appears, rather than trusting the caller's cwd.\nfn repo_root() -> std::path::PathBuf {\n    let mut at = std::env::current_exe()\n        .ok()\n        .and_then(|p| p.parent().map(|p| p.to_path_buf()))\n        .unwrap_or_else(|| std::path::PathBuf::from(\".\"));\n    loop {\n        if at.join(\"CHANGELOG.md\").exists() || at.join(\".git\").exists() {\n            return at;\n        }\n        if !at.pop() {\n            return std::path::PathBuf::from(\".\");\n        }\n    }\n}\n\nunsafe fn rattle_run(cmd: &'static str) {\n    let text = std::str::from_utf8(run_bytes(cmd)).unwrap_or(\"\");\n    let out = std::process::Command::new(\"sh\")\n        .current_dir(repo_root())\n        .args([\"-c\", text])\n        .output();\n    let text = match out {\n        Ok(o) => {\n            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();\n            s.push_str(&String::from_utf8_lossy(&o.stderr));\n            s\n        }\n        Err(e) => format!(\"cannot run {text}: {e}\"),\n    };\n    RUN_LINES.clear();\n    for line in text.lines() {\n        RUN_LINES.push(Box::leak(line.to_string().into_boxed_str()));\n    }\n    if RUN_LINES.is_empty() {\n        RUN_LINES.push(Box::leak(String::new().into_boxed_str()));\n    }\n}\n\nunsafe fn rattle_run_lines() -> usize {\n    RUN_LINES.len()\n}\n\n// Pushes one line into the control stream as a text control. A Rattle program\n// cannot hold a string, so it asks for line  and the shell draws it -- the\n// program never has to build one.\nunsafe fn rattle_run_push(i: usize) {\n    if let Some(line) = RUN_LINES.get(i) {\n        let bytes = line.as_bytes();\n        ui_push(0u8);\n        UI.extend_from_slice(&(bytes.len() as u32).to_le_bytes());\n        UI.extend_from_slice(bytes);\n    }\n}\n\n// The controls a program draws, one per call, as the `ui` crate writes them:\n// a kind byte and then the arguments, each a u32 little-endian. A program that\n// uses `ui::heading` is mapped onto these by the self-hosting compiler, so the\n// same bytes reach the window whether the program was compiled here or by\n// `rattlec`.\nfn ctl_word(n: u32) { for b in n.to_le_bytes() { unsafe { ui_push(b); } } }\nfn ctl_str(s: &str) {\n    // The length goes first, as `sys::ui_text` writes it, or the shell reads\n    // the rest of the stream as part of this one string.\n    ctl_word(s.len() as u32);\n    for b in s.as_bytes() { unsafe { ui_push(*b); } }\n}\nfn ctl_text(s: &str) { unsafe { ui_push(0u8); } ctl_str(s); }\nfn ctl_heading(s: &str) { unsafe { ui_push(3u8); } ctl_str(s); }\nfn ctl_button(s: &str, id: u32) { unsafe { ui_push(1u8); } ctl_str(s); ctl_word(id); }\nfn ctl_value(n: u32) { unsafe { ui_push(2u8); } ctl_word(n); }\nfn ctl_checkbox(s: &str, id: u32, on: u32) { unsafe { ui_push(4u8); } ctl_str(s); ctl_word(id); ctl_word(on); }\nfn ctl_slider(s: &str, id: u32, now: u32, top: u32) { unsafe { ui_push(5u8); } ctl_str(s); ctl_word(id); ctl_word(now); ctl_word(top); }\nfn ctl_tile(s: &str, id: u32, count: u32) { unsafe { ui_push(6u8); } ctl_str(s); ctl_word(id); ctl_word(count); }\nfn ctl_grid(columns: u32) { unsafe { ui_push(7u8); } ctl_word(columns); }\nfn ctl_cell(s: &str, id: u32, shade: u32) { unsafe { ui_push(8u8); } ctl_str(s); ctl_word(id); ctl_word(shade); }\n";
+
 fn put(b: u8) {
   unsafe { sys::write(1u32, &b, 1usize) };
 }
@@ -46,8 +66,34 @@ fn scan() -> usize {
   at
 }
 
+// Where a byte of the source is. When a file was loaded --  --
+// the source is that file and  is ignored; otherwise it is argument 1 and
+//  is where the source text starts inside the argument blob.
 fn src(base: usize, i: usize) -> u8 {
-  unsafe { sys::arg_byte(base + i) }
+  if unsafe { sys::loaded_len() } > 0usize {
+    unsafe { sys::loaded_byte(i) }
+  } else {
+    unsafe { sys::arg_byte(base + i) }
+  }
+}
+
+// Where argument n begins. Argument 0 is this program's own name, so the source
+// is argument 1 and the output path, when there is one, is argument 3.
+// Where argument n begins in the argument blob. This walks the blob itself with
+// `arg_byte`, never `src`: once a source file has been loaded `src` reads that
+// file, and walking it here would count NULs in the program instead of in the
+// arguments -- which is what made `-o` invisible.
+fn arg_start(n: usize) -> usize {
+  let mut i = 0usize;
+  let mut k = 0usize;
+  while i < n {
+    while unsafe { sys::arg_byte(k) } != 0u8 {
+      k = k + 1usize;
+    };
+    k = k + 1usize;
+    i = i + 1usize;
+  };
+  k
 }
 
 fn is_space(b: u8) -> bool {
@@ -865,7 +911,36 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
 // A call to a name that is not defined is only warned about, because a name
 // that is not defined here may be a library function, a trait bound, an enum
 // variant from another file, or a parameter of function type being called.
+// Whether the caller asked for a file. Argument 2 is "-o" when it did.
+//
+// The blob is walked past any white space first. A command line can put a CR
+// between the arguments -- one did, and `arg_start` then pointed at the CR, so
+// `-o` was never seen and the program went to standard output instead of a
+// file. Skipping what is not a token costs nothing and removes the whole class.
+fn has_output() -> u8 {
+  let mut at = arg_start(2usize);
+  let mut go = 1u8;
+  while go == 1u8 {
+    let c = unsafe { sys::arg_byte(at) };
+    if c == 13u8 || c == 10u8 || c == 32u8 || c == 9u8 {
+      at = at + 1usize;
+    } else {
+      go = 0u8;
+    };
+  };
+  if unsafe { sys::arg_byte(at) } == 45u8
+    && unsafe { sys::arg_byte(at + 1usize) } == 111u8 {
+    1u8
+  } else {
+    0u8
+  }
+}
+
 fn main() -> u8 {
+  // Argument 1 is the source: a file when it names one, source text otherwise.
+  // A compiler's own source is far too long for a command line, so the file form
+  // is what makes self-compilation possible.
+  unsafe { sys::load_arg(1usize) };
   let base = scan() + 1usize;
   let mut kind = [0u8; TOKENS];
   let mut start = [0u32; TOKENS];
@@ -925,8 +1000,28 @@ fn main() -> u8 {
       text(base, &start, &len, unknown);
       put(10u8);
     };
-    emit(base, &kind, &start, &len, n);
-    0u8
+    // With `-o path`, the compiler writes a complete Rust file and hands it to
+    // rustc, so what comes out is a binary rather than Rust text. The argument
+    // layout is: 1 the source, 2 "-o", 3 the output path, 4 "rustc", 5 the
+    // compiler's own path. The shim reads the arguments itself, because a
+    // program cannot turn one into a &str.
+    if has_output() == 1u8 {
+      if unsafe { sys::redirect_arg(3usize) } == 1u32 {
+        unsafe { sys::write_str(1u32, SHIM_TEXT) };
+        emit(base, &kind, &start, &len, n);
+        unsafe { sys::write_str(1u32, WRAPPER_TEXT) };
+        unsafe { sys::close_file(1u32) };
+        unsafe { sys::run_arg(4usize) };
+        0u8
+      } else {
+        put(99u8); put(97u8); put(110u8); put(110u8); put(111u8); put(116u8);
+        put(32u8); put(111u8); put(112u8); put(101u8); put(110u8); put(10u8);
+        1u8
+      }
+    } else {
+      emit(base, &kind, &start, &len, n);
+      0u8
+    }
   } else {
     place(base, &start, bad);
     put(98u8);
