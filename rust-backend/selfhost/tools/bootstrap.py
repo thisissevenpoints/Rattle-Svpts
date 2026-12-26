@@ -231,6 +231,16 @@ def main() -> None:
     for line in done.stdout.strip().splitlines():
         print("  " + line.strip())
 
+    # The two newer samples. Their scripts raise SystemExit on a mismatch, which
+    # would otherwise leave the return code at 1 with no output and look like a
+    # pass, so the code is checked here.
+    for name in ("gallery.py", "calculator.py"):
+        done = run([sys.executable, str(HERE / name)])
+        if done.returncode != 0:
+            raise SystemExit(f"{name} failed:\n{done.stdout}{done.stderr}")
+        for line in done.stdout.strip().splitlines():
+            print("  " + line.strip())
+
     # The largest program the compiler has been pointed at. It needs the
     # reference binary, which TestDemos/mahjong/build.py produces, so this is
     # skipped rather than failed when that has not been run.

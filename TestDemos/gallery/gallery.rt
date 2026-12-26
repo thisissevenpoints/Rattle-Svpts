@@ -1,0 +1,104 @@
+use ui::ui;
+
+// 控件陈列室：把每一种控件都摆出来。
+//
+// 这个程序没有别的用处 —— 它是给控件流本身做的测试样例。新加一种控件，就在
+// 这里加一行，然后看 bootstrap 的计数对不对；控件少画一种，这里也会少一行。
+//
+// 点数放在 state[0]，滑块放在 state[1]。每个控件点一下都会动点数，所以哪个
+// 没接上，一眼就看出来。
+
+fn main() -> u8 { 0u8 }
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  let n = state[0];
+  let v = state[1];
+
+  ui::heading("控件陈列室");
+  ui::text("点任意一个控件，下面的点数会加一。");
+  ui::separator();
+
+  ui::heading("文本");
+  ui::text("一段普通文本。");
+  ui::text("第二段，用来看出两行之间没有多余的间距。");
+  ui::separator();
+
+  ui::heading("按钮与链接");
+  ui::button("按钮", 1u32);
+  ui::link("像链接一样的一行", 2u32);
+  ui::separator();
+
+  ui::heading("选中");
+  ui::selectable("选中的行", 3u32, 1u32);
+  ui::selectable("没选中的行", 4u32, 0u32);
+  ui::checkbox("复选框（点数奇偶）", 5u32, n % 2u32);
+  ui::separator();
+
+  ui::heading("数值");
+  ui::value(n);
+  ui::progress(n % 101u32, 100u32);
+  ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
+  ui::separator();
+
+  ui::heading("间距");
+  ui::spacer(24u32);
+  ui::text("上面空了 24 点。");
+  ui::separator();
+
+  ui::heading("网格（四列）");
+  ui::grid(4u32);
+  ui::cell("一", 10u32, 0u32);
+  ui::cell("二", 11u32, 1u32);
+  ui::cell("三", 12u32, 2u32);
+  ui::cell("四", 13u32, 3u32);
+  ui::cell("五", 14u32, 0u32);
+  ui::cell("六", 15u32, 1u32);
+  ui::cell("七", 16u32, 2u32);
+  ui::cell("八", 17u32, 3u32);
+  ui::separator();
+
+  ui::heading("牌");
+  ui::tile("一万", 20u32, 0u32);
+  ui::tile("二万", 21u32, 0u32);
+  ui::tile("三万", 22u32, 3u32);
+  ui::tile("东风", 23u32, 1u32);
+  ui::tile("红中", 24u32, 0u32);
+  ui::separator();
+
+  ui::heading("滚动");
+  ui::text("下面这一段在滚动区里，窗口不会变高。");
+  ui::scroll();
+  let mut k = 0u32;
+  while k < 20u32 {
+    ui::text("滚动里的行");
+    ui::value(k);
+    k = k + 1u32;
+  };
+  ui::scroll_end();
+  ui::text("滚动区之后的内容，应该在窗口底部。");
+  ui::separator();
+
+  ui::heading("计数");
+  ui::text("点数");
+  ui::value(n);
+  ui::text("滑块");
+  ui::value(v);
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  let n = state[0];
+  put2(state, 0u32, n + 1u32)
+}
+
+// 滑块走 on_value：它带一个数，所以有自己的回调。
+fn on_value(state: [u32; 16], id: u32, v: u32) -> [u32; 16] {
+  put2(state, 1u32, v)
+}
+
+// state 是 [u32; 16]，直接按下标写。
+fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  t[(i as usize)] = v;
+  t
+}

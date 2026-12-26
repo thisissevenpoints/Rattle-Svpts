@@ -359,6 +359,26 @@ fn ctl_slider(s: &str, id: u32, now: u32, top: u32) { unsafe { ui_push(5u8); } c
 fn ctl_tile(s: &str, id: u32, count: u32) { unsafe { ui_push(6u8); } ctl_str(s); ctl_word(id); ctl_word(count); }
 fn ctl_grid(columns: u32) { unsafe { ui_push(7u8); } ctl_word(columns); }
 fn ctl_cell(s: &str, id: u32, shade: u32) { unsafe { ui_push(8u8); } ctl_str(s); ctl_word(id); ctl_word(shade); }
+// A rule, so a long window can be read in sections instead of one run.
+fn ctl_separator() { unsafe { ui_push(9u8); } }
+// How far along, and out of what. Both are words, so a program that shows
+// "23 of 38" keeps the denominator where it can change.
+fn ctl_progress(now: u32, top: u32) { unsafe { ui_push(10u8); } ctl_word(now); ctl_word(top); }
+// Everything after this, to the matching `ctl_scroll_end`, is drawn in a
+// vertical scroll area. One level only: the shell splits the stream at the
+// two markers rather than nesting, and a program that wants two areas emits
+// them in sequence.
+fn ctl_scroll() { unsafe { ui_push(11u8); } }
+fn ctl_scroll_end() { unsafe { ui_push(12u8); } }
+// Clickable text with no button chrome, for a list where a row of buttons
+// would be too loud.
+fn ctl_link(s: &str, id: u32) { unsafe { ui_push(13u8); } ctl_str(s); ctl_word(id); }
+// Vertical space, in points. A program cannot ask for "a little room" any
+// other way: the panel's own spacing is fixed.
+fn ctl_spacer(h: u32) { unsafe { ui_push(14u8); } ctl_word(h); }
+// A row that reads as selected or not. The workbench used to put a `"* "` in
+// front of the chosen entry, which needed two buttons and a branch.
+fn ctl_selectable(s: &str, id: u32, on: u32) { unsafe { ui_push(15u8); } ctl_str(s); ctl_word(id); ctl_word(on); }
 "#;
 
 fn main() -> ExitCode {
@@ -404,8 +424,20 @@ fn main() -> ExitCode {
             .args(["build", "--release", "--offline"])
             .current_dir(&dir)
             .output();
-        if let Err(e) = built {
-            eprintln!("rattlec: cannot run cargo: {e}");
+        let built = match built {
+            Ok(done) => done,
+            Err(e) => {
+                eprintln!("rattlec: cannot run cargo: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        // A failed build leaves the previous `rattle-window.exe` where it was,
+        // and spawning that opens a window from an older program: the window
+        // then shows whatever was built last, and nothing says so. The status
+        // has to be checked, and cargo's own words shown with it.
+        if !built.status.success() {
+            eprintln!("rattlec: the window did not build:");
+            eprint!("{}", String::from_utf8_lossy(&built.stderr));
             return ExitCode::FAILURE;
         }
         let exe = PathBuf::from(dir)
@@ -591,14 +623,20 @@ pub fn window(input: &Path) -> Result<String, String> {
         _ => "let _ = id;".to_string(),
     };
     // A slider carries a number, so it gets its own callback when the program
-    // has one; otherwise it falls back to the button's.
+    // has one; otherwise it falls back to the button's. `draw` is a free
+    // function, so the value it read comes back through `moved` and the state
+    // is changed by the caller: `self` does not exist inside `draw`.
     let value = find_function(&names, "on_value");
     let slide = match (view_id, value) {
+        (Some(_), Some(_)) => "*moved = Some((id, v as u32));".to_string(),
+        _ => "let _ = (id, v);".to_string(),
+    };
+    let slide_apply = match (view_id, value) {
         (Some(_), Some(at)) => format!(
-            "self.state = unsafe {{ program::f{:020}(self.state, id, v as u32) }}; self.built = false;",
+            "self.state = unsafe {{ program::f{:020}(self.state, id, v) }}; self.built = false;",
             at
         ),
-        _ => click.clone(),
+        _ => "let _ = (id, v);".to_string(),
     };
     let label = match label_id {
         Some(at) => format!("ui.label(unsafe {{ decode(program::f{:020}()) }});", at),
@@ -610,6 +648,7 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__VIEW__", &format!("{view:020}"))
         .replace("__CLICK__", &click)
         .replace("__SLIDE__", &slide)
+        .replace("__SLIDE_APPLY__", &slide_apply)
         .replace("__LABEL__", &label)
         .replace("__ONRUN__", &format!("{on_run:020}"))
         .replace("__WORDS__", "16");
@@ -642,6 +681,21 @@ enum Control {
     /// One cell of the current grid: its label, its id, and a shade for the
     /// background (`0` is the board's light square).
     Cell(String, u32, u32),
+    /// A horizontal rule. No arguments.
+    Separator,
+    /// A progress bar: how far along, and out of what.
+    Progress(u32, u32),
+    /// A scroll area begins (`true`) or ends (`false`). Everything between is
+    /// drawn in a vertical scroll area, so a long output does not stretch the
+    /// window: the workbench used to keep only the last 14 lines because of
+    /// this.
+    Scroll(bool),
+    /// Clickable text with no button chrome.
+    Link(String, u32),
+    /// Vertical space, in points.
+    Space(u32),
+    /// A row that reads as selected or not, for a list.
+    Selectable(String, u32, bool),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -701,6 +755,26 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let i = word(bytes, &mut at);
                 let s = word(bytes, &mut at);
                 out.push(Control::Cell(t, i, s));
+            }
+            9 => out.push(Control::Separator),
+            10 => {
+                let now = word(bytes, &mut at);
+                let top = word(bytes, &mut at);
+                out.push(Control::Progress(now, top));
+            }
+            11 => out.push(Control::Scroll(true)),
+            12 => out.push(Control::Scroll(false)),
+            13 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                out.push(Control::Link(t, i));
+            }
+            14 => out.push(Control::Space(word(bytes, &mut at))),
+            15 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let on = word(bytes, &mut at);
+                out.push(Control::Selectable(t, i, on != 0));
             }
             _ => break,
         }
@@ -777,129 +851,228 @@ impl eframe::App for Shell {
             program::ui_clear();
             unsafe { program::f__VIEW__(self.state) };
             self.controls = parse(&program::ui_take());
+            // Set RATTLE_WINDOW_LOG=1 to print what the program pushed. The
+            // window's pixels cannot be captured with GDI (a flip-model
+            // swapchain, so both CopyFromScreen and PrintWindow return the
+            // desktop behind it), and this is how the shell's own side gets
+            // checked: the counts have to agree with `wrap.tally`, which walks
+            // the same bytes in Python.
+            if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
+                let mut kinds = [0usize; 16];
+                for c in &self.controls {
+                    let k = match c {
+                        Control::Text(..) => 0usize,
+                        Control::Button(..) => 1,
+                        Control::Value(..) => 2,
+                        Control::Heading(..) => 3,
+                        Control::Check(..) => 4,
+                        Control::Slider(..) => 5,
+                        Control::Tile(..) => 6,
+                        Control::Grid(..) => 7,
+                        Control::Cell(..) => 8,
+                        Control::Separator => 9,
+                        Control::Progress(..) => 10,
+                        Control::Scroll(true) => 11,
+                        Control::Scroll(false) => 12,
+                        Control::Link(..) => 13,
+                        Control::Space(..) => 14,
+                        Control::Selectable(..) => 15,
+                    };
+                    kinds[k] += 1;
+                }
+                eprintln!("window controls: {:?}", kinds);
+            }
             self.built = true;
         }
         let controls = self.controls.clone();
         let mut clicked: Option<u32> = None;
+        // A slider hands back a number rather than an id, so it travels
+        // separately and is applied after the frame.
+        let mut moved: Option<(u32, u32)> = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rattle window");
-            let mut at = 0usize;
-            while at < controls.len() {
-                // A grid takes every cell that follows it. The cells are
-                // consumed here rather than by the loop below, because a grid
-                // has to be opened and closed around them.
-                if let Control::Grid(columns) = controls[at] {
-                    at += 1;
-                    let mut cells: Vec<Control> = Vec::new();
-                    while at < controls.len() {
-                        match &controls[at] {
-                            Control::Cell(..) => {
-                                cells.push(controls[at].clone());
-                                at += 1;
-                            }
-                            _ => break,
-                        }
-                    }
-                    let columns = if columns == 0 { 1 } else { columns as usize };
-                    egui::Grid::new("board").num_columns(columns).spacing([2.0, 2.0]).show(ui, |ui| {
-                        for (index, c) in cells.iter().enumerate() {
-                            if let Control::Cell(t, id, shade) = c {
-                                // 0 is a light square, 1 a dark one, and 2 and 3
-                                // mark the selected square and a legal target.
-                                let fill = match shade {
-                                    1 => egui::Color32::from_rgb(118, 150, 86),
-                                    2 => egui::Color32::from_rgb(205, 210, 105),
-                                    3 => egui::Color32::from_rgb(170, 200, 240),
-                                    _ => egui::Color32::from_rgb(238, 238, 210),
-                                };
-                                if ui
-                                    .add(egui::Button::new(t.as_str()).fill(fill).min_size([34.0, 34.0]))
-                                    .on_hover_text(format!("cell {id}"))
-                                    .clicked()
-                                {
-                                    clicked = Some(*id);
-                                }
-                            }
-                            if (index + 1) % columns == 0 {
-                                ui.end_row();
-                            }
-                        }
-                    });
-                    continue;
+            // A scroll area runs from `Scroll(true)` to the next
+            // `Scroll(false)`. One level only, so splitting the list at the two
+            // markers is enough -- there is no nesting to keep track of.
+            let begin = controls.iter().position(|c| matches!(c, Control::Scroll(true)));
+            match begin {
+                Some(a) => {
+                    draw(ui, &controls[..a], &mut clicked, &mut moved);
+                    let end = controls[a + 1..]
+                        .iter()
+                        .position(|c| matches!(c, Control::Scroll(false)))
+                        .map(|i| a + 1 + i)
+                        .unwrap_or(controls.len());
+                    egui::ScrollArea::vertical()
+                        .max_height(360.0)
+                        .show(ui, |ui| {
+                            draw(ui, &controls[a + 1..end], &mut clicked, &mut moved);
+                        });
+                    let rest = if end < controls.len() { end + 1 } else { end };
+                    draw(ui, &controls[rest..], &mut clicked, &mut moved);
                 }
-                // Tiles are laid out side by side, wrapping; everything else
-                // keeps the panel's own vertical flow.
-                if matches!(controls[at], Control::Tile(..)) {
-                    let mut run: Vec<Control> = Vec::new();
-                    while at < controls.len() {
-                        match &controls[at] {
-                            Control::Tile(..) => {
-                                run.push(controls[at].clone());
-                                at += 1;
-                            }
-                            _ => break,
-                        }
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        for c in run {
-                            if let Control::Tile(t, id, n) = c {
-                                let label =
-                                    if n == 0 { t.clone() } else { format!("{} x{}", t, n) };
-                                if ui
-                                    .add(egui::Button::new(label).fill(if n == 0 {
-                                        egui::Color32::TRANSPARENT
-                                    } else {
-                                        egui::Color32::from_rgb(90, 140, 220)
-                                    }))
-                                    .clicked()
-                                {
-                                    clicked = Some(id);
-                                }
-                            }
-                        }
-                    });
-                    continue;
-                }
-                let c = controls[at].clone();
-                at += 1;
-                match c {
-                    Control::Heading(t) => {
-                        ui.heading(t);
-                    }
-                    Control::Text(t) => {
-                        ui.label(t);
-                    }
-                    Control::Value(n) => {
-                        ui.label(format!("{}", n));
-                    }
-                    Control::Button(t, i) => {
-                        if ui.button(t).clicked() {
-                            clicked = Some(i);
-                        }
-                    }
-                    Control::Check(t, i, on) => {
-                        let mut flag = on;
-                        if ui.checkbox(&mut flag, t).changed() {
-                            clicked = Some(i);
-                        }
-                    }
-                    Control::Slider(t, id, now, top) => {
-                        let mut v = now;
-                        if ui.add(egui::Slider::new(&mut v, 0..=top).text(t)).changed() {
-                            __SLIDE__
-                        }
-                    }
-                    // tiles and grids are handled above, in their own rows
-                    Control::Tile(..) => {}
-                    Control::Grid(..) => {}
-                    Control::Cell(..) => {}
-                }
+                None => draw(ui, &controls, &mut clicked, &mut moved),
             }
         });
         if let Some(id) = clicked {
             __CLICK__
         }
+        if let Some((id, v)) = moved {
+            __SLIDE_APPLY__
+        }
     }
+}
+
+/// Draws a run of controls in the panel's own flow.
+///
+/// A grid and a tile take several controls each, so they are consumed here
+/// rather than one at a time. `clicked` collects the id of whatever was
+/// pressed, and `moved` the number a slider settled on, so the caller can hand
+/// both to the program once the frame is over.
+fn draw(
+    ui: &mut egui::Ui,
+    controls: &[Control],
+    clicked: &mut Option<u32>,
+    moved: &mut Option<(u32, u32)>,
+) {
+    let mut at = 0usize;
+    while at < controls.len() {
+        // A grid takes every cell that follows it. The cells are
+        // consumed here rather than by the loop below, because a grid
+        // has to be opened and closed around them.
+        if let Control::Grid(columns) = controls[at] {
+            at += 1;
+            let mut cells: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Cell(..) => {
+                        cells.push(controls[at].clone());
+                        at += 1;
+                    }
+                    _ => break,
+                }
+            }
+            let columns = if columns == 0 { 1 } else { columns as usize };
+            egui::Grid::new("board").num_columns(columns).spacing([2.0, 2.0]).show(ui, |ui| {
+                for (index, c) in cells.iter().enumerate() {
+                    if let Control::Cell(t, id, shade) = c {
+                        // 0 is a light square, 1 a dark one, and 2 and 3
+                        // mark the selected square and a legal target.
+                        let fill = match shade {
+                            1 => egui::Color32::from_rgb(118, 150, 86),
+                            2 => egui::Color32::from_rgb(205, 210, 105),
+                            3 => egui::Color32::from_rgb(170, 200, 240),
+                            _ => egui::Color32::from_rgb(238, 238, 210),
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(t.as_str())
+                                    .fill(fill)
+                                    .min_size(egui::Vec2::new(34.0, 34.0)),
+                            )
+                            .on_hover_text(format!("cell {id}"))
+                            .clicked()
+                        {
+                            *clicked = Some(*id);
+                        }
+                    }
+                    if (index + 1) % columns == 0 {
+                        ui.end_row();
+                    }
+                }
+            });
+            continue;
+        }
+        // Tiles are laid out side by side, wrapping; everything else
+        // keeps the panel's own vertical flow.
+        if matches!(controls[at], Control::Tile(..)) {
+            let mut run: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Tile(..) => {
+                        run.push(controls[at].clone());
+                        at += 1;
+                    }
+                    _ => break,
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                for c in run {
+                    if let Control::Tile(t, id, n) = c {
+                        let label =
+                            if n == 0 { t.clone() } else { format!("{} x{}", t, n) };
+                        if ui
+                            .add(egui::Button::new(label).fill(if n == 0 {
+                                egui::Color32::TRANSPARENT
+                            } else {
+                                egui::Color32::from_rgb(90, 140, 220)
+                            }))
+                            .clicked()
+                        {
+                            *clicked = Some(id);
+                        }
+                    }
+                }
+            });
+            continue;
+        }
+        let c = controls[at].clone();
+        at += 1;
+        match c {
+            Control::Heading(t) => {
+                ui.heading(t);
+            }
+            Control::Text(t) => {
+                ui.label(t);
+            }
+            Control::Value(n) => {
+                ui.label(format!("{}", n));
+            }
+            Control::Button(t, i) => {
+                if ui.button(t).clicked() {
+                    *clicked = Some(i);
+                }
+            }
+            Control::Check(t, i, on) => {
+                let mut flag = on;
+                if ui.checkbox(&mut flag, t).changed() {
+                    *clicked = Some(i);
+                }
+            }
+            Control::Slider(t, id, now, top) => {
+                let mut v = now;
+                if ui.add(egui::Slider::new(&mut v, 0..=top).text(t)).changed() {
+                    __SLIDE__
+                }
+            }
+            // tiles and grids are handled above, in their own rows
+            Control::Tile(..) => {}
+            Control::Grid(..) => {}
+            Control::Cell(..) => {}
+            Control::Separator => {
+                ui.separator();
+            }
+            Control::Progress(now, top) => {
+                let fraction = if top == 0 { 0.0 } else { (now as f32) / (top as f32) };
+                ui.add(egui::ProgressBar::new(fraction).show_percentage());
+            }
+            Control::Link(t, i) => {
+                let link = egui::Button::new(t).fill(egui::Color32::TRANSPARENT);
+                if ui.add(link).clicked() {
+                    *clicked = Some(i);
+                }
+            }
+            Control::Space(h) => ui.add_space(h as f32),
+            Control::Selectable(t, i, on) => {
+                if ui.selectable_label(on, t).clicked() {
+                    *clicked = Some(i);
+                }
+            }
+            // handled above, around the slice they wrap
+            Control::Scroll(..) => {}
+        }
+    }
+
 }
 
 fn main() -> eframe::Result<()> {

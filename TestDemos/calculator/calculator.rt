@@ -1,0 +1,118 @@
+use ui::ui;
+
+// 计算器：加、减、乘，都是 u32。
+//
+// 这个程序是给「控件能真的驱动状态」做的样例。麻将和棋类只读不写，工作台写
+// 的是选中的条目；这里每一击都要改四个格子，所以它能看出回调是不是真的把
+// state 传回来了。
+//
+// 状态：
+//   state[0] 累加器
+//   state[1] 待算的运算符（0 没有，1 加，2 减，3 乘）
+//   state[2] 正在输入的数
+//   state[3] 正在输入的数有没有位数（0 没有，1 有）
+//
+// 减法会绕回：u32 上 3 - 5 是 4294967294。这是记录，不是 bug —— 要带符号得
+// 换 i32，而 state 是 [u32; 16]。
+
+const ZERO: u32 = 0u32;
+const ONE: u32 = 1u32;
+
+fn main() -> u8 { 0u8 }
+
+// 显示什么：正在输入就显示输入，否则显示累加器。
+fn shown(state: [u32; 16]) -> u32 {
+  if state[3] == ONE { state[2] } else { state[0] }
+}
+
+fn apply(acc: u32, entry: u32, op: u32) -> u32 {
+  if op == ZERO { entry }
+  else if op == ONE { acc + entry }
+  else if op == 2u32 { acc - entry }
+  else { acc * entry }
+}
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  ui::heading("计算器");
+  ui::text("加、减、乘，都是 u32。减法会绕回。");
+  ui::value(shown(state));
+  ui::separator();
+
+  ui::heading("键盘");
+  ui::grid(4u32);
+  ui::cell("7", 17u32, 0u32);
+  ui::cell("8", 18u32, 0u32);
+  ui::cell("9", 19u32, 0u32);
+  ui::cell("*", 22u32, 1u32);
+  ui::cell("4", 14u32, 0u32);
+  ui::cell("5", 15u32, 0u32);
+  ui::cell("6", 16u32, 0u32);
+  ui::cell("-", 21u32, 1u32);
+  ui::cell("1", 11u32, 0u32);
+  ui::cell("2", 12u32, 0u32);
+  ui::cell("3", 13u32, 0u32);
+  ui::cell("+", 20u32, 1u32);
+  ui::cell("0", 10u32, 0u32);
+  ui::cell("C", 24u32, 1u32);
+  ui::cell("=", 23u32, 1u32);
+  ui::cell("", 0u32, 0u32);
+  ui::separator();
+
+  ui::heading("状态");
+  ui::text("累加器");
+  ui::value(state[0]);
+  ui::text("待算");
+  ui::value(state[1]);
+  ui::text("输入");
+  ui::value(state[2]);
+  ui::text("有位数");
+  ui::value(state[3]);
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  // 数字键：接在正在输入的数后面。
+  if id >= 10u32 && id <= 19u32 {
+    let digit = id - 10u32;
+    let entry = state[2] * 10u32 + digit;
+    return put4(state, 2u32, entry, 3u32, ONE);
+  };
+  // 运算符：只有真的输了数才把上一条算完，否则累加器原样留着。
+  // 后者是必须的：`=` 之后接着按运算符时，输入是空的，若照算就会把刚得出的
+  // 结果清成 0。
+  if id == 20u32 || id == 21u32 || id == 22u32 {
+    let acc = if state[3] == ONE { apply(state[0], state[2], state[1]) } else { state[0] };
+    let op = id - 19u32;
+    let s1 = put2(state, 0u32, acc);
+    let s2 = put2(s1, 1u32, op);
+    let s3 = put2(s2, 2u32, ZERO);
+    return put2(s3, 3u32, ZERO);
+  };
+  // 等号：同理，没有输入时不折损累加器。
+  if id == 23u32 {
+    let acc = if state[3] == ONE { apply(state[0], state[2], state[1]) } else { state[0] };
+    let s1 = put2(state, 0u32, acc);
+    let s2 = put2(s1, 1u32, ZERO);
+    let s3 = put2(s2, 2u32, ZERO);
+    return put2(s3, 3u32, ZERO);
+  };
+  // C：全清。
+  if id == 24u32 {
+    let s1 = put2(state, 0u32, ZERO);
+    let s2 = put2(s1, 1u32, ZERO);
+    let s3 = put2(s2, 2u32, ZERO);
+    return put2(s3, 3u32, ZERO);
+  };
+  state
+}
+
+// state 是 [u32; 16]，直接按下标写。
+fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  t[(i as usize)] = v;
+  t
+}
+
+fn put4(s: [u32; 16], i: u32, v: u32, j: u32, w: u32) -> [u32; 16] {
+  put2(put2(s, i, v), j, w)
+}

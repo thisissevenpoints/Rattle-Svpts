@@ -19,7 +19,9 @@ RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rus
 
 DEFAULT_MAIN = "fn main() { std::process::exit(rattle_main() as i32); }"
 
-KINDS = ("text", "button", "value", "heading", "check", "slider", "tile", "grid", "cell")
+KINDS = ("text", "button", "value", "heading", "check", "slider", "tile", "grid",
+         "cell", "separator", "progress", "scroll", "scroll_end", "link",
+         "spacer", "selectable")
 
 # Walks the control stream. Each control is a kind byte and then its arguments;
 # a text is a u32 length and that many bytes, so the walk has to know each
@@ -35,9 +37,9 @@ fn skip_text(b: &[u8], at: &mut usize) {
     *at = *at + 4 + n;
 }
 
-fn tally(b: &[u8], kinds: &mut [usize; 10]) {
+fn tally(b: &[u8], kinds: &mut [usize; 16]) {
     let mut i = 0usize;
-    while i < 10 { kinds[i] = 0; i += 1; }
+    while i < 16 { kinds[i] = 0; i += 1; }
     let mut at = 0usize;
     while at < b.len() {
         let k = b[at] as usize;
@@ -51,6 +53,13 @@ fn tally(b: &[u8], kinds: &mut [usize; 10]) {
             5 => { skip_text(b, &mut at); at += 12; }
             6 => { skip_text(b, &mut at); at += 8; }
             7 => { at += 4; }
+            9 => {}
+            10 => { at += 8; }
+            11 => {}
+            12 => {}
+            13 => { skip_text(b, &mut at); at += 4; }
+            14 => { at += 4; }
+            15 => { skip_text(b, &mut at); at += 8; }
             _ => { at = b.len(); }
         }
     }
@@ -105,10 +114,12 @@ def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
         + f"    let state = {state};\n"
         + "    let _ = view(state);\n"
         + "    let bytes = ui_take();\n"
-        + "    let mut kinds = [0usize; 10];\n"
+        + "    let mut kinds = [0usize; 16];\n"
         + "    tally(&bytes, &mut kinds);\n"
-        + '    println!("{} {} {} {} {} {} {} {} {}", kinds[0], kinds[1], kinds[2], kinds[3],'
-        + " kinds[4], kinds[5], kinds[6], kinds[7], kinds[8]);\n"
+        + '    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", kinds[0], kinds[1], kinds[2], kinds[3],'
+        + " kinds[4], kinds[5], kinds[6], kinds[7],\n"
+        + " kinds[8], kinds[9], kinds[10], kinds[11], kinds[12], kinds[13], kinds[14],\n"
+        + " kinds[15]);\n"
         + "}\n"
     )
     #  is added only where it is missing, so tally can be called twice on
