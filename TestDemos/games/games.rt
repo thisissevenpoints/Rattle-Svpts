@@ -3,8 +3,8 @@ use ui::ui;
 // 中国象棋与国际象棋，带电脑对手。整个程序是 Rattle。
 //
 // 棋盘放在状态里：第 0..89 格是 90 个格子的 4 位编码（12 个 u32 装 96 格）。
-// 元数据放在棋盘之后，不占棋盘格：第 90 格是选中的格子（0 表示没选），
-// 第 91 格是哪种棋（0 象棋 1 国际象棋），第 92 格是结束标志，第 93 格是手数。
+// 选中的格子单独存在 s[12]：`get`/`put` 一位只有 4 位（0..15），装不下 90 格。
+// 第 91 格是哪种棋（0 象棋 1 国际象棋），第 92 格是结束标志。
 //
 // 棋子编码：0 空，红方 1..7 是将士象马车炮兵，黑方 8..14 是对应的。
 //
@@ -33,6 +33,15 @@ fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
   let w = (i / 8u32) as usize;
   let old = (t[w] / sc) % 16u32;
   t[w] = t[w] - old * sc + v * sc;
+  t
+}
+
+// 选中的格子，0 表示没选。存在 s[12] 里，因为 90 格装不进 4 位。
+fn sel_of(s: [u32; 16]) -> u32 { s[(12 as usize)] }
+
+fn set_sel(s: [u32; 16], v: u32) -> [u32; 16] {
+  let mut t = s;
+  t[(12 as usize)] = v;
   t
 }
 
@@ -202,9 +211,12 @@ fn shift(v: u32, d: u32, limit: u32) -> u32 {
   else { v + d }
 }
 
-// 车：直走，遇到子就停。
+// 车：四个方向直走，遇到子就停。
 fn gen_chariot(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
-  slide(out, n, s, i, 0u32, 1u32)
+  let mut m = slide(out, n, s, i, 0u32, 1u32);
+  m = slide(out, m, s, i, 0u32, 8u32);
+  m = slide(out, m, s, i, 1u32, 0u32);
+  slide(out, m, s, i, 8u32, 0u32)
 }
 
 // 炮：不吃子时同车，吃子时要隔一个。
@@ -473,7 +485,14 @@ fn best_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
 }
 
 // 初始局面。
-fn start(game: u32) -> [u32; 16] {
+// 窗口打开时摆中国象棋。shell 在第一次画之前调这个；没有 `start` 的程序
+// 就从全 0 开始。
+fn start() -> [u32; 16] {
+  start_kind(0u32)
+}
+
+// 摆一种棋的初始局面：0 中国象棋，1 国际象棋。`games.py` 两种都摆。
+fn start_kind(game: u32) -> [u32; 16] {
   if game == 1u32 { return cstart(); }
   let mut s = [0u32; 16];
   // 黑方
@@ -853,8 +872,30 @@ fn cname(p: u32) -> &str {
 
 fn main() -> u8 { 0u8 }
 
+// 选中一个棋子时，把它能走的格子标出来（底色 3）。
+//
+// 走法表在这里重算：`view` 是纯函数，拿到 `state` 只能自己算。玩家总是先手
+// （红方 / 白方），所以 `turn` 恒为 0；电脑走 1，它应完手 `view` 就重画。
+fn targets(state: [u32; 16], sel: u32) -> [u32; 90] {
+  let mut mark = [0u32; 90];
+  if sel == 0u32 { return mark; };
+  let from = sel - 1u32;
+  let mut moves = [0u32; 256];
+  let n = gen_all(state, 0u32, &mut moves);
+  let mut k = 0usize;
+  while k < n {
+    let mv = moves[k];
+    if (mv / 256u32) == from && legal(state, 0u32, mv) {
+      mark[(mv % 256u32) as usize] = 1u32;
+    };
+    k = k + 1usize;
+  };
+  mark
+}
+
 fn view(state: [u32; 16]) -> [u32; 16] {
-  let sel = get(state, 90u32);
+  let sel = sel_of(state);
+  let mark = targets(state, sel);
   if get(state, 91u32) == 1u32 {
     ui::heading("国际象棋");
     ui::text("点棋子选中，再点目标格走子。电脑执黑。");
@@ -865,7 +906,10 @@ fn view(state: [u32; 16]) -> [u32; 16] {
       let c = ccol(i);
       let r = crow(i);
       let shade = if (c + r) % 2u32 == 0u32 { 0u32 } else { 1u32 };
-      let shade2 = if sel == i + 1u32 { 2u32 } else { shade };
+      // 选中优先；其次是合法目标（底色 3，浅蓝）。
+      let shade2 = if sel == i + 1u32 { 2u32 }
+                   else if mark[i as usize] == 1u32 { 3u32 }
+                   else { shade };
       ui::cell(cname(p), i + 1u32, shade2);
       i = i + 1u32;
     };
@@ -880,7 +924,10 @@ fn view(state: [u32; 16]) -> [u32; 16] {
       let c = col(i);
       let r = row(i);
       let shade = if (c + r) % 2u32 == 0u32 { 0u32 } else { 1u32 };
-      let shade2 = if sel == i + 1u32 { 2u32 } else { shade };
+      // 选中优先；其次是合法目标（底色 3，浅蓝）。
+      let shade2 = if sel == i + 1u32 { 2u32 }
+                   else if mark[i as usize] == 1u32 { 3u32 }
+                   else { shade };
       ui::cell(name(p), i + 1u32, shade2);
       i = i + 1u32;
     };
@@ -892,13 +939,13 @@ fn view(state: [u32; 16]) -> [u32; 16] {
 fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
   if get(state, 92u32) == 1u32 { return state; }
   let cell = id - 1u32;
-  let sel = get(state, 90u32);
+  let sel = sel_of(state);
   let p = get(state, cell);
   let chess = get(state, 91u32) == 1u32;
   let own = if chess { cmine(p, 0u32) } else { mine(p, 0u32) };
   // 点自己的棋子：选中它。
   if own {
-    return put(state, 90u32, cell + 1u32);
+    return set_sel(state, cell + 1u32);
   };
   // 点空格或对方棋子：如果有选中，就走这一步。
   if sel > 0u32 {
@@ -914,7 +961,7 @@ fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
     };
     if ok == 1u8 {
       let after = apply(state, mv);
-      let cleared = put(after, 90u32, 0u32);
+      let cleared = set_sel(after, 0u32);
       if count_legal(cleared, 1u32) == 0usize {
         return put(cleared, 92u32, 1u32);
       };
@@ -924,7 +971,7 @@ fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
         return put(cleared, 92u32, 1u32);
       };
       let done = apply(cleared, reply);
-      return put(done, 90u32, 0u32);
+      return set_sel(done, 0u32);
     };
   };
   state

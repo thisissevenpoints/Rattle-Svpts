@@ -891,7 +891,78 @@ was never really walked — and it cannot compile when it is.
 Incidentally, `render.py` needs a `pub fn view`; the replacement that adds it in
 `wrap.py` became `wrap.publicize()`, shared by `tally` and `render`.
 
-## 18. Unresolved
+## 18. Marking legal targets, and four bugs found on the way
+
+### The thing to add
+
+Section 17 ended with a note: `cell` has a fourth shade (3, pale blue), but `view`
+only used 0/1/2, so selecting a piece did not show where it could go.
+
+Now it does. `view` gains `targets(state, sel)`: run `gen_all`, `legal` each move,
+mark the destination; `shade2` prefers selected (2), then target (3), then light (0)
+or dark (1) by `(column + row) % 2`.
+
+### 1. `gen_chariot` only moved one way
+
+After adding it, `target` was still 0. Debugging showed `gen_all` returning 42 moves
+with **none from 81** — and 81 is the red chariot.
+
+`gen_chariot` was:
+
+    fn gen_chariot(...) -> usize {
+      slide(out, n, s, i, 0u32, 1u32)     // down, only
+    }
+
+`slide` goes one way. A chariot needs four. Red sits on row 9, so down is off the
+board immediately — **neither red chariot could move at all**.
+
+Fixed to four directions (`0,1` / `0,8` / `1,0` / `8,0`, where 8 means -1).
+`count_legal` went from 42 to 46, and the four are exactly the two steps of each red
+chariot.
+
+Counted by hand (with the chariot contributing 0): chariot 4, horse 4, elephant 2,
+advisor 2, general 1, cannon 24, soldier 5 = 42, which matches the pre-fix number, so
+46 is the post-fix one.
+
+The bug was always there; nobody moved a chariot — the computer uses `best_move`, and
+a chariot that cannot move is never chosen.
+
+### 2. `state[90]` cannot hold 90 squares
+
+`get`/`put` give each cell 4 bits (0..15). `on_click` stored `cell + 1` in cell 90,
+so clicking square 81 stored `82 % 16 = 2` — **square 1 was the one selected**.
+
+`put` does not mask, `get` does, so 82 went in and 2 came out. Debugging that only
+reads through `get` will blame something else.
+
+Fixed by keeping the selection in `s[12]`, a whole u32. The board stops at 89, so the
+twelfth u32 is entirely spare.
+
+### 3. The window opened on an empty board
+
+`games.py` lays out the opening with `start(0u32)`, but the shell initialised
+`state: [0; 16]`. So the window was an empty board — it opened, it accepted clicks,
+there was nothing on it.
+
+Fixed: the shell looks for a `start()` of no arguments returning the initial state and
+calls it. `games.rt`'s `start(game)` split into `start()` (xiangqi by default) and
+`start_kind(game)` (for `games.py`).
+
+### 4. `games.py` counted metadata as pieces
+
+`occupied` counted 0..128, and 90..95 are metadata. International chess sets
+`state[91] = 1`, which counted as a piece, so it always reported `chess occupied=33`.
+Now it counts 0..90, and reports 32.
+
+### Verification
+
+    xiangqi occupied=32 legal=46 reply_legal=1
+    chess   occupied=32 legal=20 reply_legal=1
+
+The rendered frame (clicking the red chariot, id 82) counts `target = 2450 px =
+2.0 cells` — exactly two destination squares, 35×35 each.
+
+## 19. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

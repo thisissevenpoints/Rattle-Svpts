@@ -339,6 +339,8 @@ def main() -> None:
     # and otherwise takes it as the source text, so a relative path that happens
     # to be wrong is silently compiled as a program about dots and slashes.
     source = args.source.resolve()
+    if not source.exists():
+        raise SystemExit(f"no such file: {source}")
     name = source.stem
     data = stream(source, BUILD / f"{name}_render.rs", args.state)
     controls = parse(data)

@@ -22,7 +22,7 @@ CHECK = """
 fn report(label: &str, state: [u32; 16], turn: u32) {
     let mut occupied = 0u32;
     let mut i = 0u32;
-    while i < 128u32 {
+    while i < 90u32 {
         if get(state, i) != 0u32 { occupied = occupied + 1u32; };
         i = i + 1u32;
     }
@@ -48,8 +48,8 @@ fn report(label: &str, state: [u32; 16], turn: u32) {
 }
 
 fn main() {
-    report("xiangqi", start(0u32), 0u32);
-    report("chess  ", start(1u32), 0u32);
+    report("xiangqi", start_kind(0u32), 0u32);
+    report("chess  ", start_kind(1u32), 0u32);
 }
 """
 
@@ -67,11 +67,15 @@ def main() -> None:
         raise SystemExit(f"the compiler refused it: {done.stdout.strip()[:200]}")
     program = done.stdout
     for name in ("view", "on_click", "ui_take", "ui_clear", "gen_all", "count_legal",
-                 "apply", "best_move", "get", "start", "legal"):
+                 "apply", "best_move", "get", "start", "start_kind", "legal"):
         program = program.replace(f"fn {name} (", f"pub fn {name} (")
 
-    # The move counts are the hard evidence: 42 and 20 are known values, so they
-    # cannot be guessed and any fault in move generation moves them.
+    # 20 is international chess's known opening count. 46 is xiangqi's once the
+    # chariot slides in all four directions: it was 42 while `gen_chariot` only
+    # looked down, and from the red back rank down is off the board — the two red
+    # chariots could not move at all, and the four missing moves are exactly their
+    # two steps each. Counted by hand: chariot 4, horse 4, elephant 2, advisor 2,
+    # general 1, cannon 24, soldier 5.
     build = BUILD / "games.rs"
     wrap.build(program, build, main=CHECK)
     result = run([build.with_suffix(".exe")])
@@ -82,11 +86,11 @@ def main() -> None:
     # What `view` pushes: one grid of 90 cells for xiangqi, one of 64 for chess.
     # `start` puts the game marker where `view` reads it -- a bit inside a board
     # cell, not the state word it looks like.
-    xiangqi = wrap.tally(program, BUILD / "games_xiangqi.rs", state="start(0u32)")
+    xiangqi = wrap.tally(program, BUILD / "games_xiangqi.rs", state="start_kind(0u32)")
     print(f"  xiangqi grid={xiangqi['grid']} cells={xiangqi['cell']}")
     expect(xiangqi, grid=1, cell=90)
 
-    chess = wrap.tally(program, BUILD / "games_chess.rs", state="start(1u32)")
+    chess = wrap.tally(program, BUILD / "games_chess.rs", state="start_kind(1u32)")
     print(f"  chess   grid={chess['grid']} cells={chess['cell']}")
     expect(chess, grid=1, cell=64)
 

@@ -41,14 +41,17 @@ A cell's shade is `cell`'s third argument: `(column + row) % 2` picks light (0) 
 dark (1), and the selected cell is 2. A piece is drawn as the cell's text
 (`name(p)` / `cname(p)`).
 
-`state[91]` chooses the game, `state[90]` holds the selected cell (0 for none), and
-`state[92]` is "finished".
+`state[91]` chooses the game, `state[92]` is "finished", and the selected cell lives in
+`s[12]`.
 
-**Legal targets are not marked.** `cell` has a fourth shade (3, pale blue, meant for
-exactly that), but `view` only uses 0/1/2: after selecting, it does not show where the
-piece may go, and a click is what tells you. That is `view`'s choice, not `cell`'s
-limit — marking them would mean running `gen_all` first and comparing every cell, and
-`view` does not touch move generation.
+**Legal targets are marked.** Selecting a piece runs `targets` (`gen_all` plus `legal`) and
+paints every square it may reach with shade 3, pale blue.
+
+That is what exposed a real bug: `gen_chariot` called `slide(..., 0, 1)` once — **one
+direction only**. Red sits on row 9, so down is off the board at once: neither red chariot
+could move at all, and that is where `count_legal`'s 42 came from. With all four directions
+it is 46, and the four are exactly the two steps of each red chariot. Counted by hand:
+chariot 4, horse 4, elephant 2, advisor 2, general 1, cannon 24, soldier 5.
 
 ## Where the state lives
 

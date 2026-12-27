@@ -659,6 +659,16 @@ pub fn window(input: &Path) -> Result<String, String> {
         }
     };
 
+    // A program that can set up its own starting position says so with a
+    // `start()` of no arguments. Without one the window starts from zeros,
+    // which for a board game is an empty board — it compiles, it opens, and
+    // there is nothing on it to click.
+    let start_id = find_function(&names, "start");
+    let init = match start_id {
+        Some(at) => format!("unsafe {{ program::f{at:020}() }}"),
+        None => "[0; __WORDS__]".to_string(),
+    };
+
     let shell = SHELL
         .replace("__VIEW__", &format!("{view:020}"))
         .replace("__CLICK__", &click)
@@ -666,6 +676,7 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__SLIDE_APPLY__", &slide_apply)
         .replace("__LABEL__", &label)
         .replace("__RUN__", &run)
+        .replace("__INIT__", &init)
         .replace("__WORDS__", "16");
 
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
@@ -1103,7 +1114,7 @@ fn main() -> eframe::Result<()> {
         eframe::NativeOptions::default(),
         Box::new(|_| {
             Ok(Box::new(Shell {
-                state: [0; __WORDS__],
+                state: __INIT__,
                 controls: Vec::new(),
                 built: false,
                 fonts: false,
