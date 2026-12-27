@@ -20,6 +20,7 @@ Look up by **what you want to do**:
 | [`docs/control-stream.en.md`](docs/control-stream.en.md) | **adding a control or adjusting the interface**: the 34 kinds, container rules, events |
 | [`docs/adding-a-control.en.md`](docs/adding-a-control.en.md) | **really adding one**: the six places, with a checklist |
 | [`docs/troubleshooting.en.md`](docs/troubleshooting.en.md) | **stuck**: symptom → cause → fix |
+| [`ROADMAP.en.md`](ROADMAP.en.md) | **wanting direction**: what is incomplete, what is worth doing, what is not |
 | [`CHANGELOG.en.md`](CHANGELOG.en.md) | what changed against upstream (item by item, 23 sections) |
 | [`rust-backend/README.en.md`](rust-backend/README.en.md) | the transpiler: the printer, the verification chain, differences from upstream |
 | [`rust-backend/selfhost/README.en.md`](rust-backend/selfhost/README.en.md) | the self-hosting compiler: lexing, rewriting, system calls |

@@ -21,6 +21,7 @@
 | [`docs/control-stream.md`](docs/control-stream.md) | **要加控件或调界面**：34 种控件的协议、容器规则、事件 |
 | [`docs/adding-a-control.md`](docs/adding-a-control.md) | **真要加控件**：六处改动的教程 + 自查表 |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | **卡住了**：症状 → 原因 → 解法 |
+| [`ROADMAP.md`](ROADMAP.md) | **想知道方向**：哪里不完整、哪些值得做、哪些不值得 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 本地相对上游改了什么（逐条，23 节） |
 | [`rust-backend/README.md`](rust-backend/README.md) | 转译器的实现：发射器、验证链、与上游的差别 |
 | [`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md) | 自举编译器的实现：分词、改写、系统调用 |
