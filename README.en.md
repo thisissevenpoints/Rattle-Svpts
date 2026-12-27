@@ -9,6 +9,22 @@ Every local change against upstream — the AnTT Windows port, eight fixes, and 
 [`CHANGELOG.md`](CHANGELOG.md) ([English](CHANGELOG.en.md)). The commit history of
 each of the four projects is preserved in this repository.
 
+## Documentation
+
+Look up by **what you want to do**:
+
+| Document | When to read it |
+|---|---|
+| [`CONTRIBUTING.en.md`](CONTRIBUTING.en.md) | **changing code**: environment, building, checking, commit rules, what will block you |
+| [`docs/architecture.en.md`](docs/architecture.en.md) | **understanding the whole**: five components, three paths, how it is checked |
+| [`docs/control-stream.en.md`](docs/control-stream.en.md) | **adding a control or adjusting the interface**: the 34 kinds, container rules, events |
+| [`docs/adding-a-control.en.md`](docs/adding-a-control.en.md) | **really adding one**: the six places, with a checklist |
+| [`docs/troubleshooting.en.md`](docs/troubleshooting.en.md) | **stuck**: symptom → cause → fix |
+| [`CHANGELOG.en.md`](CHANGELOG.en.md) | what changed against upstream (item by item, 23 sections) |
+| [`rust-backend/README.en.md`](rust-backend/README.en.md) | the transpiler: the printer, the verification chain, differences from upstream |
+| [`rust-backend/selfhost/README.en.md`](rust-backend/selfhost/README.en.md) | the self-hosting compiler: lexing, rewriting, system calls |
+| [`TestDemos/README.en.md`](TestDemos/README.en.md) | the test subprojects |
+
 Chinese original: [`README.md`](README.md).
 
 ```

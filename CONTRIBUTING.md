@@ -1,0 +1,155 @@
+# 贡献指南
+
+英文版本见 [`CONTRIBUTING.en.md`](CONTRIBUTING.en.md)。
+
+这个仓库不是一条命令能跑起来的项目：它把 **Rattle**（一门语言）、**AnTT**
+（那门语言的参考前端）、一个 **MIR → Rust 转译器**、一个**用 Rattle 写的编译器**、
+和一套**原生图形界面**接在一起。接手前请先读 [`README.md`](README.md) 的
+「上游实况」，知道哪些是上游的、哪些是本地的。
+
+## 一、环境
+
+四样东西，缺一样就在某一步停住：
+
+| 需要什么 | 版本 | 缺了会怎样 |
+|---|---|---|
+| Rust 工具链 | stable（`x86_64-pc-windows-msvc`） | `rustc` 不存在，转译器出不了产物 |
+| `antt.exe` | 由 `AnTT/` 编出，在 `temp/antt/debug/` | 所有 Rattle 源码都过不了前端 |
+| Python | 3.10（`python` 在 PATH 上） | 所有 `*.py` 驱动脚本都跑不了 |
+| `cargo` 的离线缓存 | 含 `eframe`、`egui` | `--gui` 编窗口时 `--offline` 失败 |
+
+`antt.exe` 的构建：
+
+```powershell
+cd AnTT
+cargo build -p antt
+```
+
+它在 `temp/antt/debug/antt.exe`（`AnTT/.cargo/config.toml` 把 `target-dir` 指到了
+仓库根的 `temp/`）。
+
+**网络**：`git` 走 `http://127.0.0.1:7897` 代理（见 `~/.gitconfig`）。`cargo`
+用 `--offline`，所以第一次之后不需要网。
+
+## 二、目录
+
+```
+anthropic-repos/
+├── Rattle/          上游：语言定义与参考实现（子树）
+├── AnTT/            上游：Rattle 的参考前端，已移植 Windows（子树）
+├── rust-backend/    本地：MIR → Rust 转译器
+│   ├── src/Rust.antt        打印器，用 AnTT 写
+│   ├── real.py              一个程序跑完全流程
+│   ├── rattlec/             同一条链路做成一条命令
+│   └── selfhost/            用 Rattle 写的 Rattle 编译器
+├── TestDemos/       测试子项目（每个一个有真实目的的程序）
+├── GuiEnv/          用 Rust 写的那个窗口
+├── temp/            所有构建产物（不入库）
+└── CHANGELOG.md     本地相对上游的全部改动
+```
+
+**哪些不是本仓库的**：`Rattle/`、`AnTT/` 是上游子树（Apache-2.0）。改它们要单独
+提交，并在 `CHANGELOG.md` 里记一笔 —— 那里有一张表列着对前端的每一处修复。
+
+## 三、构建与验证
+
+**前端与转译器**：
+
+```powershell
+cd AnTT; cargo build -p antt
+cd ..\rust-backend
+python run_tests.py        # MIR 语料：16 个手写程序，每个都要打印出期望值
+python verify.py           # 9 个程序过五道门，含 Miri
+cd matrix; python run.py   # 38 个特性用例
+```
+
+**自举编译器**：
+
+```powershell
+cd ..\selfhost\tools
+python bootstrap.py        # 一条命令跑完全部检查
+```
+
+它会打印每一阶段的结果。**当前它停在 `gen 0`**（`antt nf` 段错误，见
+`CHANGELOG.md` 第 23 节）；其余各步用旧的 `compiler.exe` 仍能过。
+
+**单独跑某一项**：
+
+```powershell
+python generations.py 5     # 跨代稳定性
+python corpus.py            # 720 个 Rattle 文件的覆盖率
+python gui.py               # 麻将 GUI 的控件流
+python gallery.py           # 控件陈列室：34 种控件
+python calculator.py        # 计算器：控件流 + 7 条按键序列
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+**测试子项目**：
+
+```powershell
+cd TestDemos\mahjong;    python build.py; python checks\crosscheck.py
+cd TestDemos\games;      python build.py
+cd TestDemos\gallery;    python build.py --gui
+```
+
+## 四、改动一条规则
+
+**每一条改动都要有第二条路径能验证它。**
+
+这不是风格，是这个项目踩出来的。`mahjong` 曾被断定有打印器缺陷，证据看着很硬，
+三处都错（`CHANGELOG.md` 第 6 节）。只有另一条算法路径能证伪。
+
+具体做法：
+
+| 改什么 | 第二条路径是什么 |
+|---|---|
+| MIR → Rust 的映射 | `verify.py` 的 Miri 门 + unsafe 计数 |
+| 自举编译器的分词/改写 | `wrap.tally`（Python）与 `RATTLE_WINDOW_LOG`（Rust）对拍 |
+| 控件 | `wrap.tally` 数流，渲染器画图，窗口打印它解析出的数 |
+| 走法/向听 | 另一套算法（`checks/crosscheck.py`、`checks/keys.py`） |
+
+**验证不了的东西要写在文档里**，不要装作验过。`CHANGELOG.md` 的「还没解决的」
+列着九条，包括 `antt nf` 现在会段错误。
+
+## 五、加一个控件
+
+要过六处，缺一处就是「窗口少一块，程序不报错」。
+
+完整教程见 [`docs/adding-a-control.md`](docs/adding-a-control.md)；
+协议本身见 [`docs/control-stream.md`](docs/control-stream.md)。
+
+## 六、代码风格
+
+- **Rust**：`cargo fmt` 的默认风格。注释用 `//`，**解释为什么**，不解释做了什么。
+- **Rattle**（`.rt`）：`//` 注释。**每个函数前面写它在算什么**，特别是算法
+  （`games.rt` 的 `gen_all`、`mahjong.rt` 的向听）。
+- **AnTT**（`.antt`）：`--` 注释。
+- **Python**：驱动脚本都是 `main()` + `if __name__ == "__main__"`，错误用
+  `raise SystemExit("人话")`。
+- **文档**：中英双语，英文加 `.en.md`。中文为主，英文是译文，不是摘要。
+
+## 七、提交
+
+- **一个提交做一件事**。`CHANGELOG.md` 里每个提交都有独立的理由。
+- **提交信息**：小写开头，说**为什么**。例：
+
+  ```
+  gui: a canvas, table column widths, and a file picker
+  ```
+
+- **文档跟着代码走**：改了行为就改 `CHANGELOG.md`、相关 `README`、和
+  `docs/`。三者不一致是这个项目目前最大的风险。
+- **不提交 `temp/`**（`.gitignore` 已忽略）。
+
+## 八、已知会挡住你的事
+
+1. **`antt nf` 对 `compiler.rt` 段错误**（退出码 `0xC0000005`）。2 GiB 以下报
+   `ResourceLimit`，4 GiB 以上崩。这台机器无页面文件、提交空闲 9 GB。
+   **影响**：`bootstrap.py` 的 `gen 0`。**不影响**：`rattlec --gui`、渲染器。
+   细节见 `CHANGELOG.md` 第 23 节。
+2. **真实标准库放不下**（`antt nf` 跑完整 `core` 会耗尽 commit 内存）。这是
+   为什么 `rattlec` 的模板只挂了四个小 crate。
+3. **自举编译器没有类型和名字解析**。语料里 558 个文件编不过，原因都在这三样
+   之一，不是分词问题。
+
+这三条都不会因为你的改动而消失，除非你专门去修它们。

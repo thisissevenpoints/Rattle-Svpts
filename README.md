@@ -10,6 +10,22 @@
 `rattlec` 与自举编译器 `selfhost/`）逐条记在
 [`CHANGELOG.md`](CHANGELOG.md)。四个项目各自的提交历史都保留在本库中。
 
+## 文档
+
+按**要做什么**查：
+
+| 文档 | 什么时候读 |
+|---|---|
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | **要改代码**：环境、构建、验证、提交规矩、已知会挡住你的事 |
+| [`docs/architecture.md`](docs/architecture.md) | **想理解整体**：五个组件、三条管线、验证结构 |
+| [`docs/control-stream.md`](docs/control-stream.md) | **要加控件或调界面**：34 种控件的协议、容器规则、事件 |
+| [`docs/adding-a-control.md`](docs/adding-a-control.md) | **真要加控件**：六处改动的教程 + 自查表 |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | **卡住了**：症状 → 原因 → 解法 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 本地相对上游改了什么（逐条，23 节） |
+| [`rust-backend/README.md`](rust-backend/README.md) | 转译器的实现：发射器、验证链、与上游的差别 |
+| [`rust-backend/selfhost/README.md`](rust-backend/selfhost/README.md) | 自举编译器的实现：分词、改写、系统调用 |
+| [`TestDemos/README.md`](TestDemos/README.md) | 测试子项目：每个有真实目的的程序 |
+
 ```
 Rattle-Svpts/
 ├── Rattle/         rattle/ 的内容      （上游子树 + 本地修复）

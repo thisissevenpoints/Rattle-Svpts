@@ -1,0 +1,167 @@
+# Contributing
+
+Chinese original: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+This is not a project you can run with one command. It joins **Rattle** (a
+language), **AnTT** (that language's reference front end), a **MIR → Rust
+transpiler**, a **compiler written in Rattle**, and a **native GUI**. Before you
+start, read "Upstream reality" in [`README.md`](README.md) so you know which parts
+are upstream and which are local.
+
+## 1. Environment
+
+Four things. Miss one and you stop at some step:
+
+| What | Version | What happens without it |
+|---|---|---|
+| Rust toolchain | stable (`x86_64-pc-windows-msvc`) | no `rustc`; the transpiler cannot produce anything |
+| `antt.exe` | built from `AnTT/`, lands in `temp/antt/debug/` | no Rattle source passes the front end |
+| Python | 3.10 (`python` on PATH) | every `*.py` driver script fails |
+| cargo's offline cache | including `eframe` and `egui` | `--gui` fails on `--offline` |
+
+Build `antt.exe`:
+
+```powershell
+cd AnTT
+cargo build -p antt
+```
+
+It lands in `temp/antt/debug/antt.exe` (`AnTT/.cargo/config.toml` points
+`target-dir` at the repository's `temp/`).
+
+**Network**: `git` goes through the `http://127.0.0.1:7897` proxy. `cargo` uses
+`--offline`, so after the first fetch no network is needed.
+
+## 2. Layout
+
+```
+anthropic-repos/
+├── Rattle/          upstream: the language and its reference implementation (subtree)
+├── AnTT/            upstream: the reference front end, ported to Windows (subtree)
+├── rust-backend/    local: the MIR → Rust transpiler
+│   ├── src/Rust.antt        the printer, written in AnTT
+│   ├── real.py              one program through the whole pipeline
+│   ├── rattlec/             the same pipeline as one command
+│   └── selfhost/            a Rattle compiler written in Rattle
+├── TestDemos/       test subprojects (each a program with a real purpose)
+├── GuiEnv/          the window written in Rust
+├── temp/            every build product (not committed)
+└── CHANGELOG.md     every local change relative to upstream
+```
+
+**What is not yours**: `Rattle/` and `AnTT/` are upstream subtrees
+(Apache-2.0). Change them in their own commits and record it in
+`CHANGELOG.md`, which keeps a table of every fix made to the front end.
+
+## 3. Building and checking
+
+**Front end and transpiler**:
+
+```powershell
+cd AnTT; cargo build -p antt
+cd ..\rust-backend
+python run_tests.py        # MIR corpus: 16 handwritten programs
+python verify.py           # nine programs through five gates, including Miri
+cd matrix; python run.py   # 38 one-feature programs
+```
+
+**The self-hosting compiler**:
+
+```powershell
+cd ..\selfhost\tools
+python bootstrap.py        # everything, in one command
+```
+
+It prints each stage. **It currently stops at `gen 0`** (`antt nf` segfaults; see
+section 23 of `CHANGELOG.md`). The other steps still pass against the older
+`compiler.exe`.
+
+**One check alone**:
+
+```powershell
+python generations.py 5     # stability across generations
+python corpus.py            # coverage over 720 Rattle files
+python gui.py               # the mahjong GUI's control stream
+python gallery.py           # the gallery: 34 controls
+python calculator.py        # the calculator: stream and seven key sequences
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+**Test subprojects**:
+
+```powershell
+cd TestDemos\mahjong;    python build.py; python checks\crosscheck.py
+cd TestDemos\games;      python build.py
+cd TestDemos\gallery;    python build.py --gui
+```
+
+## 4. One rule about changes
+
+**Every change needs a second path that can check it.**
+
+This is not style; it was bought with a mistake. `mahjong` was once declared to
+have a printer defect with evidence that looked solid, and all three claims were
+wrong (section 6 of `CHANGELOG.md`). Only another algorithmic path can disprove a
+result.
+
+In practice:
+
+| What you changed | The second path |
+|---|---|
+| a MIR → Rust mapping | `verify.py`'s Miri gate plus the unsafe count |
+| the self-hosting compiler's lexing/rewriting | `wrap.tally` (Python) against `RATTLE_WINDOW_LOG` (Rust) |
+| a control | `wrap.tally` counts the stream, the renderer draws it, the window prints what it parsed |
+| move generation or shanten | another algorithm (`checks/crosscheck.py`, `checks/keys.py`) |
+
+**Write down what you could not check** rather than implying you did. The
+"Unresolved" section of `CHANGELOG.md` lists nine items, including the current
+`antt nf` segfault.
+
+## 5. Adding a control
+
+Six places, and missing one means a piece is missing from the window with no error
+reported.
+
+The walkthrough is [`docs/adding-a-control.md`](docs/adding-a-control.md); the
+protocol itself is [`docs/control-stream.md`](docs/control-stream.md).
+
+## 6. Style
+
+- **Rust**: `cargo fmt` defaults. Comments say **why**; the code says what.
+- **Rattle** (`.rt`): `//` comments. **Say what each function computes**, especially
+  for algorithms (`gen_all` in `games.rt`, the shanten search in `mahjong.rt`).
+- **AnTT** (`.antt`): `--` comments.
+- **Python**: drivers are `main()` plus `if __name__ == "__main__"`, and errors are
+  `raise SystemExit("a sentence a person can read")`.
+- **Docs**: both languages; English goes in `.en.md`. Chinese is the original,
+  English is a translation, not a summary.
+
+## 7. Commits
+
+- **One commit, one thing.** Every commit in `CHANGELOG.md` has a reason on its own.
+- **Messages** start lowercase and say **why**. For example:
+
+  ```
+  gui: a canvas, table column widths, and a file picker
+  ```
+
+- **Docs travel with the code**: a behaviour change means updating
+  `CHANGELOG.md`, the relevant `README`, and `docs/`. The three disagreeing is the
+  biggest risk in this project today.
+- **Never commit `temp/`** (`.gitignore` covers it).
+
+## 8. Things that will block you
+
+1. **`antt nf` segfaults on `compiler.rt`** (exit `0xC0000005`). At 2 GiB and
+   below it reports `ResourceLimit`; at 4 GiB and above it crashes. This machine
+   has no page file and 9 GB of commit free. **Affects** `bootstrap.py`'s `gen 0`.
+   **Does not affect** `rattlec --gui` or the renderer. Details in section 23 of
+   `CHANGELOG.md`.
+2. **The real standard library does not fit** (`antt nf` over all of `core` runs
+   out of commit memory). That is why `rattlec`'s template mounts four small
+   crates instead.
+3. **The self-hosting compiler has no types or name resolution.** 558 files in the
+   corpus do not compile, and every one of them needs one of those three — it is
+   not a lexing problem.
+
+None of these disappear because of your change, unless you set out to fix one.
