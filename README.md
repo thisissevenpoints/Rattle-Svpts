@@ -68,6 +68,38 @@ Rattle-Svpts/
 
 `temp/` 整目录被 `.gitignore` 忽略。
 
+## 快速开始
+
+从零到第一个原生窗口。第一步最慢（`antt` 要编），其余都是秒级。
+
+```powershell
+# 1. 前端（只需一次）
+cd AnTT; cargo build -p antt
+
+# 2. 转译器（只需一次）
+cd ..\rust-backend\rattlec; cargo build --release --offline
+
+# 3. 一个原生窗口
+cd ..\..\TestDemos\gallery; python build.py --gui
+```
+
+**窗口里能看到 34 种控件，就说明整条链是通的**：Rattle 源码 → AnTT 前端 → MIR →
+Rust → rustc → exe，以及控件流 → egui 壳。
+
+只要一张图（不开窗口）：
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+只要命令行程序：
+
+```powershell
+cd TestDemos\games; python build.py     # 中国象棋与国际象棋
+cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # 日麻向听
+```
+
 ## 跑 rust-backend
 
 ```powershell

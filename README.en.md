@@ -72,6 +72,40 @@ source tree:
 
 `temp/` is entirely ignored by `.gitignore`.
 
+## Quick start
+
+From nothing to a first native window. The first step is the slow one (`antt` has
+to be built); everything after it is seconds.
+
+```powershell
+# 1. the front end (once)
+cd AnTT; cargo build -p antt
+
+# 2. the transpiler (once)
+cd ..\rust-backend\rattlec; cargo build --release --offline
+
+# 3. a native window
+cd ..\..\TestDemos\gallery; python build.py --gui
+```
+
+**Seeing all 34 controls in the window means the whole chain works**: Rattle
+source → AnTT front end → MIR → Rust → rustc → exe, and the control stream → the
+egui shell.
+
+Just a picture, no window:
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+Just console programs:
+
+```powershell
+cd TestDemos\games; python build.py     # Chinese and international chess
+cd TestDemos\mahjong; python build.py; python checks\crosscheck.py   # riichi shanten
+```
+
 ## Running rust-backend
 
 ```powershell
