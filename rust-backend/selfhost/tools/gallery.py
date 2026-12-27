@@ -27,11 +27,12 @@ SOURCE = ROOT / "TestDemos/gallery/gallery.rt"
 # One of each control, as the program draws them. `selectable` is two because
 # the gallery shows the unselected and the selected form side by side.
 WANT = {
-    "text": 31, "button": 1, "value": 23, "heading": 11, "check": 1,
-    "slider": 1, "tile": 5, "grid": 1, "cell": 8, "separator": 12,
+    "text": 31, "button": 1, "value": 23, "heading": 12, "check": 1,
+    "slider": 1, "tile": 5, "grid": 1, "cell": 8, "separator": 13,
     "progress": 1, "scroll": 1, "scroll_end": 1, "link": 1, "spacer": 1,
     "selectable": 10, "input": 1, "text_input": 1, "select": 3,
-    "select_end": 3, "heading2": 1, "heading3": 1,
+    "select_end": 3, "heading2": 1, "heading3": 1, "table": 1,
+    "row": 3, "tcell": 9, "table_end": 1, "tree": 3,
 }
 
 

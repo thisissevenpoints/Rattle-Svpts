@@ -117,7 +117,7 @@ checks, and how to read the result, is in [`selfhost/README.md`](selfhost/README
 | Script | What it checks / does |
 |---|---|
 | `render.py` | **draws the control stream to a PNG**. An egui window's pixels cannot be captured (a flip-model swapchain), so it draws it itself: the real bytes, an approximate layout. `python render.py ../../TestDemos/gallery/gallery.rt gallery.png` |
-| `gallery.py` | the control gallery: a count for each of the twenty-two kinds. One that was never implemented, or whose kind byte does not match, counts as zero |
+| `gallery.py` | the control gallery: a count for each of the twenty-seven kinds. One that was never implemented, or whose kind byte does not match, counts as zero |
 | `calculator.py` | the calculator's stream, plus seven key sequences |
 | `gui.py` | the mahjong GUI's stream (34 tiles) |
 | `guienv.py` | the workbench's stream (unselected and selected), and whether `run` really executes and reads the output back |

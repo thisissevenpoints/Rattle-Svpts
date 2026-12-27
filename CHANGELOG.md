@@ -1078,7 +1078,39 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
 渲染 `gallery`：820×1778，`input=1`、`text_input=1`、`select=3`、
 `select_end=3`、`heading2=1`、`heading3=1`，其余 16 种不变。
 
-## 21. 还没解决的
+## 21. 表格与树
+
+### 五种新控件，27 种
+
+| kind | `ui::` | 参数 | 画成 |
+|---|---|---|---|
+| 22 | `table` | 列数 | 表格开始 |
+| 23 | `row` | — | 一行 |
+| 24 | `tcell` | 文本 | 一个单元格 |
+| 25 | `table_end` | — | 表格结束 |
+| 26 | `tree` | 文本, id, 深度, 展开 | 树的一行 |
+
+表格是 `table` 之后、`table_end` 之前的 `row` 与 `tcell`，第一行是表头（加粗）。
+和 `grid` 收 `cell` 一样，只是单元格没有底色 —— 表格不需要棋盘那四种。
+
+树只画**缩进 + 箭头 + 文字**：`深度` 决定缩进（每级 14 点），`展开` 决定箭头是
+`>` 还是 `v`。展开与折叠是**状态**，壳不管；点一行给 `on_click(id)`，程序自己改。
+
+箭头用 ASCII（`>`/`v`），因为 egui 的默认字体没有制表符（`▸`/`▾` 会画成方块）。
+
+### 文件选择器为什么没做
+
+`GetOpenFileNameW` 要一个 `OPENFILENAMEW` 结构，二十多个字段，顺序不能错；
+`comdlg32.dll` 得自己 `extern "system"` 声明。一次写对的概率不高，而写错了
+只会得到一个不弹的对话框 —— 不报错。留给下一轮。
+
+### 验证
+
+    gallery 27 kinds, all as drawn
+
+渲染 `gallery`：820×1968，`table=1`、`row=3`、`tcell=9`、`table_end=1`、`tree=3`。
+
+## 22. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

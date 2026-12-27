@@ -75,7 +75,7 @@ def parse(data: bytes) -> list[tuple]:
     while at < len(data):
         kind = data[at]
         at += 1
-        if kind in (0, 3, 20, 21):
+        if kind in (0, 3, 20, 21, 24):
             t, at = text(data, at)
             out.append((kind, t))
         elif kind == 1:
@@ -106,6 +106,15 @@ def parse(data: bytes) -> list[tuple]:
             b, at = u32(data, at)
             c, at = u32(data, at)
             out.append((5, t, a, b, c))
+        elif kind == 22:
+            v, at = u32(data, at)
+            out.append((22, v))
+        elif kind == 26:
+            t, at = text(data, at)
+            a, at = u32(data, at)
+            b, at = u32(data, at)
+            c, at = u32(data, at)
+            out.append((26, t, a, b, c))
         elif kind in (7, 14):
             v, at = u32(data, at)
             out.append((kind, v))
@@ -117,7 +126,7 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
-        elif kind in (9, 11, 12, 19):
+        elif kind in (9, 11, 12, 19, 23, 25):
             out.append((kind,))
         else:
             raise SystemExit(f"kind {kind} at byte {at - 1} is not in the table")
@@ -234,6 +243,12 @@ def one(page: Page, c: tuple) -> None:
     elif kind == 21:                                  # heading3
         page.label(c[1], size=15, fill=(210, 210, 210))
         page.y += 24
+    elif kind == 26:                                  # tree
+        f = font(13)
+        x = page.left + c[3] * 14
+        page.d.text((x, page.y), ">" if c[4] == 0 else "v", font=f, fill=MUTED)
+        page.d.text((x + 14, page.y), c[1], font=f, fill=FG)
+        page.y += 22
     else:
         raise SystemExit(f"kind {kind} has no drawing of its own")
 
@@ -310,6 +325,21 @@ def select_box(page: Page, title: str, current: int, style: int,
         page.y += 30
 
 
+def table_box(page: Page, columns: int, rows: list[list[tuple]]) -> None:
+    """A table: the first row is the header, the rest are body rows."""
+    f = font(13)
+    columns = columns or 1
+    width = (page.right - page.left) // columns
+    for ri, row in enumerate(rows):
+        x = page.left
+        for c in row:
+            fill = (240, 240, 240) if ri == 0 else FG
+            page.d.text((x + 4, page.y), c[1], font=f, fill=fill)
+            x += width
+        page.y += 24
+    page.y += 6
+
+
 def flow(page: Page, controls: list[tuple]) -> None:
     at = 0
     while at < len(controls):
@@ -346,6 +376,30 @@ def flow(page: Page, controls: list[tuple]) -> None:
                 else:
                     break
             select_box(page, c[1], c[2], c[3], entries)
+            at = nxt
+            continue
+        if kind == 22:                                # table, then its rows
+            nxt = at + 1
+            rows: list[list[tuple]] = []
+            line: list[tuple] = []
+            while nxt < len(controls):
+                k = controls[nxt][0]
+                if k == 23:
+                    if line:
+                        rows.append(line)
+                        line = []
+                    nxt += 1
+                elif k == 24:
+                    line.append(controls[nxt])
+                    nxt += 1
+                elif k == 25:
+                    nxt += 1
+                    break
+                else:
+                    break
+            if line:
+                rows.append(line)
+            table_box(page, c[1], rows)
             at = nxt
             continue
         if kind == 11:                                # scroll, up to its end

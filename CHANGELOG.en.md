@@ -1067,7 +1067,44 @@ Rendering `gallery`: 820×1778, with `input=1`, `text_input=1`, `select=3`,
 `select_end=3`, `heading2=1`, `heading3=1` and the other sixteen unchanged.
 The window prints the same twenty-two numbers, digit for digit.
 
-## 21. Unresolved
+## 21. Tables and trees
+
+### Five new controls, twenty-seven in all
+
+| kind | `ui::` | arguments | drawn as |
+|---|---|---|---|
+| 22 | `table` | columns | a table begins |
+| 23 | `row` | — | one line |
+| 24 | `tcell` | text | one cell |
+| 25 | `table_end` | — | the table ends |
+| 26 | `tree` | text, id, depth, open | one line of a tree |
+
+A table is the `row`s and `tcell`s between `table` and `table_end`; the first row
+is the header, in bold. The same shape as a grid taking its cells, except a cell
+has no shade — a table does not need a board's four colours.
+
+A tree draws **indent, arrow, text**: `depth` sets the indent (14 points a
+level), `open` picks `>` or `v`. Opening and closing is **state**, and the shell
+does not hold it; clicking a line yields `on_click(id)` and the program decides.
+
+The arrows are ASCII (`>`/`v`) because egui's default font has no box-drawing
+glyphs — `▸`/`▾` would draw as boxes.
+
+### Why the file picker is not here
+
+`GetOpenFileNameW` wants an `OPENFILENAMEW`, twenty-odd fields in an order that
+matters, and `comdlg32.dll` declared by hand with `extern "system"`. The odds of
+getting it right first time are not good, and getting it wrong yields a dialog
+that simply does not open — without an error. Next round.
+
+### Verification
+
+    gallery 27 kinds, all as drawn
+
+Rendering `gallery`: 820×1968, with `table=1`, `row=3`, `tcell=9`, `table_end=1`,
+`tree=3`.
+
+## 22. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

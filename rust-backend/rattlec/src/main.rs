@@ -397,6 +397,11 @@ fn ctl_select(s: &str, id: u32, current: u32, style: u32) { unsafe { ui_push(18u
 fn ctl_select_end() { unsafe { ui_push(19u8); } }
 fn ctl_heading2(s: &str) { unsafe { ui_push(20u8); } ctl_str(s); }
 fn ctl_heading3(s: &str) { unsafe { ui_push(21u8); } ctl_str(s); }
+fn ctl_table(n: u32) { unsafe { ui_push(22u8); } ctl_word(n); }
+fn ctl_row() { unsafe { ui_push(23u8); } }
+fn ctl_tcell(s: &str) { unsafe { ui_push(24u8); } ctl_str(s); }
+fn ctl_table_end() { unsafe { ui_push(25u8); } }
+fn ctl_tree(s: &str, id: u32, depth: u32, open: u32) { unsafe { ui_push(26u8); } ctl_str(s); ctl_word(id); ctl_word(depth); ctl_word(open); }
 "#;
 
 fn main() -> ExitCode {
@@ -774,6 +779,15 @@ enum Control {
     /// The same heading, smaller.
     Heading2(String),
     Heading3(String),
+    /// A table begins: how many columns. `Row` starts a line and `CellText`
+    /// fills it, until `TableEnd`.
+    Table(u32),
+    Row,
+    CellText(String),
+    TableEnd,
+    /// One line of a tree: its label, id, how deep it sits, and whether it is
+    /// open. The shell only draws the indent and the arrow; opening is state.
+    Tree(String, u32, u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -875,6 +889,17 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
             19 => out.push(Control::SelectEnd),
             20 => out.push(Control::Heading2(text(bytes, &mut at))),
             21 => out.push(Control::Heading3(text(bytes, &mut at))),
+            22 => out.push(Control::Table(word(bytes, &mut at))),
+            23 => out.push(Control::Row),
+            24 => out.push(Control::CellText(text(bytes, &mut at))),
+            25 => out.push(Control::TableEnd),
+            26 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let d = word(bytes, &mut at);
+                let o = word(bytes, &mut at);
+                out.push(Control::Tree(t, i, d, o));
+            }
             _ => break,
         }
     }
@@ -957,7 +982,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 22];
+                let mut kinds = [0usize; 27];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -982,6 +1007,11 @@ __RUN__
                         Control::SelectEnd => 19,
                         Control::Heading2(..) => 20,
                         Control::Heading3(..) => 21,
+                        Control::Table(..) => 22,
+                        Control::Row => 23,
+                        Control::CellText(..) => 24,
+                        Control::TableEnd => 25,
+                        Control::Tree(..) => 26,
                     };
                     kinds[k] += 1;
                 }
@@ -1116,6 +1146,53 @@ fn draw(
             draw_select(ui, title, *id, *current, *style, &entries, clicked);
             continue;
         }
+        if let Control::Table(columns) = &controls[at] {
+            let columns = *columns;
+            at += 1;
+            let mut rows: Vec<Vec<Control>> = Vec::new();
+            let mut line: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Row => {
+                        if !line.is_empty() {
+                            rows.push(std::mem::take(&mut line));
+                        }
+                        at += 1;
+                    }
+                    Control::CellText(..) => {
+                        line.push(controls[at].clone());
+                        at += 1;
+                    }
+                    Control::TableEnd => {
+                        at += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            if !line.is_empty() {
+                rows.push(line);
+            }
+            let columns = if columns == 0 { 1 } else { columns as usize };
+            // The first row is the header: it is the one a program writes first.
+            egui::Grid::new(("table", at))
+                .num_columns(columns)
+                .show(ui, |ui| {
+                    for (ri, row) in rows.iter().enumerate() {
+                        for c in row {
+                            if let Control::CellText(t) = c {
+                                if ri == 0 {
+                                    ui.label(egui::RichText::new(t).strong());
+                                } else {
+                                    ui.label(t);
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+            continue;
+        }
         if matches!(controls[at], Control::Tile(..)) {
             let mut run: Vec<Control> = Vec::new();
             while at < controls.len() {
@@ -1159,6 +1236,19 @@ fn draw(
             Control::Heading3(t) => {
                 ui.label(egui::RichText::new(t).size(15.0).strong());
             }
+            Control::Tree(t, id, depth, open) => {
+                ui.horizontal(|ui| {
+                    ui.add_space(depth as f32 * 14.0);
+                    // ASCII: egui's default font has no box-drawing glyphs.
+                    ui.label(if open == 0 { ">" } else { "v" });
+                    if ui.selectable_label(false, t).clicked() {
+                        *clicked = Some(id);
+                    }
+                });
+            }
+            Control::Row | Control::CellText(..) | Control::TableEnd => {}
+            // collected above, around the rows it wraps
+            Control::Table(_) => {}
             Control::Text(t) => {
                 ui.label(t);
             }

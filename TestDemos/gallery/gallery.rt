@@ -67,6 +67,28 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::selectable("乙", 72u32, 0u32);
   ui::selectable("丙", 73u32, 0u32);
   ui::select_end();
+
+  ui::separator();
+
+  ui::heading("表格与树");
+  ui::table(3u32);
+  ui::row();
+  ui::tcell("名称");
+  ui::tcell("数量");
+  ui::tcell("备注");
+  ui::row();
+  ui::tcell("甲");
+  ui::tcell("1");
+  ui::tcell("第一行");
+  ui::row();
+  ui::tcell("乙");
+  ui::tcell("2");
+  ui::tcell("第二行");
+  ui::table_end();
+
+  ui::tree("根", 80u32, 0u32, 1u32);
+  ui::tree("子一", 81u32, 1u32, 0u32);
+  ui::tree("子二", 82u32, 1u32, 1u32);
   ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
   ui::separator();
 
