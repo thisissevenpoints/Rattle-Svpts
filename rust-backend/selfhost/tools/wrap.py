@@ -106,6 +106,19 @@ def build(program: str, out: pathlib.Path, main: str | None = None) -> None:
         raise SystemExit("rustc failed")
 
 
+def publicize(program: str) -> str:
+    """Makes the program's entry points callable from a harness.
+
+    A harness is a separate `main` in the same file, so it can call `view` and
+    `ui_take` only if they are `pub`. `pub` is added only where it is missing,
+    so this can be applied twice without producing `pub pub fn`.
+    """
+    for name in ("view", "on_click", "ui_take", "ui_clear", "start"):
+        program = program.replace(f"fn {name} (", f"pub fn {name} (")
+        program = program.replace(f"pub pub fn {name} (", f"pub fn {name} (")
+    return program
+
+
 def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
     """Draw one frame from `state` and count the controls it pushes."""
     harness = (
@@ -122,12 +135,7 @@ def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
         + " kinds[15]);\n"
         + "}\n"
     )
-    #  is added only where it is missing, so tally can be called twice on
-    # the same program without producing `pub pub fn`.
-    for name in ("view", "on_click", "ui_take", "ui_clear", "start"):
-        program = program.replace(f"fn {name} (", f"pub fn {name} (")
-        program = program.replace(f"pub pub fn {name} (", f"pub fn {name} (")
-    build(program, out, main=harness)
+    build(publicize(program), out, main=harness)
     done = subprocess.run([str(out.with_suffix(".exe"))], capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
     if done.returncode != 0:
