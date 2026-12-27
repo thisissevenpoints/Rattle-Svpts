@@ -37,7 +37,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              684032 bytes
+  gen 0  rattlec              685568 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical
@@ -50,6 +50,8 @@ the self-built compiler, on every program here:
   xiangqi grid=1 cells=90
   chess   grid=1 cells=64
   gui   text=2 heading=1 button=2 value=1 tile=34
+  gallery 16 kinds, all as drawn
+  calculator heading=3 value=5 grid=1 cell=16, 7 key sequences agree
   mahjong 23 agree, 0 differ
 ```
 
@@ -280,6 +282,24 @@ $ echo $?
 `tools/generations.py` —— 用 rattlec 建第 0 代，然后逐代编译 `compiler.rt`，要求全部一致。
 
 `tools/gui.py` —— 编译麻将 GUI 程序，画一帧，数它推的控件。
+
+`tools/gallery.py` —— 编译控件陈列室，数 16 种控件各自的数目。哪种控件没实现、
+或者 kind 字节对不上，都会数成 0。
+
+`tools/calculator.py` —— 编译计算器，数控件流（`heading` 3、`value` 5、`grid` 1、
+`cell` 16、`separator` 2），再跑 `TestDemos/calculator/checks/keys.py` 的 7 条按键序列。
+
+`tools/render.py` —— 把控件流画成 PNG。egui 窗口的像素抓不到（翻转链的交换链），
+所以它自己画：真的字节（同 shim、同 kind 表），近似的布局。用法
+`python render.py ../../TestDemos/gallery/gallery.rt gallery.png`。
+
+`tools/guienv.py` —— 编译工作台，检查未选中与选中两种状态的控件流，以及 `run`
+能不能真的跑一条命令、读回输出。
+
+`tools/gen_shim.py` —— 从 `rattlec/src/main.rs` 的 `SHIM` 生成 `compiler.rt` 的
+`SHIM_TEXT`，两边不会走开。只改 `SHELL`（窗口壳）时不用重跑。
+
+`tools/harness.py` —— 把官方示例当输入，看编译器在哪一步停下。
 
 `tools/games.py` —— 编译中国象棋与国际象棋，检查初始局面的合法走法数
 （象棋 42、国际象棋 20，都是已知值），以及 `view` 推的控件流是不是

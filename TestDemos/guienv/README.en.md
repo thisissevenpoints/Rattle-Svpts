@@ -8,21 +8,25 @@ run, read the output. **The shanten panel is not here** — that belongs to
 `TestDemos/mahjong`.
 
 ```powershell
-cd TestDemos\guienv; python build.py
+cd TestDemos\guienv; python build.py        # product: temp/guienv/guienv.exe
+cd TestDemos\guienv; python build.py --gui  # opens a native window
 ```
 
-The product is `temp/guienv/guienv.exe`.
+Only `rattlec` has a window, so `--gui` goes through it. `guienv.rt` has a `view` and an
+`on_click`: the window lists the entries, selects one, presses run, and the run really executes
+`run_tests.py` and reads the output back — the output pane is live.
 
 Chinese original: [`README.md`](README.md).
 
-## Why the self-hosting compiler
+## Why the self-hosting compiler by default
 
-`rattlec` goes through `antt nf all_rust`, whose output stops at 1 MiB. `guienv.rt`
-is past that, so `build.py` uses the self-hosting compiler
-(`rust-backend/selfhost/tools/build/compiler.exe`).
+`build.py` uses the self-hosting compiler by default: it is this project's own compiler.
+`rattlec` can compile this program too (`--whole` switches off `antt nf`'s 1 MiB cut; the
+product measures 126976 bytes), so both paths work, and `--gui` can only go through `rattlec`
+because only it has a window.
 
-That is the same as `games` — both real programs are past the ceiling, so the
-self-hosting compiler is the only thing that can build them.
+That is the same as `games` — both real programs now compile either way, so the self-hosting
+compiler is the main path rather than the only tool that can build them.
 
 ## The entries
 

@@ -114,6 +114,9 @@ cd GuiEnv; cargo build --release --offline
 任何一个 `TestDemos/` 下的程序都能直接开窗口，不用进 `GuiEnv`：
 
 ```powershell
+cd TestDemos\mahjong;    python build.py --gui     # 向听面板（mahjong_gui.rt）
+cd TestDemos\games;      python build.py --gui     # 棋盘
+cd TestDemos\guienv;     python build.py --gui     # 工作台
 cd TestDemos\gallery;    python build.py --gui     # 16 种控件
 cd TestDemos\calculator; python build.py --gui     # 键盘与显示
 ```
@@ -121,6 +124,31 @@ cd TestDemos\calculator; python build.py --gui     # 键盘与显示
 `--gui` 会把程序翻成 Rust，在 `temp/rattle-window/` 编一个 egui 壳并打开它。
 控件的字节流是 `ui::` 函数推的，shell 按 kind 字节解析；`RATTLE_WINDOW_LOG=1`
 会让窗口打印它解析出的控件数目，与 `wrap.tally` 在 Python 侧数的逐位相同。
+
+### 不开窗口看效果：渲染器
+
+egui 窗口的像素在这台机器上抓不到：它走翻转链的交换链，GDI 的 `CopyFromScreen`
+和 `PrintWindow(PW_RENDERFULLCONTENT)` 都只拿到后面的桌面。所以要「看效果」
+而不开窗口，用渲染器：
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\games\games.rt games.png
+```
+
+它用自举编译器编程序、跑一个把 `ui_take()` 写到文件的 harness，用和 `wrap.tally`
+同一张 kind 表解析，再按 shell 的宽度（820）、shell 的颜色、shell 的布局画成
+PNG。**真的是字节，画的是近似** —— 够看清一个程序长什么样，而且确定、可重复。
+
+实测五个样例（PIL 统计像素）：
+
+| 程序 | 尺寸 | 内容 |
+|---|---|---|
+| `gallery` | 820×1436 | 16 种控件，1150 种颜色 |
+| `games` | 820×490 | 90 格棋盘：浅 55125 + 深 55125 = 45 格 × 35×35 各一 |
+| `calculator` | 820×542 | 16 格键盘 |
+| `guienv` | 820×448 | 9 个按钮 |
+| `mahjong_gui` | 820×286 | 34 张牌 |
 
 ## 上游实况（背景）
 

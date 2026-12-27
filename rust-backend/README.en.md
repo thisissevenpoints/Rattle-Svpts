@@ -109,6 +109,27 @@ python real.py 'use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v
 | `rattlec/` | the same pipeline as a program: `rattlec input.rt -o output.exe`. No dependencies. |
 | `antt-project.json` | the project: mounts `RattleReference`, `RattleLanguage`, `RattleDenotation`, `RattleTrees`, `std`, `native`. |
 
+## The tools in `selfhost/tools/`
+
+`bootstrap.py` runs them all in one command. To run one alone, this is the index; what each
+checks, and how to read the result, is in [`selfhost/README.md`](selfhost/README.md).
+
+| Script | What it checks / does |
+|---|---|
+| `render.py` | **draws the control stream to a PNG**. An egui window's pixels cannot be captured (a flip-model swapchain), so it draws it itself: the real bytes, an approximate layout. `python render.py ../../TestDemos/gallery/gallery.rt gallery.png` |
+| `gallery.py` | the control gallery: a count for each of the sixteen kinds. One that was never implemented, or whose kind byte does not match, counts as zero |
+| `calculator.py` | the calculator's stream, plus seven key sequences |
+| `gui.py` | the mahjong GUI's stream (34 tiles) |
+| `guienv.py` | the workbench's stream (unselected and selected), and whether `run` really executes and reads the output back |
+| `games.py` | legal opening moves for both games (42 and 20) and the board grids (90 and 64 cells) |
+| `mahjong.py` | 23 shanten cases, the products of both paths compared |
+| `wrap.py` | adds the shim, calls rustc, `tally` (counts by kind), `publicize` (makes the entry points `pub`) |
+| `gen_shim.py` | turns `SHIM` in `rattlec/src/main.rs` into `SHIM_TEXT` in `compiler.rt` |
+| `generations.py` | compiles `compiler.rt` with the previous generation's product, and requires byte-identical output |
+| `corpus.py` | points the compiler at every Rattle file in the repository and reports how far each gets |
+| `features.py`, `harness.py` | the programs in `selfhost/tests/`, and the upstream examples |
+| `compare.py`, `equivalent.py` | compile the same program on both paths and compare the products |
+
 ## The three crates a program is compiled against
 
 `real.py` builds a minimal library, because the real one does not fit (see below).

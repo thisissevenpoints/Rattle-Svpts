@@ -9,10 +9,16 @@
 cd TestDemos\games; python build.py
 ```
 
-它用**自举编译器**（`rust-backend/selfhost/tools/build/compiler.exe`），不是
-`rattlec` —— `rattlec` 走 `antt nf all_rust`，那个命令的输出有 1 MiB 上限，
-这个程序（931 行、8777 个 token）超了。所以这个程序本身就是自举编译器的一条
-用途证明。
+`build.py` 用**自举编译器**（`rust-backend/selfhost/tools/build/compiler.exe`）——
+它是这个项目自己的编译器，用它编自己的样例就是一条用途证明。
+
+`rattlec` 也能编它：`--whole` 关掉了 `antt nf` 的 1 MiB 截断，实测 931 行能过。
+窗口只有 `rattlec` 有，所以 `--gui` 走它：
+
+    cd TestDemos\games; python build.py --gui
+
+`--gui` 要跑两遍 `antt nf` 再跑一遍 `cargo build`，这个程序约 10 分钟。能开
+窗口，但不是开发循环。
 
 第一次跑要先有编译器：
 
@@ -25,6 +31,28 @@ cd rust-backend\selfhost\tools; python bootstrap.py
 ```powershell
 cd rust-backend\selfhost\tools; python games.py
 ```
+
+## 界面
+
+`view` 画一屏：
+
+| 部分 | 控件 |
+|---|---|
+| 标题 | `ui::heading`：「中国象棋」或「国际象棋」 |
+| 提示 | `ui::text`：「点棋子选中，再点目标格走子。电脑执黑。」 |
+| 棋盘 | `ui::grid(9)` 或 `ui::grid(8)`，90 或 64 个 `ui::cell` |
+| 状态 | `ui::text`：「轮到红方」/「红方胜」，或「轮到白方」/「白方胜」 |
+
+格子的底色是 `cell` 的第三个参数：`(列 + 行) % 2` 决定浅（0）还是深（1），选中
+的那格是 2。棋子画在格子里，就是 `cell` 的文字（`name(p)` / `cname(p)`）。
+
+`state[91]` 选哪一种棋，`state[90]` 存选中的格子（0 表示没选中），`state[92]`
+是「已结束」。
+
+**可走的位置没有标出来。** `cell` 支持第四种底色（3，浅蓝，本来是给「合法目标」
+用的），但 `view` 只用 0/1/2：选中之后不标能去哪里，点了才知道走不走得成。这是
+`view` 的取舍，不是 `cell` 的限制 —— 要标就得先算一遍 `gen_all` 再逐格比，而
+`view` 现在不碰走法。
 
 ## 状态怎么放
 

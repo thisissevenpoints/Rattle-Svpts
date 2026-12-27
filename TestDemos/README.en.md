@@ -50,14 +50,13 @@ same shim the window uses, parsed by the same table of kinds as `wrap.tally`. **
 drawn is an approximation**: the shell's layout, colours and width (820), not a
 screenshot. Enough to see what a program looks like.
 
-`gallery` and `calculator` both go through `rattlec`: at 104 and 118 lines they fit under
-`antt nf`'s 1 MiB ceiling, so that path is exercised too. Both have an empty `main` — they are
-interface programs, with the controls in `view`, and the counting done by `tally` in
-`rust-backend/selfhost/tools/wrap.py` (see below).
+Which path a program takes is `build.py`'s choice: `games` and `guienv` use the self-hosting
+compiler, `mahjong`'s CLI uses `real.py`, `gallery` and `calculator` use `rattlec`. **Both paths
+can compile all of them** — `antt nf --whole` switches off the 1 MiB cut, and a 931-line program
+goes through. It is habit, not a limit.
 
-`mahjong` goes through `rattlec` (148 lines, which fits under `antt nf`'s 1 MiB ceiling). `games`
-goes through the self-hosting compiler, because it is 931 lines and 8777 tokens, past that
-ceiling — so the program is itself an argument for having the self-hosting compiler.
+`gallery` and `calculator` have an empty `main`: they are interface programs, with the controls
+in `view`, and the counting done by `tally` in `rust-backend/selfhost/tools/wrap.py`.
 
 `games` needs the compiler to exist first: `cd rust-backend\selfhost\tools; python bootstrap.py`.
 

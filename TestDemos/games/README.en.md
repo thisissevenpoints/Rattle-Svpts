@@ -7,10 +7,16 @@ generators and one shared minimax.
 cd TestDemos\games; python build.py
 ```
 
-It uses the **self-hosting compiler** (`rust-backend/selfhost/tools/build/compiler.exe`), not
-`rattlec` — `rattlec` goes through `antt nf all_rust`, which stops at 1 MiB, and this program (931
-lines, 8777 tokens) is past that. The program is therefore its own argument for having the
-self-hosting compiler.
+`build.py` uses the **self-hosting compiler** (`rust-backend/selfhost/tools/build/compiler.exe`) —
+it is this project's own compiler, and using it on its own samples is the argument.
+
+`rattlec` can compile it too: `--whole` switches off `antt nf`'s 1 MiB cut, and a 931-line
+program goes through. Only `rattlec` has a window, so `--gui` goes through it:
+
+    cd TestDemos\games; python build.py --gui
+
+`--gui` runs `antt nf` twice and then `cargo build`; about ten minutes for this program. It
+opens a window, but it is not a development loop.
 
 Chinese original: [`README.md`](README.md).
 
@@ -19,6 +25,30 @@ The first run needs the compiler to exist:
 ```powershell
 cd rust-backend\selfhost\tools; python bootstrap.py
 ```
+
+## The interface
+
+`view` draws one screen:
+
+| Part | Control |
+|---|---|
+| title | `ui::heading`: "中国象棋" or "国际象棋" |
+| hint | `ui::text`: "点棋子选中，再点目标格走子。电脑执黑。" |
+| board | `ui::grid(9)` or `ui::grid(8)`, 90 or 64 `ui::cell`s |
+| state | `ui::text`: "轮到红方"/"红方胜", or "轮到白方"/"白方胜" |
+
+A cell's shade is `cell`'s third argument: `(column + row) % 2` picks light (0) or
+dark (1), and the selected cell is 2. A piece is drawn as the cell's text
+(`name(p)` / `cname(p)`).
+
+`state[91]` chooses the game, `state[90]` holds the selected cell (0 for none), and
+`state[92]` is "finished".
+
+**Legal targets are not marked.** `cell` has a fourth shade (3, pale blue, meant for
+exactly that), but `view` only uses 0/1/2: after selecting, it does not show where the
+piece may go, and a click is what tells you. That is `view`'s choice, not `cell`'s
+limit — marking them would mean running `gen_all` first and comparing every cell, and
+`view` does not touch move generation.
 
 ## Where the state lives
 

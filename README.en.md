@@ -121,6 +121,9 @@ shows). Its algorithm is an **independent implementation** that cross-checks the
 Any program under `TestDemos/` can also open a window of its own, without going through `GuiEnv`:
 
 ```powershell
+cd TestDemos\mahjong;    python build.py --gui     # the shanten panel (mahjong_gui.rt)
+cd TestDemos\games;      python build.py --gui     # the board
+cd TestDemos\guienv;     python build.py --gui     # the workbench
 cd TestDemos\gallery;    python build.py --gui     # sixteen controls
 cd TestDemos\calculator; python build.py --gui     # the keys and the display
 ```
@@ -129,6 +132,33 @@ cd TestDemos\calculator; python build.py --gui     # the keys and the display
 The bytes of the controls are pushed by the `ui::` functions, and the shell parses them by kind
 byte; `RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, which agree with what
 `wrap.tally` counts on the Python side, digit for digit.
+
+### Seeing it without a window: the renderer
+
+An egui window's pixels cannot be captured on this machine: it draws through a flip-model
+swapchain, and GDI's `CopyFromScreen` and `PrintWindow(PW_RENDERFULLCONTENT)` both return the
+desktop behind it. So to see the effect without a window, use the renderer:
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\games\games.rt games.png
+```
+
+It compiles the program with the self-hosting compiler, runs a harness that writes `ui_take()` to
+a file, parses the stream with the same table of kinds as `wrap.tally`, and paints it at the
+shell's width (820), in the shell's colours, along the shell's layout. **What is real is the
+bytes; what is drawn is an approximation** — enough to see what a program looks like, and
+deterministic, which a screenshot of a live window never is.
+
+Measured on the five samples (PIL, counting pixels):
+
+| Program | Size | Contents |
+|---|---|---|
+| `gallery` | 820×1436 | sixteen controls, 1150 distinct colours |
+| `games` | 820×490 | a 90-cell board: 55125 light + 55125 dark = 45 cells each of 35×35 |
+| `calculator` | 820×542 | a 16-cell keypad |
+| `guienv` | 820×448 | nine buttons |
+| `mahjong_gui` | 820×286 | 34 tiles |
 
 ## Upstream reality (background)
 

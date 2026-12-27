@@ -9,18 +9,22 @@
 **向听器不在这里** —— 那是 `TestDemos/mahjong` 的事。
 
 ```powershell
-cd TestDemos\guienv; python build.py
+cd TestDemos\guienv; python build.py        # 产物 temp/guienv/guienv.exe
+cd TestDemos\guienv; python build.py --gui  # 开一个原生窗口
 ```
 
-产物在 `temp/guienv/guienv.exe`。
+窗口只有 `rattlec` 有，所以 `--gui` 走它。`guienv.rt` 有 `view` 与 `on_click`：
+窗口里列出条目、选中、按运行，而运行会真的执行 `run_tests.py` 并把输出读回来 ——
+“输出”面板是活的。
 
-## 为什么用自举编译器
+## 为什么默认用自举编译器
 
-`rattlec` 走 `antt nf all_rust`，那个命令的输出有 1 MiB 上限。`guienv.rt` 超了，
-所以 `build.py` 用自举编译器（`rust-backend/selfhost/tools/build/compiler.exe`）。
+`build.py` 默认用自举编译器：它是这个项目自己的编译器。`rattlec` 也能编这个程序
+（`--whole` 关掉了 `antt nf` 的 1 MiB 截断，实测产物 126976 字节），两条路都通；
+`--gui` 只能走 `rattlec`，因为只有它有窗口。
 
-这跟 `games` 一样 —— 两个真程序都超了那个上限，于是自举编译器成了唯一能编它们
-的工具。
+这和 `games` 一样 —— 两个真程序现在两条路都能编，自举编译器不再是“唯一能编它们
+的工具”，而是主力路径。
 
 ## 条目
 

@@ -21,12 +21,39 @@ Chinese original: [`README.md`](README.md).
 cd TestDemos/mahjong
 python build.py          # transpile and compile, products in ../../temp/mahjong/
 python checks/crosscheck.py
+python build.py --gui    # the graphical front end (mahjong_gui.rt), opens a native window
 ```
 
 `build.py` drives the front end and printer in `rust-backend` to turn `mahjong_cli.rt` into Rust,
 then compiles it. **The only Rust is the system-call shim**
 (`write`/`read`/`rattle_args`/`rattle_arg_byte`/`rattle_count`/`rattle_kongs`) — the C signatures
 differ per platform, and `libc` has no `_write` on Windows.
+
+`--gui` goes through `rattlec` (only it has a window) and builds `mahjong_gui.rt` — a second
+front end of the same detector: a `view`, an `on_click`, 34 tiles drawn with `ui::tile`; click a
+tile to add it, and the shanten count shows. The CLI and the GUI are two programs that share
+another implementation of the algorithm.
+
+## The graphical front end
+
+`python build.py --gui` opens `mahjong_gui.rt`, a second front end of the same
+detector:
+
+| Part | Control |
+|---|---|
+| title | `ui::heading` |
+| hint | `ui::text` |
+| hand | 34 `ui::tile`s, the third argument being the count (0 to 4) |
+| shanten | `ui::value`, or a line of `ui::text` when there is none |
+| buttons | two: clear, and switch language |
+
+Clicking a tile adds one to its count (`% 5`, so five clicks clear it); "clear" zeroes
+all 34; "switch language" cycles three languages (`state[34]`). `on_click` has those
+three branches and nothing else.
+
+The first 34 cells of `state` are the counts of the 34 tile kinds, and cell 34 is the
+language. **A kong is not in the interface** — the interface only expresses the hand;
+a kong is the CLI's `--kan`.
 
 ## Three hand shapes, three paths
 

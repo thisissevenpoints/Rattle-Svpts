@@ -43,7 +43,7 @@ python build.py             # 出 temp/calculator/calculator.exe
 python build.py --gui       # 编一个窗口并打开它
 ```
 
-走 `rattlec`（118 行，`antt nf` 的 1 MiB 上限装得下）。
+走 `rattlec`：只有它有窗口，`--gui` 就是它。118 行，`antt nf --whole` 毫无压力。
 
 ## 怎么验
 

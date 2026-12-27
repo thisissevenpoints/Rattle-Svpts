@@ -20,11 +20,34 @@ mahjong 1m1m1m2m3m4m5m6m7m8m9m9m9m
 cd TestDemos/mahjong
 python build.py          # 转译 + 编译，产物在 ../../temp/mahjong/
 python checks/crosscheck.py
+python build.py --gui    # 图形版（mahjong_gui.rt），开一个原生窗口
 ```
 
 `build.py` 用 `rust-backend` 的前端与打印器把 `mahjong_cli.rt` 转成 Rust，再编译。
 **唯一的 Rust 是系统调用 shim**（`write`/`read`/`rattle_args`/`rattle_arg_byte`/
 `rattle_count`/`rattle_kongs`）—— C 签名跨平台不同，且 `libc` 在 Windows 上没有 `_write`。
+
+`--gui` 走 `rattlec`（只有它有窗口），编的是 `mahjong_gui.rt` —— 同一个检测器的第二个
+前端：一个 `view`、一个 `on_click`，34 张牌用 `ui::tile` 画，点牌加入手牌，显示向听。
+CLI 与 GUI 是两个程序，共用算法的另一份实现。
+
+## 图形界面
+
+`python build.py --gui` 开的是 `mahjong_gui.rt`，同一个检测器的第二个前端：
+
+| 部分 | 控件 |
+|---|---|
+| 标题 | `ui::heading` |
+| 提示 | `ui::text` |
+| 手牌 | 34 个 `ui::tile`，第三个参数是张数（0 到 4） |
+| 向听 | `ui::value`；无解时是一句 `ui::text` |
+| 按钮 | 两个：清空、切语言 |
+
+点一张牌，它的张数加一（`% 5`，所以点五次归零）；「清空」把 34 张都归零；
+「切语言」在三种语言之间转（`state[34]`）。`on_click` 只有这三个分支。
+
+`state` 的前 34 格是 34 种牌的张数，第 34 格是语言。**杠不在界面里** —— 界面只
+表达手牌，杠是 CLI 的 `--kan`。
 
 ## 三种牌型，三条路径
 

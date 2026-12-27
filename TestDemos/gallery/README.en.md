@@ -24,7 +24,8 @@ python build.py             # temp/gallery/gallery.exe
 python build.py --gui       # builds a window and opens it
 ```
 
-Through `rattlec` (104 lines, which fits under `antt nf`'s 1 MiB ceiling).
+Through `rattlec`: only it has a window, and `--gui` is it. 104 lines — `antt nf --whole`
+has no trouble with it.
 
 ## The sixteen controls
 

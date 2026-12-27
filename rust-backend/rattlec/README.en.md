@@ -82,9 +82,12 @@ the item each function was written as. `--names` prints the same table:
 ## Limits it inherits
 
 * The program must pass the front end's checks.
-* `antt nf` caps its output at 1 MiB, and `all_rust` (the whole program) often
-  exceeds it. So `--whole` is added when querying `all_rust` and nowhere else —
-  adding it changes the output format, and the `main_id` lookups would fail.
+* `antt nf` cuts its output at 1 MiB by default. Querying `all_rust` (the whole
+  program) therefore **must** add `--whole`, or a program over the limit is cut
+  short and the front end says so, which reads as a refusal. No other query adds
+  it — it changes the output format, and the `main_id` lookups would fail. With it,
+  a 931-line program (`TestDemos/games/games.rt`) compiles, so 1 MiB is no longer
+  the line between "rattlec can take this" and "it cannot".
 * A pointer cannot be walked (`Mir.further`'s bound is undischargeable for a
   variable index), so arguments are read by index.
 * The real library does not fit: the front end runs out of commit memory, and

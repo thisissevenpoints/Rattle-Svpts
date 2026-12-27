@@ -44,7 +44,8 @@ python build.py             # temp/calculator/calculator.exe
 python build.py --gui       # builds a window and opens it
 ```
 
-Through `rattlec` (118 lines, which fits under `antt nf`'s 1 MiB ceiling).
+Through `rattlec`: only it has a window, and `--gui` is it. 118 lines — `antt nf --whole`
+has no trouble with it.
 
 ## Checking it
 

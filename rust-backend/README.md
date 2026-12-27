@@ -102,6 +102,27 @@ python real.py 'use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v
 | `rattlec/` | 同一条链路做成程序：`rattlec input.rt -o output.exe`。无依赖。 |
 | `antt-project.json` | 项目：挂载 `RattleReference`、`RattleLanguage`、`RattleDenotation`、`RattleTrees`、`std`、`native`。 |
 
+## `selfhost/tools/` 的工具
+
+`bootstrap.py` 把它们串起来一条命令跑完。单独跑某一个用这张索引；每个脚本各自查什么、
+怎么读结果，见 [`selfhost/README.md`](selfhost/README.md)。
+
+| 脚本 | 查什么 / 做什么 |
+|---|---|
+| `render.py` | **把控件流画成 PNG**。egui 窗口的像素抓不到（翻转链的交换链），所以它自己画：真的字节，近似的布局。`python render.py ../../TestDemos/gallery/gallery.rt gallery.png` |
+| `gallery.py` | 控件陈列室：16 种控件各自的数目。哪种没实现、或者 kind 字节对不上，都会数成 0 |
+| `calculator.py` | 计算器的控件流，加 7 条按键序列 |
+| `gui.py` | 麻将 GUI 的控件流（34 张牌） |
+| `guienv.py` | 工作台的控件流（未选中与选中），以及 `run` 能不能真的执行并读回输出 |
+| `games.py` | 象棋/国际象棋的合法走法数（42 与 20）与棋盘网格（90 与 64 格） |
+| `mahjong.py` | 23 个向听用例，两条路径的产物对拍 |
+| `wrap.py` | 补 shim、调 rustc、`tally`（按 kind 数）、`publicize`（把入口改成 `pub`） |
+| `gen_shim.py` | 从 `racattlec/src/main.rs` 的 `SHIM` 生成 `compiler.rt` 的 `SHIM_TEXT` |
+| `generations.py` | 用上一代的产物编下一代，要求逐字节相同 |
+| `corpus.py` | 把编译器指向仓库里每个 Rattle 文件，报能走多远 |
+| `features.py`、`harness.py` | `selfhost/tests/` 里的程序、官方示例 |
+| `compare.py`、`equivalent.py` | 两条路径各编一遍，比产物 |
+
 ## 一个程序编译时依赖的三个 crate
 
 `real.py` 建一个最小库，因为真的那个放不下（见下）。

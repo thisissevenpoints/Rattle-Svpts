@@ -45,10 +45,12 @@ python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
 同一张 kind 表解析。**画的是近似**：按 shell 的布局、shell 的颜色、shell 的宽度
 （820）画，不是截图。够看清一个程序长什么样。
 
-`gallery` 和 `calculator` 都走 `rattlec`：它们只有 104 与 118 行，`antt nf` 的
-1 MiB 上限装得下，于是这一条路也被跑到了。两个程序的 `main` 都是空的 ——
-它们是纯界面程序，控件在 `view` 里，计数由 `rust-backend\selfhost\tools\wrap.py`
-的 `tally` 做（见下）。
+程序走哪条路由 `build.py` 决定：`games` 与 `guienv` 用自举编译器，`mahjong` 的 CLI
+用 `real.py`，`gallery` 与 `calculator` 用 `rattlec`。**两条路都能编它们** ——
+`antt nf --whole` 关掉了 1 MiB 截断，931 行的 `games` 也过。选哪条是习惯，不是限制。
+
+`gallery` 和 calculator 的 `main` 是空的：它们是纯界面程序，控件在 `view` 里。
+计数由 `rust-backend\selfhost\tools\wrap.py` 的 `tally` 做（见下）。
 
 `mahjong` 走 `rattlec`（148 行，`antt nf` 的 1 MiB 上限装得下）。`games` 走自举
 编译器，因为它有 931 行、8777 个 token，超了那个上限 —— 于是这个程序本身就成了

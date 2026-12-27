@@ -39,7 +39,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              684032 bytes
+  gen 0  rattlec              685568 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical
@@ -52,6 +52,8 @@ the self-built compiler, on every program here:
   xiangqi grid=1 cells=90
   chess   grid=1 cells=64
   gui   text=2 heading=1 button=2 value=1 tile=34
+  gallery 16 kinds, all as drawn
+  calculator heading=3 value=5 grid=1 cell=16, 7 key sequences agree
   mahjong 23 agree, 0 differ
 ```
 
@@ -327,6 +329,28 @@ checks the answer against the `// expects` line.
 
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts the
 controls it pushed.
+
+`tools/gallery.py` — compiles the control gallery and counts each of the sixteen kinds. A
+control that was never implemented, or whose kind byte does not match, counts as zero.
+
+`tools/calculator.py` — compiles the calculator, counts its stream (`heading` 3, `value` 5,
+`grid` 1, `cell` 16, `separator` 2), then runs the seven key sequences in
+`TestDemos/calculator/checks/keys.py`.
+
+`tools/render.py` — draws the control stream to a PNG. An egui window's pixels cannot be
+captured (a flip-model swapchain), so this draws it itself: the real bytes (the same shim,
+the same table of kinds), an approximate layout. `python render.py
+../../TestDemos/gallery/gallery.rt gallery.png`.
+
+`tools/guienv.py` — compiles the workbench, checks the stream in both the unselected and
+the selected state, and checks that `run` really executes a command and reads the output
+back.
+
+`tools/gen_shim.py` — turns `SHIM` in `rattlec/src/main.rs` into `SHIM_TEXT` in
+`compiler.rt`, so the two cannot drift apart. Changing only `SHELL` (the window) does not
+need a rerun.
+
+`tools/harness.py` — feeds the upstream examples to the compiler and sees how far each gets.
 
 `tools/games.py` — compiles Chinese chess and international chess, checks the number of
 legal opening moves (42 and 20, both known), and checks that the control stream `view`
