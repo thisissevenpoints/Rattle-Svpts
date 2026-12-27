@@ -1818,8 +1818,19 @@ fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<St
         .output()
         .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
     if !out.status.success() {
+        // The exit code goes in the message: `antt nf` can fail with an empty
+        // stderr, and "failed:" with nothing after it says nothing at all.
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("{} failed:\n{}", program.display(), stderr));
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        return Err(format!(
+            "{} failed with code {:?} (stdout {} bytes, stderr {} bytes):\n{}\n{}",
+            program.display(),
+            out.status.code(),
+            stdout.len(),
+            stderr.len(),
+            stderr,
+            stdout.chars().take(400).collect::<String>(),
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
