@@ -37,6 +37,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::heading("数值");
   ui::value(n);
   ui::progress(n % 101u32, 100u32);
+  ui::input("拖动改这个数", 30u32, n);
   ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
   ui::separator();
 

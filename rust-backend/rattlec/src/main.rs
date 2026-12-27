@@ -379,6 +379,9 @@ fn ctl_spacer(h: u32) { unsafe { ui_push(14u8); } ctl_word(h); }
 // A row that reads as selected or not. The workbench used to put a `"* "` in
 // front of the chosen entry, which needed two buttons and a branch.
 fn ctl_selectable(s: &str, id: u32, on: u32) { unsafe { ui_push(15u8); } ctl_str(s); ctl_word(id); ctl_word(on); }
+// A number box. It reports through `on_value`, the same channel as a slider, so
+// a program that wants a typed number does not need a second callback.
+fn ctl_input(s: &str, id: u32, v: u32) { unsafe { ui_push(16u8); } ctl_str(s); ctl_word(id); ctl_word(v); }
 "#;
 
 fn main() -> ExitCode {
@@ -669,6 +672,16 @@ pub fn window(input: &Path) -> Result<String, String> {
         None => "[0; __WORDS__]".to_string(),
     };
 
+    // The window's title is the program's name. `rattlec games.rt --gui` opens
+    // a window called `games`, which is worth more than a fixed "Rattle" when
+    // several are open at once.
+    let title = input
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Rattle".to_string())
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+
     let shell = SHELL
         .replace("__VIEW__", &format!("{view:020}"))
         .replace("__CLICK__", &click)
@@ -677,6 +690,7 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__LABEL__", &label)
         .replace("__RUN__", &run)
         .replace("__INIT__", &init)
+        .replace("__TITLE__", &title)
         .replace("__WORDS__", "16");
 
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
@@ -731,6 +745,9 @@ enum Control {
     Space(u32),
     /// A row that reads as selected or not, for a list.
     Selectable(String, u32, bool),
+    /// A number box: its label, its id, and the value it shows. Changing it
+    /// reports through the same channel as a slider (`on_value`).
+    Input(String, u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -811,6 +828,12 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let on = word(bytes, &mut at);
                 out.push(Control::Selectable(t, i, on != 0));
             }
+            16 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let v = word(bytes, &mut at);
+                out.push(Control::Input(t, i, v));
+            }
             _ => break,
         }
     }
@@ -869,6 +892,8 @@ impl eframe::App for Shell {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
         if !self.fonts {
             self.fonts = true;
+            // The dark theme, so the window looks like what `render.py` draws.
+            ctx.set_visuals(egui::Visuals::dark());
             add_cjk_font(ctx);
         }
         if __VIEW__ == 0 {
@@ -891,7 +916,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 16];
+                let mut kinds = [0usize; 17];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -910,6 +935,7 @@ __RUN__
                         Control::Link(..) => 13,
                         Control::Space(..) => 14,
                         Control::Selectable(..) => 15,
+                        Control::Input(..) => 16,
                     };
                     kinds[k] += 1;
                 }
@@ -924,6 +950,10 @@ __RUN__
         let mut moved: Option<(u32, u32)> = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rattle window");
+            // The panel scrolls as a whole: a program that pushes more than
+            // fits was simply unreachable below the fold. A `scroll` block
+            // inside it still gets its own area, and nests.
+            egui::ScrollArea::vertical().show(ui, |ui| {
             // A scroll area runs from `Scroll(true)` to the next
             // `Scroll(false)`. One level only, so splitting the list at the two
             // markers is enough -- there is no nesting to keep track of.
@@ -946,6 +976,7 @@ __RUN__
                 }
                 None => draw(ui, &controls, &mut clicked, &mut moved),
             }
+            });
         });
         if let Some(id) = clicked {
             __CLICK__
@@ -1101,6 +1132,17 @@ fn draw(
                     *clicked = Some(i);
                 }
             }
+            Control::Input(t, id, v) => {
+                let mut val = v;
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    ui.label(t);
+                    changed = ui.add(egui::DragValue::new(&mut val)).changed();
+                });
+                if changed {
+                    *moved = Some((id, val));
+                }
+            }
             // handled above, around the slice they wrap
             Control::Scroll(..) => {}
         }
@@ -1110,8 +1152,16 @@ fn draw(
 
 fn main() -> eframe::Result<()> {
     eframe::run_native(
-        "Rattle",
-        eframe::NativeOptions::default(),
+        "__TITLE__",
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([900.0, 720.0])
+                .with_min_inner_size([600.0, 400.0]),
+            // Remember the size and position between runs, so a window that was
+            // resized for a big program does not come back small next time.
+            persist_window: true,
+            ..Default::default()
+        },
         Box::new(|_| {
             Ok(Box::new(Shell {
                 state: __INIT__,

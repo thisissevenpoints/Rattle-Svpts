@@ -30,7 +30,7 @@ WANT = {
     "text": 28, "button": 1, "value": 23, "heading": 10, "check": 1,
     "slider": 1, "tile": 5, "grid": 1, "cell": 8, "separator": 9,
     "progress": 1, "scroll": 1, "scroll_end": 1, "link": 1, "spacer": 1,
-    "selectable": 2,
+    "selectable": 2, "input": 1,
 }
 
 

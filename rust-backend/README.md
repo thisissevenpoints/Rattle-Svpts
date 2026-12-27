@@ -110,7 +110,7 @@ python real.py 'use mystd::vec::Vec; fn main() -> u8 { let v = Vec::from(5u8); v
 | 脚本 | 查什么 / 做什么 |
 |---|---|
 | `render.py` | **把控件流画成 PNG**。egui 窗口的像素抓不到（翻转链的交换链），所以它自己画：真的字节，近似的布局。`python render.py ../../TestDemos/gallery/gallery.rt gallery.png` |
-| `gallery.py` | 控件陈列室：16 种控件各自的数目。哪种没实现、或者 kind 字节对不上，都会数成 0 |
+| `gallery.py` | 控件陈列室：17 种控件各自的数目。哪种没实现、或者 kind 字节对不上，都会数成 0 |
 | `calculator.py` | 计算器的控件流，加 7 条按键序列 |
 | `gui.py` | 麻将 GUI 的控件流（34 张牌） |
 | `guienv.py` | 工作台的控件流（未选中与选中），以及 `run` 能不能真的执行并读回输出 |

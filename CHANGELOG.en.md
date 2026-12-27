@@ -962,7 +962,60 @@ Now it counts 0..90, and reports 32.
 The rendered frame (clicking the red chariot, id 82) counts `target = 2450 px =
 2.0 cells` — exactly two destination squares, 35×35 each.
 
-## 19. Unresolved
+## 19. A window that behaves like one, and a seventeenth control
+
+### Five things about the window
+
+Last round's shell worked, but it did not behave like a window:
+
+1. **Content past the fold was unreachable.** `CentralPanel` held the controls
+directly; `gallery` renders 1466 tall and the window is a few hundred, so half of
+it could not be clicked. The whole panel is now inside one `ScrollArea`, and a
+`scroll` block inside it still gets its own area — they nest.
+2. **The window was small.** `NativeOptions::default()` gives whatever it gives.
+Now 900×720, with a 600×400 minimum.
+3. **The title was always "Rattle".** Two open windows were indistinguishable.
+The title is now the program's name: `rattlec games.rt --gui` opens `games`.
+4. **The theme followed the system.** The renderer draws the dark theme, so a
+light window disagreed with it. `Visuals::dark()` is now explicit.
+5. **Every run started at the default size.** `persist_window: true` now, so a
+size you dragged stays.
+
+### The seventeenth control: `input`
+
+Kind 16: text, id, current value, drawn as a `DragValue` — drag to change a
+number. A change travels through `on_value(state, id, new_value)`, the same
+channel as a slider, so a program needs no second callback.
+
+It fills the most common gap: a program that wants a number. `calculator` can
+only be typed on its keypad; with `input` it can also be dragged.
+
+`gallery.rt` gains one (`ui::input("拖动改这个数", 30u32, n)`), so `gallery 17
+kinds` is now seventeen numbers.
+
+### Six places a control has to be added
+
+Miss one and the symptom is the same: a piece is missing from the window and
+nothing reports an error.
+
+| Place | What changed |
+|---|---|
+| `rattlec/template.antt` | `ui::input` pushes kind 16, the text, the id and the value |
+| `SHIM` in `rattlec/src/main.rs` | `ctl_input`, so the self-hosting compiler can emit it too |
+| `rattlec/src/main.rs` | `Control::Input`, kind 16 in `parse`, `DragValue` in `draw` |
+| `selfhost/compiler.rt` | `SHIM_TEXT` regenerated (13888 bytes) |
+| `selfhost/tools/wrap.py` | `KINDS` to 17, `tally`'s array to 17, kind 16's arguments |
+| `selfhost/tools/render.py` | `parse` takes 16, and draws a number box |
+
+`gallery.py`'s expectation gains `input: 1`.
+
+### Verification
+
+    gallery 17 kinds, all as drawn
+
+Rendering `gallery`: 820×1466, `input=1`, the other sixteen unchanged.
+
+## 20. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

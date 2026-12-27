@@ -977,7 +977,57 @@ games 那两个 55125 是硬证据：`55125 = 45 × 1225`，`1225 = 35 × 35`，
 渲染图（点红车，id 82）：底色统计 `target = 2450 px = 2.0 cells` ——
 正好两个目标格，各 35×35。
 
-## 19. 还没解决的
+## 19. 窗口更像一个窗口，以及第十七种控件
+
+### 窗口的五处
+
+上一轮的壳能用，但不像一个窗口：
+
+1. **内容超出就看不到**。`CentralPanel` 直接放控件，`gallery` 渲染出来 1466 高，
+   窗口只有几百 —— 下面一半根本点不到。现在整个面板套一层 `ScrollArea`，
+   程序自己用 `scroll` 划出的那块照旧（嵌套）。
+2. **窗口太小**。`NativeOptions::default()` 给多少是多少。现在 900×720，最小
+   600×400。
+3. **标题永远是 "Rattle"**。开两个窗口分不出谁是谁。现在标题是程序名 ——
+   `rattlec games.rt --gui` 开的是 `games`。
+4. **主题跟系统**。渲染器按暗色画，窗口可能是亮色，两边对不上。现在明确
+   `Visuals::dark()`。
+5. **每次打开都回到默认大小**。现在 `persist_window: true`，拖过的大小会记住。
+
+### 第十七种控件：`input`
+
+kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动改数字）。
+改变时走 `on_value(state, id, new_value)` —— 和滑块同一个通道，所以程序不用
+多一个回调。
+
+它补的是「程序要一个数字」这个最常见的缺口：`calculator` 现在只能按键输入，
+有了 `input` 可以直接拖。
+
+`gallery.rt` 加了一个（`ui::input("拖动改这个数", 30u32, n)`），所以
+`gallery 17 kinds` 现在是 17 个数。
+
+### 改动落在六个地方
+
+加一个控件要过六处，缺一处就是「窗口少一块，程序不报错」：
+
+| 地方 | 改了什么 |
+|---|---|
+| `rattlec/template.antt` | `ui::input` 推进流（kind 16 + 文本 + id + 值） |
+| `rattlec/src/main.rs` 的 `SHIM` | `ctl_input`，让自举编译器也发得出来 |
+| `rattlec/src/main.rs` | `Control::Input`、`parse` 的 kind 16、`draw` 的 `DragValue` |
+| `selfhost/compiler.rt` | `SHIM_TEXT` 重生成（13888 字节） |
+| `selfhost/tools/wrap.py` | `KINDS` 17 项、`tally` 的数组 17、kind 16 的参数 |
+| `selfhost/tools/render.py` | `parse` 认 16、画一个输入框 |
+
+`gallery.py` 的期望也加了 `input: 1`。
+
+### 验证
+
+    gallery 17 kinds, all as drawn
+
+渲染 `gallery`：820×1466，`input=1`，其余 16 种不变。
+
+## 20. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

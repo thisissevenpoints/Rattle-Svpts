@@ -71,7 +71,7 @@ The window's pixels cannot be captured (a flip-model swapchain, which GDI cannot
 `RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, which are compared with
 `wrap.tally`.
 
-There are sixteen controls, kind 0 to 15, from `text` to `selectable`; the full table of kinds and
+There are seventeen controls, kind 0 to 16, from `text` to `input`; the full table of kinds and
 arguments is in [`TestDemos/gallery/README.md`](../../TestDemos/gallery/README.md).
 
 The names come from `Program.function_names`, which the linker fills from

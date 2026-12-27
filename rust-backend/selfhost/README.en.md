@@ -39,7 +39,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              685568 bytes
+  gen 0  rattlec              686080 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical
@@ -330,7 +330,7 @@ checks the answer against the `// expects` line.
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts the
 controls it pushed.
 
-`tools/gallery.py` — compiles the control gallery and counts each of the sixteen kinds. A
+`tools/gallery.py` — compiles the control gallery and counts each of the seventeen kinds. A
 control that was never implemented, or whose kind byte does not match, counts as zero.
 
 `tools/calculator.py` — compiles the calculator, counts its stream (`heading` 3, `value` 5,

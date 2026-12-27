@@ -2,7 +2,7 @@
 
 Chinese original: [`README.md`](README.md).
 
-One of each of the sixteen controls, all visible in one window. Its use is concrete: **when a
+One of each of the seventeen controls, all visible in one window. Its use is concrete: **when a
 control is added, this is where it is seen to appear**. A control has to pass three gates, and
 missing any one of them means it does not draw —
 
@@ -27,7 +27,7 @@ python build.py --gui       # builds a window and opens it
 Through `rattlec`: only it has a window, and `--gui` is it. 104 lines — `antt nf --whole`
 has no trouble with it.
 
-## The sixteen controls
+## The seventeen controls
 
 The stream is a kind byte followed by fixed-width arguments; `text` is a u32 length and then the
 bytes.
@@ -50,6 +50,7 @@ bytes.
 | 13 | `link` | text, id |
 | 14 | `spacer` | points |
 | 15 | `selectable` | text, id, selected |
+| 16 | `input` | text, id, value |
 
 A `grid` consumes the `cell`s that follow it; a `scroll` and its `scroll_end` wrap one scroll area,
 with no nesting, so splitting the list at the two markers is enough.
@@ -65,7 +66,7 @@ cd rust-backend\selfhost\tools
 python gallery.py
 ```
 
-`wrap.tally` walks the bytes `view` pushes and counts them by kind, and all sixteen numbers have to
+`wrap.tally` walks the bytes `view` pushes and counts them by kind, and all seventeen numbers have to
 equal what the program draws (`selectable` is 2, because the gallery shows the selected and
 unselected forms side by side). A control that was never implemented, or whose kind byte does not
 match, counts as zero.
@@ -77,7 +78,7 @@ $env:RATTLE_WINDOW_LOG = "1"
 python build.py --gui
 ```
 
-It prints `window controls: [...]`, and the sixteen numbers have to agree with `gallery.py` digit
+It prints `window controls: [...]`, and the seventeen numbers have to agree with `gallery.py` digit
 for digit. That agreement is what shows Python and Rust are reading the same bytes against the same
 table of kinds.
 

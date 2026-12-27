@@ -85,7 +85,7 @@ def parse(data: bytes) -> list[tuple]:
         elif kind == 2:
             v, at = u32(data, at)
             out.append((2, v))
-        elif kind in (4, 6, 8, 15):
+        elif kind in (4, 6, 8, 15, 16):
             t, at = text(data, at)
             a, at = u32(data, at)
             b, at = u32(data, at)
@@ -205,6 +205,13 @@ def one(page: Page, c: tuple) -> None:
                      fill=(52, 74, 100))
         page.label(c[1])
         page.y += 26
+    elif kind == 16:                                  # input
+        f = font(13)
+        page.label(c[1])
+        x = page.left + 150
+        page.box(x, page.y, x + 170, page.y + 24, fill=(18, 18, 18), outline=LINE)
+        page.d.text((x + 8, page.y + 5), str(c[3]), font=f, fill=(230, 230, 230))
+        page.y += 30
     else:
         raise SystemExit(f"kind {kind} has no drawing of its own")
 
@@ -347,7 +354,7 @@ def main() -> None:
     image = render(controls)
     image.save(args.out)
     kinds = ", ".join(f"{wrap.KINDS[k]}={sum(1 for c in controls if c[0] == k)}"
-                      for k in range(16)
+                      for k in range(len(wrap.KINDS))
                       if any(c[0] == k for c in controls))
     print(f"{args.out}  {image.width}x{image.height}  {kinds}")
 

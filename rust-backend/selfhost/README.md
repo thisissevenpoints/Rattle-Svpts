@@ -37,7 +37,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              685568 bytes
+  gen 0  rattlec              686080 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical
@@ -283,7 +283,7 @@ $ echo $?
 
 `tools/gui.py` —— 编译麻将 GUI 程序，画一帧，数它推的控件。
 
-`tools/gallery.py` —— 编译控件陈列室，数 16 种控件各自的数目。哪种控件没实现、
+`tools/gallery.py` —— 编译控件陈列室，数 17 种控件各自的数目。哪种控件没实现、
 或者 kind 字节对不上，都会数成 0。
 
 `tools/calculator.py` —— 编译计算器，数控件流（`heading` 3、`value` 5、`grid` 1、
