@@ -75,7 +75,7 @@ def parse(data: bytes) -> list[tuple]:
     while at < len(data):
         kind = data[at]
         at += 1
-        if kind in (0, 3):
+        if kind in (0, 3, 20, 21):
             t, at = text(data, at)
             out.append((kind, t))
         elif kind == 1:
@@ -85,6 +85,16 @@ def parse(data: bytes) -> list[tuple]:
         elif kind == 2:
             v, at = u32(data, at)
             out.append((2, v))
+        elif kind == 17:
+            t, at = text(data, at)
+            w, at = u32(data, at)
+            out.append((17, t, w))
+        elif kind == 18:
+            t, at = text(data, at)
+            a, at = u32(data, at)
+            b, at = u32(data, at)
+            c, at = u32(data, at)
+            out.append((18, t, a, b, c))
         elif kind in (4, 6, 8, 15, 16):
             t, at = text(data, at)
             a, at = u32(data, at)
@@ -107,7 +117,7 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
-        elif kind in (9, 11, 12):
+        elif kind in (9, 11, 12, 19):
             out.append((kind,))
         else:
             raise SystemExit(f"kind {kind} at byte {at - 1} is not in the table")
@@ -212,6 +222,18 @@ def one(page: Page, c: tuple) -> None:
         page.box(x, page.y, x + 170, page.y + 24, fill=(18, 18, 18), outline=LINE)
         page.d.text((x + 8, page.y + 5), str(c[3]), font=f, fill=(230, 230, 230))
         page.y += 30
+    elif kind == 17:                                  # text_input
+        f = font(13)
+        page.label(c[1])
+        x = page.left + 150
+        page.box(x, page.y, x + 190, page.y + 24, fill=(18, 18, 18), outline=LINE)
+        page.y += 30
+    elif kind == 20:                                  # heading2
+        page.label(c[1], size=17, fill=(235, 235, 235))
+        page.y += 28
+    elif kind == 21:                                  # heading3
+        page.label(c[1], size=15, fill=(210, 210, 210))
+        page.y += 24
     else:
         raise SystemExit(f"kind {kind} has no drawing of its own")
 
@@ -262,6 +284,32 @@ def scroll_box(page: Page, inner: list[tuple]) -> None:
     page.y = top + height + 8
 
 
+def select_box(page: Page, title: str, current: int, style: int,
+               entries: list[tuple]) -> None:
+    """A drop-down, a menu button, or a row of tabs."""
+    f = font(13)
+    if style == 0:
+        shown = entries[current][1] if current < len(entries) else ""
+        page.label(f"{title}: ")
+        x = page.left + 150
+        page.box(x, page.y, x + 200, page.y + 24, fill=(18, 18, 18), outline=LINE)
+        page.d.text((x + 8, page.y + 5), shown, font=f, fill=(230, 230, 230))
+        page.y += 30
+    elif style == 1:
+        page.box(page.left, page.y, page.left + 120, page.y + 24, fill=FILL)
+        page.d.text((page.left + 10, page.y + 5), title, font=f, fill=FG)
+        page.y += 32
+    else:
+        x = page.left
+        for i, e in enumerate(entries):
+            w = int(page.d.textlength(e[1], font=f)) + 16
+            fill = (52, 74, 100) if i == current else FILL
+            page.box(x, page.y, x + w, page.y + 24, fill=fill)
+            page.d.text((x + 8, page.y + 4), e[1], font=f, fill=FG)
+            x += w + 4
+        page.y += 30
+
+
 def flow(page: Page, controls: list[tuple]) -> None:
     at = 0
     while at < len(controls):
@@ -283,6 +331,21 @@ def flow(page: Page, controls: list[tuple]) -> None:
                 run.append(controls[nxt])
                 nxt += 1
             tiles(page, run)
+            at = nxt
+            continue
+        if kind == 18:                                # select, then its entries
+            nxt = at + 1
+            entries = []
+            while nxt < len(controls):
+                if controls[nxt][0] == 15:
+                    entries.append(controls[nxt])
+                    nxt += 1
+                elif controls[nxt][0] == 19:
+                    nxt += 1
+                    break
+                else:
+                    break
+            select_box(page, c[1], c[2], c[3], entries)
             at = nxt
             continue
         if kind == 11:                                # scroll, up to its end

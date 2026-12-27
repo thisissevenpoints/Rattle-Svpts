@@ -21,7 +21,8 @@ DEFAULT_MAIN = "fn main() { std::process::exit(rattle_main() as i32); }"
 
 KINDS = ("text", "button", "value", "heading", "check", "slider", "tile", "grid",
          "cell", "separator", "progress", "scroll", "scroll_end", "link",
-         "spacer", "selectable", "input")
+         "spacer", "selectable", "input", "text_input", "select",
+         "select_end", "heading2", "heading3")
 
 # Walks the control stream. Each control is a kind byte and then its arguments;
 # a text is a u32 length and that many bytes, so the walk has to know each
@@ -37,9 +38,9 @@ fn skip_text(b: &[u8], at: &mut usize) {
     *at = *at + 4 + n;
 }
 
-fn tally(b: &[u8], kinds: &mut [usize; 17]) {
+fn tally(b: &[u8], kinds: &mut [usize; 22]) {
     let mut i = 0usize;
-    while i < 17 { kinds[i] = 0; i += 1; }
+    while i < 22 { kinds[i] = 0; i += 1; }
     let mut at = 0usize;
     while at < b.len() {
         let k = b[at] as usize;
@@ -60,6 +61,10 @@ fn tally(b: &[u8], kinds: &mut [usize; 17]) {
             13 => { skip_text(b, &mut at); at += 4; }
             14 => { at += 4; }
             15 | 16 => { skip_text(b, &mut at); at += 8; }
+            17 => { skip_text(b, &mut at); at += 4; }
+            18 => { skip_text(b, &mut at); at += 12; }
+            19 => {}
+            20 | 21 => { skip_text(b, &mut at); }
             _ => { at = b.len(); }
         }
     }
@@ -127,12 +132,13 @@ def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
         + f"    let state = {state};\n"
         + "    let _ = view(state);\n"
         + "    let bytes = ui_take();\n"
-        + "    let mut kinds = [0usize; 17];\n"
+        + "    let mut kinds = [0usize; 22];\n"
         + "    tally(&bytes, &mut kinds);\n"
-        + '    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", kinds[0], kinds[1], kinds[2], kinds[3],'
+        + '    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", kinds[0], kinds[1], kinds[2], kinds[3],'
         + " kinds[4], kinds[5], kinds[6], kinds[7],\n"
         + " kinds[8], kinds[9], kinds[10], kinds[11], kinds[12], kinds[13], kinds[14],\n"
-        + " kinds[15], kinds[16]);\n"
+        + " kinds[15], kinds[16], kinds[17], kinds[18], kinds[19], kinds[20],\n"
+        + " kinds[21]);\n"
         + "}\n"
     )
     build(publicize(program), out, main=harness)

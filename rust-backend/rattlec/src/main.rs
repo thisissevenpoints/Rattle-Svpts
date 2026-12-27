@@ -259,6 +259,16 @@ static mut UI: Vec<u8> = Vec::new();
 unsafe fn ui_push(byte: u8) {
     UI.push(byte);
 }
+// What the last text box submitted. A program cannot hold a string, so it asks
+// for length and then for byte `i`, the same way it reads a loaded file.
+pub static mut INPUT: String = String::new();
+unsafe fn rattle_input_len() -> usize {
+    INPUT.len()
+}
+unsafe fn rattle_input_byte(i: usize) -> u8 {
+    let b = INPUT.as_bytes();
+    if i < b.len() { b[i] } else { 0 }
+}
 pub fn ui_clear() { unsafe { UI.clear() } }
 pub fn ui_take() -> Vec<u8> { unsafe { UI.clone() } }
 // A text, NUL-terminated in the static the program points at: the length goes
@@ -382,6 +392,11 @@ fn ctl_selectable(s: &str, id: u32, on: u32) { unsafe { ui_push(15u8); } ctl_str
 // A number box. It reports through `on_value`, the same channel as a slider, so
 // a program that wants a typed number does not need a second callback.
 fn ctl_input(s: &str, id: u32, v: u32) { unsafe { ui_push(16u8); } ctl_str(s); ctl_word(id); ctl_word(v); }
+fn ctl_text_input(s: &str, id: u32) { unsafe { ui_push(17u8); } ctl_str(s); ctl_word(id); }
+fn ctl_select(s: &str, id: u32, current: u32, style: u32) { unsafe { ui_push(18u8); } ctl_str(s); ctl_word(id); ctl_word(current); ctl_word(style); }
+fn ctl_select_end() { unsafe { ui_push(19u8); } }
+fn ctl_heading2(s: &str) { unsafe { ui_push(20u8); } ctl_str(s); }
+fn ctl_heading3(s: &str) { unsafe { ui_push(21u8); } ctl_str(s); }
 "#;
 
 fn main() -> ExitCode {
@@ -748,6 +763,17 @@ enum Control {
     /// A number box: its label, its id, and the value it shows. Changing it
     /// reports through the same channel as a slider (`on_value`).
     Input(String, u32, u32),
+    /// A text box: its label and id. Enter submits it through `on_click`, and
+    /// the program reads what was typed with `sys::input_len`/`input_byte`.
+    TextInput(String, u32),
+    /// A group of choices: its title, its id, the current one, and how to draw
+    /// it (`0` a drop-down, `1` a menu button, `2` tabs). The `Selectable`s
+    /// that follow, up to `SelectEnd`, are its entries.
+    Select(String, u32, u32, u32),
+    SelectEnd,
+    /// The same heading, smaller.
+    Heading2(String),
+    Heading3(String),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -834,6 +860,21 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let v = word(bytes, &mut at);
                 out.push(Control::Input(t, i, v));
             }
+            17 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                out.push(Control::TextInput(t, i));
+            }
+            18 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                let c = word(bytes, &mut at);
+                let s = word(bytes, &mut at);
+                out.push(Control::Select(t, i, c, s));
+            }
+            19 => out.push(Control::SelectEnd),
+            20 => out.push(Control::Heading2(text(bytes, &mut at))),
+            21 => out.push(Control::Heading3(text(bytes, &mut at))),
             _ => break,
         }
     }
@@ -916,7 +957,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 17];
+                let mut kinds = [0usize; 22];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -936,6 +977,11 @@ __RUN__
                         Control::Space(..) => 14,
                         Control::Selectable(..) => 15,
                         Control::Input(..) => 16,
+                        Control::TextInput(..) => 17,
+                        Control::Select(..) => 18,
+                        Control::SelectEnd => 19,
+                        Control::Heading2(..) => 20,
+                        Control::Heading3(..) => 21,
                     };
                     kinds[k] += 1;
                 }
@@ -1049,6 +1095,27 @@ fn draw(
         }
         // Tiles are laid out side by side, wrapping; everything else
         // keeps the panel's own vertical flow.
+        // A `select` takes every `selectable` that follows it, up to its
+        // `select_end`, the way a grid takes its cells.
+        if let Control::Select(title, id, current, style) = &controls[at] {
+            at += 1;
+            let mut entries: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Selectable(..) => {
+                        entries.push(controls[at].clone());
+                        at += 1;
+                    }
+                    Control::SelectEnd => {
+                        at += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            draw_select(ui, title, *id, *current, *style, &entries, clicked);
+            continue;
+        }
         if matches!(controls[at], Control::Tile(..)) {
             let mut run: Vec<Control> = Vec::new();
             while at < controls.len() {
@@ -1085,6 +1152,12 @@ fn draw(
         match c {
             Control::Heading(t) => {
                 ui.heading(t);
+            }
+            Control::Heading2(t) => {
+                ui.label(egui::RichText::new(t).size(18.0).strong());
+            }
+            Control::Heading3(t) => {
+                ui.label(egui::RichText::new(t).size(15.0).strong());
             }
             Control::Text(t) => {
                 ui.label(t);
@@ -1143,11 +1216,95 @@ fn draw(
                     *moved = Some((id, val));
                 }
             }
+            Control::TextInput(t, id) => {
+                // The buffer lives in egui's own memory, keyed by the control's
+                // id, so it survives between frames without a field on Shell.
+                let key = egui::Id::new(id);
+                let mut buf = ui.data_mut(|d| d.get_temp::<String>(key)).unwrap_or_default();
+                let response = ui.horizontal(|ui| {
+                    ui.label(t);
+                    ui.add(egui::TextEdit::singleline(&mut buf).desired_width(180.0))
+                }).inner;
+                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let done = response.lost_focus() && enter;
+                ui.data_mut(|d| d.insert_temp(key, buf.clone()));
+                if done {
+                    unsafe { program::INPUT = buf; }
+                    *clicked = Some(id);
+                }
+            }
+            Control::SelectEnd => {}
+            // collected above, around the entries it wraps
+            Control::Select(..) => {}
             // handled above, around the slice they wrap
             Control::Scroll(..) => {}
         }
     }
 
+}
+
+/// Draws a `select` group: a drop-down, a menu button, or a row of tabs.
+///
+/// The entries are the `Selectable`s between `select` and `select_end`; the
+/// caller collects them first, the way it collects a grid's cells.
+fn draw_select(
+    ui: &mut egui::Ui,
+    title: &str,
+    id: u32,
+    current: u32,
+    style: u32,
+    entries: &[Control],
+    clicked: &mut Option<u32>,
+) {
+    let label_at = |i: usize| -> String {
+        match entries.get(i) {
+            Some(Control::Selectable(t, _, _)) => t.clone(),
+            _ => String::new(),
+        }
+    };
+    match style {
+        // A drop-down: the current entry is what shows when it is closed.
+        0 => {
+            let shown = label_at(current as usize);
+            egui::ComboBox::from_id_source(id)
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    for e in entries {
+                        if let Control::Selectable(t, eid, on) = e {
+                            if ui.selectable_label(*on, t).clicked() {
+                                *clicked = Some(*eid);
+                            }
+                        }
+                    }
+                });
+        }
+        // A menu button: the title is the button, the entries are the menu.
+        1 => {
+            ui.menu_button(title, |ui| {
+                for e in entries {
+                    if let Control::Selectable(t, eid, _) = e {
+                        if ui.button(t).clicked() {
+                            *clicked = Some(*eid);
+                            ui.close_menu();
+                        }
+                    }
+                }
+            });
+        }
+        // Tabs: a row of labels, the current one highlighted.
+        _ => {
+            ui.horizontal_wrapped(|ui| {
+                for (i, e) in entries.iter().enumerate() {
+                    if let Control::Selectable(t, eid, _) = e {
+                        let on = i as u32 == current;
+                        if ui.selectable_label(on, t).clicked() {
+                            *clicked = Some(*eid);
+                        }
+                    }
+                }
+            });
+        }
+    }
 }
 
 fn main() -> eframe::Result<()> {

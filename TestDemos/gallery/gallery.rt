@@ -38,6 +38,35 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::value(n);
   ui::progress(n % 101u32, 100u32);
   ui::input("拖动改这个数", 30u32, n);
+  ui::separator();
+
+  ui::heading("输入与选择");
+  ui::text_input("打一行字，回车提交", 40u32);
+  ui::text("提交之后，程序用 sys::input_len / input_byte 读内容。");
+  ui::separator();
+
+  ui::heading2("二级标题");
+  ui::text("比一级标题小一号，长窗口里看得出层次。");
+  ui::heading3("三级标题");
+  ui::text("再小一号。");
+  ui::separator();
+
+  ui::select("下拉", 50u32, 0u32, 0u32);
+  ui::selectable("第一项", 51u32, 1u32);
+  ui::selectable("第二项", 52u32, 0u32);
+  ui::selectable("第三项", 53u32, 0u32);
+  ui::select_end();
+
+  ui::select("菜单", 60u32, 0u32, 1u32);
+  ui::selectable("运行", 61u32, 0u32);
+  ui::selectable("清空", 62u32, 0u32);
+  ui::select_end();
+
+  ui::select("标签", 70u32, 0u32, 2u32);
+  ui::selectable("甲", 71u32, 1u32);
+  ui::selectable("乙", 72u32, 0u32);
+  ui::selectable("丙", 73u32, 0u32);
+  ui::select_end();
   ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
   ui::separator();
 

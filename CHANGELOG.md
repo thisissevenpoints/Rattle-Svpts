@@ -1027,7 +1027,58 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
 
 渲染 `gallery`：820×1466，`input=1`，其余 16 种不变。
 
-## 20. 还没解决的
+## 20. 文本输入、下拉/菜单/标签页、标题分级
+
+### 五种新控件，22 种
+
+| kind | `ui::` | 参数 | 画成 |
+|---|---|---|---|
+| 17 | `text_input` | 文本, id | 输入框；回车提交 |
+| 18 | `select` | 标题, id, 当前, 风格 | 一组选择 |
+| 19 | `select_end` | — | 一组选择的结尾 |
+| 20 | `heading2` | 文本 | 二级标题（18 号） |
+| 21 | `heading3` | 文本 | 三级标题（15 号） |
+
+`select` 的**风格**：`0` 下拉（`ComboBox`）、`1` 菜单按钮（`menu_button`）、
+`2` 标签页（一行 `selectable_label`）。三种共用一个机制，所以只有两个 kind。
+
+选项是 `select` 之后、`select_end` 之前的 `selectable` —— 和 `grid` 收 `cell`
+同一套路。
+
+### 文本输入怎么把内容交给程序
+
+这是唯一需要新系统调用的一个。Rattle 的 `&str` 是 `RefStr { bytes: *const u8 }`，
+没有长度，所以程序不能直接拿一个字符串。
+
+做法和「读文件」一样：输入框回车时，壳把内容写进 `program` 的 `INPUT` 静态，
+然后 `on_click(state, id)` 通知程序；程序用 `sys::input_len()` 和
+`sys::input_byte(i)` 逐字节读。
+
+两个新系统调用：`rattle_input_len`、`rattle_input_byte`。
+
+### 踩到的坑
+
+1. **`&str` 在模板里提前闭合字符串**。`template.antt` 的 `ui` crate 是一个
+   `text "..."`，里面写 `&str` 时那个引号会结束字符串。原来就有的函数也这样，
+   所以 `antt` 显然不在那里结束 —— 但**换行**会。
+2. **`render()` 把 `\\n` 改写成 `\n`**。模板里要写**两个**反斜杠，生成的
+   `Real.antt` 才是 `\n`。我写了单个，`render()` 不动它，`antt` 就当成了真换行。
+3. **`TEMPLATE` 是 `include_str!`**。改 `template.antt` 必须重编 `rattlec`，
+   否则跑的还是旧模板。
+4. **`INPUT` 在 `program.rs`，`draw` 在 `main.rs`**。两个文件，所以要
+   `pub static mut` 加 `program::INPUT`。
+5. **`ui.data_mut` 要 `egui::Id`**，不是 `u32`。
+6. **`Control::Select` 在循环开头处理，但 `match` 里也要有分支**，否则 Rust
+   报 non-exhaustive。
+
+### 验证
+
+    gallery 22 kinds, all as drawn
+
+渲染 `gallery`：820×1778，`input=1`、`text_input=1`、`select=3`、
+`select_end=3`、`heading2=1`、`heading3=1`，其余 16 种不变。
+
+## 21. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

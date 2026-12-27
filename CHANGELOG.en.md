@@ -1015,7 +1015,59 @@ nothing reports an error.
 
 Rendering `gallery`: 820×1466, `input=1`, the other sixteen unchanged.
 
-## 20. Unresolved
+## 20. Text input, drop-downs, menus, tabs, and heading levels
+
+### Five new controls, twenty-two in all
+
+| kind | `ui::` | arguments | drawn as |
+|---|---|---|---|
+| 17 | `text_input` | text, id | a text box; Enter submits |
+| 18 | `select` | title, id, current, style | a group of choices |
+| 19 | `select_end` | — | ends the group |
+| 20 | `heading2` | text | a second-level heading (18pt) |
+| 21 | `heading3` | text | a third-level heading (15pt) |
+
+A `select`'s **style**: `0` a drop-down (`ComboBox`), `1` a menu button
+(`menu_button`), `2` a row of tabs. Three shapes, one mechanism, so two kinds.
+
+The entries are the `Selectable`s between `select` and `select_end`, the way a
+grid takes its cells.
+
+### How a text box hands its contents to the program
+
+This is the one that needed new system calls. A Rattle `&str` is
+`RefStr { bytes: *const u8 }` with no length, so a program cannot simply take a
+string. It works the way reading a file does: on Enter the shell writes the text
+into `program`'s `INPUT` static and calls `on_click(state, id)`; the program then
+reads `sys::input_len()` and `sys::input_byte(i)`.
+
+Two new system calls: `rattle_input_len`, `rattle_input_byte`.
+
+### What went wrong
+
+1. **`&str` closes the string early.** The `ui` crate in `template.antt` is one
+   `text "..."`, and `&str` inside it contains a quote. The functions that were
+   already there do the same, so antt plainly does not end there — but a
+   **newline** does.
+2. **`render()` rewrites `\\n` to `\n`.** The template needs two backslashes; a
+   single one is left alone and antt then reads it as a real newline.
+3. **`TEMPLATE` is `include_str!`.** Changing `template.antt` means rebuilding
+   `rattlec`, or the old template is what runs.
+4. **`INPUT` lives in `program.rs`, `draw` in `main.rs`.** Two files, so it is
+   `pub static mut` reached as `program::INPUT`.
+5. **`ui.data_mut` wants an `egui::Id`**, not a `u32`.
+6. **`Control::Select` is handled at the top of the loop, but the `match` needs
+   an arm too**, or Rust reports a non-exhaustive match.
+
+### Verification
+
+    gallery 22 kinds, all as drawn
+
+Rendering `gallery`: 820×1778, with `input=1`, `text_input=1`, `select=3`,
+`select_end=3`, `heading2=1`, `heading3=1` and the other sixteen unchanged.
+The window prints the same twenty-two numbers, digit for digit.
+
+## 21. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

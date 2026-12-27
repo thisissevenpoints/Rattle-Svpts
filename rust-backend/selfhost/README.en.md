@@ -330,7 +330,7 @@ checks the answer against the `// expects` line.
 `tools/gui.py` — compiles the mahjong GUI program, draws one frame, and counts the
 controls it pushed.
 
-`tools/gallery.py` — compiles the control gallery and counts each of the seventeen kinds. A
+`tools/gallery.py` — compiles the control gallery and counts each of the twenty-two kinds. A
 control that was never implemented, or whose kind byte does not match, counts as zero.
 
 `tools/calculator.py` — compiles the calculator, counts its stream (`heading` 3, `value` 5,
