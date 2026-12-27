@@ -73,6 +73,9 @@ cd ..\selfhost\tools; python bootstrap.py
 rattlec.exe input.rt -o output.exe
 ```
 
+`bootstrap.py` currently stops at `gen 0` (`antt nf` segfaults; see section 23
+of `CHANGELOG.md`). `rattlec input.rt -o output.exe` is unaffected.
+
 It needs `antt.exe` (built from `AnTT`) and `rustc`. Intermediate files go under `build/` beside
 the output (the AnTT project, the generated Rust), with mount paths written as absolute paths in
 `build/src/antt-project.json`.

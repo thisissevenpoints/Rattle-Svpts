@@ -15,6 +15,19 @@ compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
 
 英文版本见 [`README.en.md`](README.en.md)。
 
+## 现在跑不了的一步
+
+`bootstrap.py` 的 `gen 0`（`rattlec` 编 `compiler.rt`）现在失败：`antt nf` 段错误
+（`0xC0000005`），stderr 空。完整调查见 `CHANGELOG.md` 第 23 节。
+
+**现象**：`--memory-limit` 3 GiB 以下报 `ResourceLimit`（正常），4 GiB 以上**段错误**。
+崩在分配失败的路径上。这台机器无页面文件，提交空闲 9 GB。
+
+**影响**：只有 `gen 0`。其余各步（`gallery`、`calculator`、`games`、`guienv`、
+`mahjong`）用旧的 `compiler.exe` 仍能过；`rattlec --gui` 与渲染器完全不依赖它。
+
+**三个选项**：加页面文件、查 `antt` 的分配失败路径、减少 `compiler.rt` 的计算量。
+
 ## 检查了什么
 
 ```

@@ -17,6 +17,23 @@ again, and every generation after that produces the same Rust, byte for byte.
 That is the whole claim, and it is checked rather than asserted. `tools/bootstrap.py`
 runs everything below in one command.
 
+## The step that no longer runs
+
+`bootstrap.py`'s `gen 0` (rattlec compiling compiler.rt) now fails: `antt nf`
+segfaults (`0xC0000005`) with an empty stderr. The full investigation is section 23
+of `CHANGELOG.md`.
+
+**Symptom**: at 3 GiB and below `--memory-limit` reports `ResourceLimit` cleanly; at
+4 GiB and above it segfaults. It dies in the allocation-failure path. This machine
+has no page file and 9 GB of commit free.
+
+**Reach**: `gen 0` only. The other steps (gallery, calculator, games, guienv,
+mahjong) still pass against the older `compiler.exe`, and `rattlec --gui` and the
+renderer do not use it at all.
+
+**Three options**: add a page file, look at antt's allocation-failure path, or
+reduce compiler.rt's computation.
+
 ## What is checked
 
 ```

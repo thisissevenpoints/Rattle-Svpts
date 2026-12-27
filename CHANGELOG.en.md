@@ -1148,7 +1148,89 @@ numbers looked almost right, with only the last few at zero.
 Rendering `gallery`: 820×2362, with `canvas=1`, `fill=2`, `line=1`, `mark=1`,
 `canvas_end=1`, `tcol=3`, `file_pick=1`.
 
-## 23. Unresolved
+## 23. The antt nf crash
+
+### The symptom
+
+`rattlec compiler.rt -o compiler.exe` said:
+
+    rattlec: ...\antt.exe failed:
+
+and nothing after the colon.
+
+### First, make the message honest
+
+`run()` put only stderr into the message, and a crash writes no stderr — so the
+message was empty. It now reports the exit code, the sizes of stdout and stderr,
+and the first 400 characters of stdout.
+
+Then:
+
+    code Some(-1073741819)   =   0xC0000005   =   ACCESS_VIOLATION
+
+A segfault, not a refusal.
+
+### Ruled out
+
+| Suspect | How | Result |
+|---|---|---|
+| commit memory | killed a leftover antt holding 5.4 GB (commit 4.7→9.3 GB); limits 8 and 4 GiB | still crashes |
+| the new `SHIM_TEXT` (13627→18406 bytes) | the committed `compiler.rt` | also crashes |
+| the ui crate growing (16→34 functions) | truncated back to 16 | also crashes |
+| `antt.exe` itself | `cargo build -p antt` | 1.98s, nothing to rebuild |
+| `SHIM_TEXT` too big (down to 14257) | comments removed, rebuilt | also crashes; reverted |
+
+### Narrowed to a threshold
+
+| `--memory-limit` | Result |
+|---|---|
+| 1 / 2 / 3 GiB | `ResourceLimit` (a clean "out of memory") |
+| **4 / 8 / 32 GiB** | **segfault** |
+
+With too little memory it reports cleanly; with enough it crashes — in the
+allocation-failure path.
+
+### The cause
+
+This machine's commit: 97.9 GB physical (38 GB free), **9 GB of commit free**,
+**no page file**.
+
+`antt` reserves a great deal of commit (FACT records "34 reservations totalling
+135 GB"). At a 4 GiB limit it fails to allocate, and the failure path touches an
+address it should not.
+
+**That is an antt bug**: a failed allocation should return an error, not an access
+violation.
+
+### What was changed
+
+**The `ui` crate was split** (`template.antt`): one 2263-byte `text` became seven
+entries (root + `ui` + basic 13 / board 7 / pick 4 / table 6 / draw 6 functions).
+
+It does not fix the crash, but it fixes the syntax: antt used to say
+`expected ')' here, found ']'`, and now it parses and then dies while processing.
+
+Three details about `files`, since it is written by hand here: elements need a
+comma between them (`[ text "ui", text "basic" ]`), `[` needs a space after it
+(or antt reads `[text` as one name), and a path is a list of names, not a tuple.
+
+### What it affects now
+
+- **`bootstrap.py`'s `gen 0` fails** (rattlec crashes compiling compiler.rt) — a
+  regression
+- **`--gui` and the renderer are unaffected** (they go through gallery, and the
+  thirty-four numbers agree digit for digit)
+- `compiler.exe` is still the 19:21 one, and `gallery.py` passes against it
+
+### Three options
+
+1. **Add a page file** (16 GB, say). The most direct: the commit limit goes from
+   98 GB to 114 GB. But it is a system setting, and it was left alone.
+2. **Look at antt's allocation-failure path** (in `AnTT`) and make it return an
+   error instead of crashing. An upstream fix, wide in reach, permanent.
+3. **Reduce compiler.rt's computation** (not its size). The least certain.
+
+## 24. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
@@ -1177,6 +1259,10 @@ Rendering `gallery`: 820×2362, with `canvas=1`, `fill=2`, `line=1`, `mark=1`,
    program uses `Vec`/`Result`/`String`, and `rattlec` refuses it outright (`no such macro`).
    That is why the two paths cannot be compared on the corpus in section 11, and it is the other
    face of the "real standard library" item above.
+9. **`antt nf` segfaults on `compiler.rt`** (section 23). Exit code `0xC0000005`, empty stderr.
+   Below 3 GiB it reports `ResourceLimit`; at 4 GiB and above it crashes — in the
+   allocation-failure path. This machine has no page file and 9 GB of commit free.
+   `bootstrap.py`'s `gen 0` fails because of it; `--gui` and the renderer are unaffected.
 
 ---
 

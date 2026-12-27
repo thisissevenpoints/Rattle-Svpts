@@ -1150,7 +1150,82 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
 渲染 `gallery`：820×2362，`canvas=1`、`fill=2`、`line=1`、`mark=1`、
 `canvas_end=1`、`tcol=3`、`file_pick=1`。
 
-## 23. 还没解决的
+## 23. `antt nf` 崩溃的调查
+
+### 现象
+
+`rattlec compiler.rt -o compiler.exe` 报：
+
+    rattlec: ...\antt.exe failed:
+
+冒号后面**什么都没有**。
+
+### 第一步：让消息说实话
+
+`run()` 只把 stderr 拼进消息，而**崩溃不写 stderr** —— 所以消息是空的。
+改成报退出码、stdout/stderr 的字节数、以及 stdout 前 400 字符。
+
+然后看到了：
+
+    code Some(-1073741819)   =   0xC0000005   =   ACCESS_VIOLATION
+
+**是段错误**，不是「构建失败」。
+
+### 排除掉的
+
+| 怀疑 | 怎么验的 | 结果 |
+|---|---|---|
+| 提交内存不足 | 杀掉占 5.4 GB 的残留 `antt`（提交 4.7→9.3 GB）；limit 降到 8/4 GiB | 都崩 |
+| 新的 `SHIM_TEXT`（13627→18406 字节） | 用 `git HEAD` 的旧 `compiler.rt` | 也崩 |
+| ui crate 变大（16→34 个函数） | 截断回 16 个函数 | 也崩 |
+| `antt.exe` 本身坏了 | `cargo build -p antt` | 1.98s，无需重编 |
+| `SHIM_TEXT` 太大（再压到 14257） | 去掉注释重编 | 也崩，已回退 |
+
+### 缩小到临界点
+
+| `--memory-limit` | 结果 |
+|---|---|
+| 1 / 2 / 3 GiB | `ResourceLimit`（正常报「内存不够」） |
+| **4 / 8 / 32 GiB** | **段错误** |
+
+**内存不够时它优雅报错，内存「够」时它崩** —— 崩在分配失败的路径上。
+
+### 根因
+
+这台机器的**提交**状况：物理 97.9 GB（空闲 38 GB），**提交空闲 9 GB**，**无页面文件**。
+
+`antt` 会**预留**大量提交（FACT 里记过「34 个保留共 135 GB」）。4 GiB 的 limit 下
+它分配失败，而失败路径上访问了不该访问的地址。
+
+**这是 `antt` 的 bug**：分配失败应该返回错误，不是访问冲突。
+
+### 做了的修法
+
+**拆分 `ui` crate**（`template.antt`）：从一个 2263 字节的 `text` 拆成 7 个条目
+（根 + `ui` + basic 13 / board 7 / pick 4 / table 6 / draw 6 个函数）。
+
+**没修好崩溃，但修了语法**：之前 `antt` 报 `expected ')' here, found ']'`，
+拆完能解析了，然后在处理时崩。
+
+顺带记下 `files` 的三个写法细节（手写的，容易错）：元素之间要逗号
+（`[ text "ui", text "basic" ]`）、`[` 后要有空格（否则 `antt` 把 `[text` 读成
+一个名字）、路径是**名字列表**不是元组。
+
+### 当前影响
+
+- **`bootstrap.py` 的 `gen 0` 失败**（`rattlec` 编 `compiler.rt` 崩）—— 这是回归
+- **`--gui` 与渲染器不受影响**（它们走 gallery 那条路，34 个数逐位一致）
+- `compiler.exe` 还是 19:21 的旧版，`gallery.py` 能过
+
+### 三个选项
+
+1. **加页面文件**（比如 16 GB）。最直接有效：提交上限从 98 GB 到 114 GB。
+   但这是改系统设置，没动。
+2. **查 `antt` 的分配失败路径**（`AnTT` 仓库），让它返回错误而不是崩。
+   上游修复，影响面大但一劳永逸。
+3. **减少 `compiler.rt` 的计算量**（不是大小）。最不确定。
+
+## 24. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
@@ -1173,6 +1248,10 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
 8. **`rattlec` 的模板只挂了四个 crate**（`core`/`alloc`/`mystd`/`ui`）。真 Rattle
    程序用 `Vec`/`Result`/`String`，`rattlec` 直接拒（`no such macro`）。这是第 11 节
    里两条路径不能在语料上对比的原因，也是「真实标准库」那条的另一个面。
+9. **`antt nf` 对 `compiler.rt` 段错误**（第 23 节）。退出码 `0xC0000005`，
+   stderr 空。3 GiB 以下报 `ResourceLimit`，4 GiB 以上崩 —— 崩在分配失败的路径上。
+   这台机器无页面文件，提交空闲 9 GB。`bootstrap.py` 的 `gen 0` 因此失败；
+   `--gui` 与渲染器不受影响。
 
 ---
 
