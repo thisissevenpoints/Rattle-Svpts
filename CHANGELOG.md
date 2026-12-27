@@ -1110,7 +1110,47 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
 
 渲染 `gallery`：820×1968，`table=1`、`row=3`、`tcell=9`、`table_end=1`、`tree=3`。
 
-## 22. 还没解决的
+## 22. 画布、列宽、文件选择器
+
+### 七种新控件，34 种
+
+| kind | `ui::` | 参数 | 画成 |
+|---|---|---|---|
+| 27 | `canvas` | 宽, 高 | 一块画布开始 |
+| 28 | `fill` | x, y, 宽, 高, 颜色 | 一个填充矩形 |
+| 29 | `line` | x0, y0, x1, y1, 颜色 | 一条线 |
+| 30 | `mark` | x, y, 文本, 颜色 | 一点文字 |
+| 31 | `canvas_end` | — | 画布结束 |
+| 32 | `tcol` | 宽 | 表格一列的宽度 |
+| 33 | `file_pick` | 文本, id | 一个打开文件选择框的按钮 |
+
+颜色是 `0xRRGGBB`，一个 u32。
+
+**画布用逻辑坐标**：程序在它自己定的空间里画，壳按面板给的宽度缩放。
+`canvas(260, 120)` 在一块 800 宽的面板里会被放大，在窄面板里缩小。
+
+**表格的列宽**由 `table` 之后、第一个 `row` 之前的 `tcol` 声明。表头留在滚动区
+**外面**，内容在里面 —— 那就是「可滚动表头」。
+
+**文件选择器**用 `GetOpenFileNameW`，`OPENFILENAMEW` 手写在 `#[cfg(windows)]` 里，
+选中的路径走 `INPUT`（和文本输入同一个通道），再 `on_click(id)`。
+
+### 一个参数顺序的坑
+
+`mark(x, y, text, rgb)` 在 `wrap.py` 的 `COUNTER` 里写成了「先跳 text 再跳 8 字节」，
+而流里是 **x, y 在前，text 在后，rgb 最后**。
+
+表现很具欺骗性：`fill`/`line`/`mark` 都数到了，**`canvas_end` 是 0** —— 解析在
+`mark` 之后走错位置，后面全部错位。数字看起来「差不多对」，只有末尾几个是 0。
+
+### 验证
+
+    gallery 34 kinds, all as drawn
+
+渲染 `gallery`：820×2362，`canvas=1`、`fill=2`、`line=1`、`mark=1`、
+`canvas_end=1`、`tcol=3`、`file_pick=1`。
+
+## 23. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

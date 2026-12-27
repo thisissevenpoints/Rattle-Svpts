@@ -106,15 +106,35 @@ def parse(data: bytes) -> list[tuple]:
             b, at = u32(data, at)
             c, at = u32(data, at)
             out.append((5, t, a, b, c))
-        elif kind == 22:
+        elif kind == 27:
+            a, at = u32(data, at)
+            b, at = u32(data, at)
+            out.append((27, a, b))
+        elif kind in (28, 29):
+            vals = []
+            for _ in range(5):
+                v, at = u32(data, at)
+                vals.append(v)
+            out.append((kind,) + tuple(vals))
+        elif kind == 30:
+            a, at = u32(data, at)
+            b, at = u32(data, at)
+            t, at = text(data, at)
+            c, at = u32(data, at)
+            out.append((30, a, b, t, c))
+        elif kind in (22, 32, 7, 14):
             v, at = u32(data, at)
-            out.append((22, v))
+            out.append((kind, v))
         elif kind == 26:
             t, at = text(data, at)
             a, at = u32(data, at)
             b, at = u32(data, at)
             c, at = u32(data, at)
             out.append((26, t, a, b, c))
+        elif kind == 33:
+            t, at = text(data, at)
+            w, at = u32(data, at)
+            out.append((33, t, w))
         elif kind in (7, 14):
             v, at = u32(data, at)
             out.append((kind, v))
@@ -126,7 +146,7 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
-        elif kind in (9, 11, 12, 19, 23, 25):
+        elif kind in (9, 11, 12, 19, 23, 25, 31):
             out.append((kind,))
         else:
             raise SystemExit(f"kind {kind} at byte {at - 1} is not in the table")
@@ -146,11 +166,11 @@ class Page:
     def label(self, s: str, size: int = 14, fill=FG, x: int | None = None) -> int:
         f = font(size)
         x = self.left if x is None else x
-        self.d.text((x, self.y), s, font=f, fill=fill)
+        self.d.text((int(x), int(self.y)), s, font=f, fill=fill)
         return int(self.d.textlength(s, font=f))
 
     def box(self, x0: int, y0: int, x1: int, y1: int, fill=FILL, outline=None) -> None:
-        self.d.rectangle([x0, y0, x1, y1], fill=fill, outline=outline)
+        self.d.rectangle([int(x0), int(y0), int(x1), int(y1)], fill=fill, outline=outline)
 
 
 def centred(page: Page, s: str, size: int, fill=FG) -> None:
@@ -243,6 +263,10 @@ def one(page: Page, c: tuple) -> None:
     elif kind == 21:                                  # heading3
         page.label(c[1], size=15, fill=(210, 210, 210))
         page.y += 24
+    elif kind == 33:                                  # file_pick
+        page.box(page.left, page.y, page.left + 140, page.y + 24, fill=FILL)
+        page.d.text((page.left + 8, page.y + 5), c[1], font=font(13), fill=FG)
+        page.y += 30
     elif kind == 26:                                  # tree
         f = font(13)
         x = page.left + c[3] * 14
@@ -340,6 +364,30 @@ def table_box(page: Page, columns: int, rows: list[list[tuple]]) -> None:
     page.y += 6
 
 
+def canvas_box(page: Page, w: int, h: int, ops: list[tuple]) -> None:
+    """A canvas: logical coordinates scaled to the page width."""
+    scale = min(1.0, (page.right - page.left) / max(w, 1))
+    x0, y0 = page.left, page.y
+    pw, ph = w * scale, h * scale
+    page.box(x0, y0, x0 + pw, y0 + ph, fill=(18, 18, 18), outline=LINE)
+    for op in ops:
+        rgb = op[-1]
+        c = ((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)
+        if op[0] == 28:
+            _, x, y, fw, fh = op[:5]
+            page.d.rectangle(
+                [x0 + x * scale, y0 + y * scale, x0 + (x + fw) * scale, y0 + (y + fh) * scale],
+                fill=c)
+        elif op[0] == 29:
+            _, xa, ya, xb, yb = op[:5]
+            page.d.line([x0 + xa * scale, y0 + ya * scale, x0 + xb * scale, y0 + yb * scale],
+                        fill=c, width=2)
+        else:
+            _, x, y, t = op[:4]
+            page.d.text((x0 + x * scale + 2, y0 + y * scale + 2), t, font=font(12), fill=c)
+    page.y = int(y0 + ph) + 8
+
+
 def flow(page: Page, controls: list[tuple]) -> None:
     at = 0
     while at < len(controls):
@@ -378,8 +426,28 @@ def flow(page: Page, controls: list[tuple]) -> None:
             select_box(page, c[1], c[2], c[3], entries)
             at = nxt
             continue
+        if kind == 27:                                # canvas, then its drawing
+            nxt = at + 1
+            ops = []
+            while nxt < len(controls):
+                k = controls[nxt][0]
+                if k in (28, 29, 30):
+                    ops.append(controls[nxt])
+                    nxt += 1
+                elif k == 31:
+                    nxt += 1
+                    break
+                else:
+                    break
+            canvas_box(page, c[1], c[2], ops)
+            at = nxt
+            continue
         if kind == 22:                                # table, then its rows
             nxt = at + 1
+            widths = []
+            while nxt < len(controls) and controls[nxt][0] == 32:
+                widths.append(controls[nxt][1])
+                nxt += 1
             rows: list[list[tuple]] = []
             line: list[tuple] = []
             while nxt < len(controls):

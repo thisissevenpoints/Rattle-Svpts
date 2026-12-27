@@ -89,6 +89,40 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::tree("根", 80u32, 0u32, 1u32);
   ui::tree("子一", 81u32, 1u32, 0u32);
   ui::tree("子二", 82u32, 1u32, 1u32);
+
+  ui::separator();
+
+  ui::heading("画布");
+  ui::text("程序自己画：矩形、线、文字，坐标是它自己定的。");
+  ui::canvas(260u32, 120u32);
+  ui::fill(10u32, 10u32, 60u32, 40u32, 16711680u32);
+  ui::fill(150u32, 30u32, 80u32, 70u32, 65280u32);
+  ui::line(0u32, 0u32, 260u32, 120u32, 16777215u32);
+  ui::mark(80u32, 95u32, "画布", 16776960u32);
+  ui::canvas_end();
+
+  ui::separator();
+
+  ui::heading("列宽");
+  ui::text("每列宽度由 tcol 声明，表头不跟着滚。");
+  ui::table(3u32);
+  ui::tcol(150u32);
+  ui::tcol(60u32);
+  ui::tcol(130u32);
+  ui::row();
+  ui::tcell("名称");
+  ui::tcell("数量");
+  ui::tcell("备注");
+  ui::row();
+  ui::tcell("宽度固定");
+  ui::tcell("3");
+  ui::tcell("第一列 150");
+  ui::table_end();
+
+  ui::separator();
+
+  ui::heading("文件");
+  ui::file_pick("选一个文件", 90u32);
   ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
   ui::separator();
 

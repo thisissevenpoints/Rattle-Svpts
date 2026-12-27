@@ -1104,7 +1104,51 @@ that simply does not open — without an error. Next round.
 Rendering `gallery`: 820×1968, with `table=1`, `row=3`, `tcell=9`, `table_end=1`,
 `tree=3`.
 
-## 22. Unresolved
+## 22. A canvas, column widths, and a file picker
+
+### Seven new controls, thirty-four in all
+
+| kind | `ui::` | arguments | drawn as |
+|---|---|---|---|
+| 27 | `canvas` | width, height | a canvas begins |
+| 28 | `fill` | x, y, w, h, colour | a filled rectangle |
+| 29 | `line` | x0, y0, x1, y1, colour | a line |
+| 30 | `mark` | x, y, text, colour | text at a point |
+| 31 | `canvas_end` | — | the canvas ends |
+| 32 | `tcol` | width | one table column's width |
+| 33 | `file_pick` | text, id | a button that opens a file dialog |
+
+A colour is `0xRRGGBB` in one u32.
+
+**A canvas uses logical coordinates**: the program draws in a space it chose, and
+the shell scales it to whatever the panel gives. `canvas(260, 120)` grows on a
+wide panel and shrinks on a narrow one.
+
+**Table column widths** are declared by `tcol`s between `table` and the first
+`row`. The header stays outside the scroll area and the body goes inside, which is
+what a scrollable header is.
+
+**The file picker** calls `GetOpenFileNameW`, with `OPENFILENAMEW` written by hand
+under `#[cfg(windows)]`. The chosen path travels through `INPUT` — the same channel
+as a text box — and then `on_click(id)`.
+
+### One trap about argument order
+
+`mark(x, y, text, rgb)` was written in `wrap.py`'s `COUNTER` as "skip the text,
+then eight bytes", but the stream is **x, y first, then the text, then rgb**.
+
+The symptom is deceptive: `fill`, `line` and `mark` all counted, and **`canvas_end`
+was 0** — the walk went wrong after `mark`, and everything after it shifted. The
+numbers looked almost right, with only the last few at zero.
+
+### Verification
+
+    gallery 34 kinds, all as drawn
+
+Rendering `gallery`: 820×2362, with `canvas=1`, `fill=2`, `line=1`, `mark=1`,
+`canvas_end=1`, `tcol=3`, `file_pick=1`.
+
+## 23. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

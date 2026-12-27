@@ -402,6 +402,93 @@ fn ctl_row() { unsafe { ui_push(23u8); } }
 fn ctl_tcell(s: &str) { unsafe { ui_push(24u8); } ctl_str(s); }
 fn ctl_table_end() { unsafe { ui_push(25u8); } }
 fn ctl_tree(s: &str, id: u32, depth: u32, open: u32) { unsafe { ui_push(26u8); } ctl_str(s); ctl_word(id); ctl_word(depth); ctl_word(open); }
+fn ctl_canvas(w: u32, h: u32) { unsafe { ui_push(27u8); } ctl_word(w); ctl_word(h); }
+fn ctl_fill(x: u32, y: u32, w: u32, h: u32, rgb: u32) { unsafe { ui_push(28u8); } ctl_word(x); ctl_word(y); ctl_word(w); ctl_word(h); ctl_word(rgb); }
+fn ctl_line(x0: u32, y0: u32, x1: u32, y1: u32, rgb: u32) { unsafe { ui_push(29u8); } ctl_word(x0); ctl_word(y0); ctl_word(x1); ctl_word(y1); ctl_word(rgb); }
+fn ctl_mark(x: u32, y: u32, s: &str, rgb: u32) { unsafe { ui_push(30u8); } ctl_word(x); ctl_word(y); ctl_str(s); ctl_word(rgb); }
+fn ctl_canvas_end() { unsafe { ui_push(31u8); } }
+fn ctl_tcol(w: u32) { unsafe { ui_push(32u8); } ctl_word(w); }
+fn ctl_file_pick(s: &str, id: u32) { unsafe { ui_push(33u8); } ctl_str(s); ctl_word(id); }
+
+// A file picker. `GetOpenFileNameW` wants an OPENFILENAMEW, whose fields are in
+// an order that matters; getting one wrong yields a dialog that does not open,
+// with no error. The size goes in first, because that is how the API knows
+// which version of the struct it was handed.
+#[cfg(windows)]
+mod picker {
+    #[repr(C)]
+    pub struct OpenFileNameW {
+        pub l_struct_size: u32,
+        pub hwnd_owner: usize,
+        pub h_instance: usize,
+        pub lpstr_filter: *const u16,
+        pub lpstr_custom_filter: *mut u16,
+        pub n_max_cust_filter: u32,
+        pub n_filter_index: u32,
+        pub lpstr_file: *mut u16,
+        pub n_max_file: u32,
+        pub lpstr_file_title: *mut u16,
+        pub n_max_file_title: u32,
+        pub lpstr_initial_dir: *const u16,
+        pub lpstr_title: *const u16,
+        pub flags: u32,
+        pub n_file_offset: u16,
+        pub n_file_extension: u16,
+        pub lpstr_def_ext: *const u16,
+        pub l_cust_data: isize,
+        pub lpfn_hook: usize,
+        pub lp_template_name: *const u16,
+        pub pv_reserved: *mut u8,
+        pub dw_reserved: u32,
+        pub flags_ex: u32,
+    }
+    extern "system" {
+        pub fn GetOpenFileNameW(ofn: *mut OpenFileNameW) -> i32;
+    }
+}
+
+#[cfg(windows)]
+pub unsafe fn pick_file() -> Option<String> {
+    use picker::{GetOpenFileNameW, OpenFileNameW};
+    let filter: Vec<u16> = "所有文件\0*.*\0\0".encode_utf16().collect();
+    let title: Vec<u16> = "选择一个文件\0".encode_utf16().collect();
+    let mut buf = [0u16; 1024];
+    let mut ofn = OpenFileNameW {
+        l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+        hwnd_owner: 0,
+        h_instance: 0,
+        lpstr_filter: filter.as_ptr(),
+        lpstr_custom_filter: std::ptr::null_mut(),
+        n_max_cust_filter: 0,
+        n_filter_index: 1,
+        lpstr_file: buf.as_mut_ptr(),
+        n_max_file: buf.len() as u32,
+        lpstr_file_title: std::ptr::null_mut(),
+        n_max_file_title: 0,
+        lpstr_initial_dir: std::ptr::null(),
+        lpstr_title: title.as_ptr(),
+        flags: 0x1808,
+        n_file_offset: 0,
+        n_file_extension: 0,
+        lpstr_def_ext: std::ptr::null(),
+        l_cust_data: 0,
+        lpfn_hook: 0,
+        lp_template_name: std::ptr::null(),
+        pv_reserved: std::ptr::null_mut(),
+        dw_reserved: 0,
+        flags_ex: 0,
+    };
+    if GetOpenFileNameW(&mut ofn) == 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..end]))
+}
+
+#[cfg(not(windows))]
+pub unsafe fn pick_file() -> Option<String> {
+    None
+}
 "#;
 
 fn main() -> ExitCode {
@@ -788,6 +875,20 @@ enum Control {
     /// One line of a tree: its label, id, how deep it sits, and whether it is
     /// open. The shell only draws the indent and the arrow; opening is state.
     Tree(String, u32, u32, u32),
+    /// A canvas begins: its logical width and height.
+    Canvas(u32, u32),
+    /// One filled rectangle, in canvas coordinates.
+    Fill(u32, u32, u32, u32, u32),
+    /// One line, in canvas coordinates.
+    Stroke(u32, u32, u32, u32, u32),
+    /// Text at a point.
+    Mark(u32, u32, String, u32),
+    CanvasEnd,
+    /// One table column's width, declared between `Table` and its first `Row`.
+    TCol(u32),
+    /// A button that opens a file picker; the chosen path goes where a text
+    /// box's contents go.
+    FilePick(String, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -900,6 +1001,41 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let o = word(bytes, &mut at);
                 out.push(Control::Tree(t, i, d, o));
             }
+            27 => {
+                let w = word(bytes, &mut at);
+                let h = word(bytes, &mut at);
+                out.push(Control::Canvas(w, h));
+            }
+            28 => {
+                let x = word(bytes, &mut at);
+                let y = word(bytes, &mut at);
+                let w = word(bytes, &mut at);
+                let h = word(bytes, &mut at);
+                let c = word(bytes, &mut at);
+                out.push(Control::Fill(x, y, w, h, c));
+            }
+            29 => {
+                let x0 = word(bytes, &mut at);
+                let y0 = word(bytes, &mut at);
+                let x1 = word(bytes, &mut at);
+                let y1 = word(bytes, &mut at);
+                let c = word(bytes, &mut at);
+                out.push(Control::Stroke(x0, y0, x1, y1, c));
+            }
+            30 => {
+                let x = word(bytes, &mut at);
+                let y = word(bytes, &mut at);
+                let t = text(bytes, &mut at);
+                let c = word(bytes, &mut at);
+                out.push(Control::Mark(x, y, t, c));
+            }
+            31 => out.push(Control::CanvasEnd),
+            32 => out.push(Control::TCol(word(bytes, &mut at))),
+            33 => {
+                let t = text(bytes, &mut at);
+                let i = word(bytes, &mut at);
+                out.push(Control::FilePick(t, i));
+            }
             _ => break,
         }
     }
@@ -982,7 +1118,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 27];
+                let mut kinds = [0usize; 34];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -1012,6 +1148,13 @@ __RUN__
                         Control::CellText(..) => 24,
                         Control::TableEnd => 25,
                         Control::Tree(..) => 26,
+                        Control::Canvas(..) => 27,
+                        Control::Fill(..) => 28,
+                        Control::Stroke(..) => 29,
+                        Control::Mark(..) => 30,
+                        Control::CanvasEnd => 31,
+                        Control::TCol(_) => 32,
+                        Control::FilePick(..) => 33,
                     };
                     kinds[k] += 1;
                 }
@@ -1061,6 +1204,33 @@ __RUN__
             __SLIDE_APPLY__
         }
     }
+}
+
+/// One table row: cells at the given widths, or the panel's own flow.
+fn row_of(ui: &mut egui::Ui, row: &[Control], widths: &[f32], header: bool) {
+    ui.horizontal(|ui| {
+        for (i, c) in row.iter().enumerate() {
+            if let Control::CellText(t) = c {
+                let w = widths.get(i).copied().unwrap_or(110.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(w, 22.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        if header {
+                            ui.label(egui::RichText::new(t).strong());
+                        } else {
+                            ui.label(t);
+                        }
+                    },
+                );
+            }
+        }
+    });
+}
+
+/// `0xRRGGBB` as a colour, the way a program writes one.
+fn colour(rgb: u32) -> egui::Color32 {
+    egui::Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
 /// Draws a run of controls in the panel's own flow.
@@ -1193,6 +1363,120 @@ fn draw(
                 });
             continue;
         }
+        if let Control::Canvas(w, h) = &controls[at] {
+            let (w, h) = (*w, *h);
+            at += 1;
+            let mut ops: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Fill(..) | Control::Stroke(..) | Control::Mark(..) => {
+                        ops.push(controls[at].clone());
+                        at += 1;
+                    }
+                    Control::CanvasEnd => {
+                        at += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            // Logical coordinates are scaled to whatever the panel gives us, so
+            // a program can draw in a space it chose.
+            let size = egui::vec2(w.max(1) as f32, h.max(1) as f32);
+            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            let sx = rect.width() / w.max(1) as f32;
+            let sy = rect.height() / h.max(1) as f32;
+            for op in ops {
+                match op {
+                    Control::Fill(x, y, fw, fh, rgb) => {
+                        let r = egui::Rect::from_min_size(
+                            rect.min + egui::vec2(x as f32 * sx, y as f32 * sy),
+                            egui::vec2(fw as f32 * sx, fh as f32 * sy),
+                        );
+                        painter.rect_filled(r, 0.0, colour(rgb));
+                    }
+                    Control::Stroke(x0, y0, x1, y1, rgb) => {
+                        painter.line_segment(
+                            [
+                                rect.min + egui::vec2(x0 as f32 * sx, y0 as f32 * sy),
+                                rect.min + egui::vec2(x1 as f32 * sx, y1 as f32 * sy),
+                            ],
+                            egui::Stroke::new(1.0, colour(rgb)),
+                        );
+                    }
+                    Control::Mark(x, y, t, rgb) => {
+                        painter.text(
+                            rect.min + egui::vec2(x as f32 * sx + 2.0, y as f32 * sy + 2.0),
+                            egui::Align2::LEFT_TOP,
+                            t,
+                            egui::FontId::proportional(13.0),
+                            colour(rgb),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        if let Control::Table(columns) = &controls[at] {
+            let columns = *columns;
+            at += 1;
+            // Widths come first, then the rows.
+            let mut widths: Vec<u32> = Vec::new();
+            while at < controls.len() {
+                if let Control::TCol(w) = &controls[at] {
+                    widths.push(*w);
+                    at += 1;
+                } else {
+                    break;
+                }
+            }
+            let mut rows: Vec<Vec<Control>> = Vec::new();
+            let mut line: Vec<Control> = Vec::new();
+            while at < controls.len() {
+                match &controls[at] {
+                    Control::Row => {
+                        if !line.is_empty() {
+                            rows.push(std::mem::take(&mut line));
+                        }
+                        at += 1;
+                    }
+                    Control::CellText(..) => {
+                        line.push(controls[at].clone());
+                        at += 1;
+                    }
+                    Control::TableEnd => {
+                        at += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            if !line.is_empty() {
+                rows.push(line);
+            }
+            // The header stays put and the body scrolls, which is what a table
+            // with more rows than fit is for.
+            let widths_f: Vec<f32> = (0..columns.max(1))
+                .map(|i| widths.get(i as usize).copied().unwrap_or(110) as f32)
+                .collect();
+            if let Some((head, body)) = rows.split_first() {
+                row_of(ui, head, &widths_f, true);
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for row in body {
+                        row_of(ui, row, &widths_f, false);
+                    }
+                });
+            } else {
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for row in &rows {
+                        row_of(ui, row, &widths_f, false);
+                    }
+                });
+            }
+            continue;
+        }
         if matches!(controls[at], Control::Tile(..)) {
             let mut run: Vec<Control> = Vec::new();
             while at < controls.len() {
@@ -1249,6 +1533,18 @@ fn draw(
             Control::Row | Control::CellText(..) | Control::TableEnd => {}
             // collected above, around the rows it wraps
             Control::Table(_) => {}
+            // collected above, around the drawing it wraps
+            Control::Canvas(..) | Control::Fill(..) | Control::Stroke(..) | Control::Mark(..) => {}
+            Control::CanvasEnd => {}
+            Control::TCol(_) => {}
+            Control::FilePick(t, id) => {
+                if ui.button(t).clicked() {
+                    if let Some(path) = unsafe { program::pick_file() } {
+                        unsafe { program::INPUT = path; }
+                        *clicked = Some(id);
+                    }
+                }
+            }
             Control::Text(t) => {
                 ui.label(t);
             }
