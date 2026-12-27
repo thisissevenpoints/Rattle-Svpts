@@ -15,6 +15,7 @@ import sys
 HERE = pathlib.Path(__file__).parent          # TestDemos/mahjong
 BACKEND = HERE.parent.parent / "rust-backend"
 ROOT = BACKEND.parent
+RATTLEC = BACKEND / "rattlec/target/release/rattlec.exe"
 sys.path.insert(0, str(BACKEND))
 import real  # noqa: E402
 
@@ -22,6 +23,16 @@ OUT = ROOT / "temp" / "mahjong"
 
 
 def main():
+    if "--gui" in sys.argv[1:]:
+        # `mahjong_gui.rt` is the window version of the same detector; the CLI
+        # and the GUI are separate programs, and this builds the second one.
+        done = subprocess.run([str(RATTLEC), str(HERE / "mahjong_gui.rt"), "--gui"],
+                              capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        if done.returncode != 0:
+            raise SystemExit(done.stdout.strip()[:2000] or done.stderr.strip()[:2000])
+        print("the window is open")
+        return
     source = (HERE / "mahjong_cli.rt").read_text(encoding="utf-8")
     escaped = source.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     (BACKEND / "src" / "Real.antt").write_bytes(

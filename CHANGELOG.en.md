@@ -805,7 +805,93 @@ path is exercised too. Both are in `bootstrap.py`, which now **checks their exit
 scripts fail with `SystemExit`, return code 1 and no output, and the old way of calling them would
 have counted that as a pass.
 
-## 17. Unresolved
+## 17. The renderer, and a window for every sample
+
+### Why a renderer
+
+Section 16 records that an egui window's pixels cannot be captured. Counting the
+stream on both sides answers whether the controls are there, but says nothing
+about how they are laid out. So the renderer draws them.
+
+### `render.py`
+
+`rust-backend/selfhost/tools/render.py`:
+
+    cd rust-backend\selfhost\tools
+    python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+
+**What is real is the bytes**: it compiles the program with the self-hosting
+compiler, runs a harness that writes `ui_take()` to a file, and parses the stream
+with the same table of kinds as `wrap.tally`.
+
+**What is drawn is an approximation**: the shell's layout (a vertical flow, a grid
+by column, a scroll area as a bordered box), the shell's colours (the dark theme,
+the four cell shades) and the shell's width (820). Not a screenshot. Enough to see
+what a program looks like, and entirely deterministic.
+
+Measured (PIL, counting pixels):
+
+| Program | Size | Contents |
+|---|---|---|
+| `gallery` | 820×1436 | sixteen controls, 1150 distinct colours |
+| `games` | 820×490 | a 90-cell board: 55125 light, 55125 dark — 45 cells each of 35×35 |
+| `calculator` | 820×542 | a 16-cell keypad |
+| `guienv` | 820×448 | nine buttons |
+| `mahjong_gui` | 820×286 | 34 tiles |
+
+Those two 55125s in `games` are the hard evidence: `55125 = 45 × 1225` and
+`1225 = 35 × 35`, which is exactly 45 light cells and 45 dark ones. The 90-cell
+board is drawn right.
+
+### Every sample takes `--gui`
+
+`mahjong`, `games` and `guienv` only produced a console exe. They now all take
+`--gui`:
+
+    cd TestDemos\games; python build.py --gui
+
+Only `rattlec` has a window — it builds the egui shell and opens it — while the
+self-hosting compiler emits a console program and stops there, so `--gui` always
+goes through `rattlec`. `mahjong`'s `--gui` builds `mahjong_gui.rt`: the CLI and
+the GUI are two front ends of the same detector.
+
+Measured (the sixteen numbers `window controls` prints, kinds 0 to 15):
+
+    guienv        [2, 9, 0, 1, 0, 0, 0,  0,  0, ...]   then [3, 9, 0, 2, ...] once selected
+    games         [2, 0, 0, 1, 0, 0, 0,  1, 90, ...]
+    mahjong_gui   [2, 2, 1, 1, 0, 0, 34, 0,  0, ...]
+
+All three agree digit for digit with their own `wrap.tally` (90 cells for `games`,
+34 tiles for `mahjong`).
+
+The cost: `--gui` runs `antt nf` twice and then `cargo build`, and `games` (931
+lines) took about ten minutes. It opens a window, but it is not a development loop.
+
+### The older window path was broken all along
+
+`guienv --gui` failed its first build with two errors:
+
+    error[E0425]: cannot find function `decode` in this scope
+    error[E0061]: this function takes 1 argument but 0 arguments were supplied
+
+`decode` served the older `label` (turning a four-character `u32` into a string)
+and **was never defined**. And `guienv.rt` has a `label` function that takes an
+argument.
+
+The point is that when a program has a `view`, the `__VIEW__ == 0` branch is
+never executed — but rustc compiles it all the same. An error in dead code fails
+the whole window build.
+
+The fix is to generate neither `label` nor `run` when there is a `view`, and to
+supply `decode` for the programs that have no `view`.
+
+That is also why the bug was never seen: every sample has a `view`, so that path
+was never really walked — and it cannot compile when it is.
+
+Incidentally, `render.py` needs a `pub fn view`; the replacement that adds it in
+`wrap.py` became `wrap.publicize()`, shared by `tally` and `render`.
+
+## 18. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
@@ -858,6 +944,7 @@ python corpus.py            # coverage over 720 files
 python gui.py               # the mahjong GUI's control stream
 python gallery.py           # the gallery: sixteen controls
 python calculator.py        # the calculator: its stream and seven key sequences
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png   # draw a picture
 ```
 
 `bootstrap.py` prints the result of each stage. Measured at 4 minutes 27 seconds, because it

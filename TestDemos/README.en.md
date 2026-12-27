@@ -21,12 +21,34 @@ Each subproject builds itself, and the products land under `temp/` at the reposi
 top-level README):
 
 ```powershell
-cd TestDemos\mahjong;    python build.py     # with rattlec
+cd TestDemos\mahjong;    python build.py     # the CLI, through real.py
 cd TestDemos\games;      python build.py     # with the self-hosting compiler
 cd TestDemos\guienv;     python build.py     # with the self-hosting compiler
-cd TestDemos\gallery;    python build.py     # with rattlec; add --gui for a window
-cd TestDemos\calculator; python build.py     # with rattlec; add --gui for a window
+cd TestDemos\gallery;    python build.py     # with rattlec
+cd TestDemos\calculator; python build.py     # with rattlec
 ```
+
+Every one of them takes `--gui` to open a native window (`mahjong`'s `--gui` builds
+`mahjong_gui.rt`, the second front end of the same detector). Only `rattlec` has a
+window: it builds the egui shell and opens it. The self-hosting compiler emits a
+console program and stops there, so `--gui` always goes through `rattlec` and the
+console build through each program's own compiler.
+
+## Seeing it without a window
+
+An egui window's pixels cannot be captured on this machine (a flip-model swapchain,
+so both `CopyFromScreen` and `PrintWindow` return the desktop behind it). So the
+renderer draws the stream itself:
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+**What is real is the bytes**: the controls the program pushes, read back through the
+same shim the window uses, parsed by the same table of kinds as `wrap.tally`. **What is
+drawn is an approximation**: the shell's layout, colours and width (820), not a
+screenshot. Enough to see what a program looks like.
 
 `gallery` and `calculator` both go through `rattlec`: at 104 and 118 lines they fit under
 `antt nf`'s 1 MiB ceiling, so that path is exercised too. Both have an empty `main` — they are

@@ -835,7 +835,85 @@ Python 侧按 kind 数，`RATTLE_WINDOW_LOG=1` 让窗口打印它解析出的数
 路也被跑到了。两个都进了 `bootstrap.py`，并且**加了退出码检查**：它们的脚本失败时
 是 `SystemExit`，返回码 1、没有输出，原来的写法会当成通过。
 
-## 17. 还没解决的
+## 17. 渲染器，与让每个样例都能开窗口
+
+### 为什么要有渲染器
+
+第 16 节说了：egui 窗口的像素抓不到。当时用「两边各数一遍」验证控件流，但那
+只给出数字，看不出布局。所以渲染器自己画。
+
+### `render.py`
+
+`rust-backend/selfhost/tools/render.py`：
+
+    cd rust-backend\selfhost\tools
+    python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+
+**真的是字节**：它用自举编译器编程序，用一个把 `ui_take()` 写到文件的 harness
+跑出控件流，再用和 `wrap.tally` 同一张 kind 表解析。
+
+**画的是近似**：按 shell 的布局（垂直流、grid 按列、scroll 画成带框的区域）、
+shell 的颜色（暗色主题、cell 的四种底色）、shell 的宽度（820）画。不是截图。
+够看清一个程序长什么样，而且完全确定、可重复。
+
+实测（PIL 统计像素）：
+
+| 程序 | 尺寸 | 内容 |
+|---|---|---|
+| `gallery` | 820×1436 | 16 种控件，1150 种颜色 |
+| `games` | 820×490 | 90 格棋盘：浅 55125 像素、深 55125 —— 各 45 格 × 35×35 |
+| `calculator` | 820×542 | 16 格键盘 |
+| `guienv` | 820×448 | 9 个按钮 |
+| `mahjong_gui` | 820×286 | 34 张牌 |
+
+games 那两个 55125 是硬证据：`55125 = 45 × 1225`，`1225 = 35 × 35`，正好是
+45 个浅格和 45 个深格。90 格的棋盘画对了。
+
+### 每个样例都能 `--gui`
+
+`mahjong`、`games`、`guienv` 的 `build.py` 原来只产控制台 exe。现在都能加
+`--gui`：
+
+    cd TestDemos\games; python build.py --gui
+
+只有 `rattlec` 有窗口（它建 egui 壳并打开），自举编译器只产出控制台程序，
+所以 `--gui` 一律走 `rattlec`。`mahjong` 的 `--gui` 编的是 `mahjong_gui.rt`
+—— CLI 与 GUI 是同一个检测器的两个前端。
+
+实测（`window controls` 那 16 个数，按 kind 0 到 15）：
+
+    guienv        [2, 9, 0, 1, 0, 0, 0,  0,  0, ...]   选中后 [3, 9, 0, 2, ...]
+    games         [2, 0, 0, 1, 0, 0, 0,  1, 90, ...]
+    mahjong_gui   [2, 2, 1, 1, 0, 0, 34, 0,  0, ...]
+
+三份都与各自的 `wrap.tally` 逐位相同（`games` 是 90 格，`mahjong` 是 34 张牌）。
+
+代价：`--gui` 每次都跑两遍 `antt nf` 再跑一遍 `cargo build`，`games`（931 行）
+实测约 10 分钟。能开窗口，但不适合当开发循环。
+
+### `--gui` 的旧式回退路径一直是坏的
+
+`guienv --gui` 第一次构建失败，两个错误：
+
+    error[E0425]: cannot find function `decode` in this scope
+    error[E0061]: this function takes 1 argument but 0 arguments were supplied
+
+`decode` 是给旧式 `label` 用的（把 4 字符的 `u32` 解成字符串），**从来没定义过**。
+而 `guienv.rt` 里有个 `label` 函数带参数。
+
+关键在于：程序有 `view` 时，`__VIEW__ == 0` 那个分支**永远不执行**，但 rustc
+照样编译它。所以一段死代码里的错误，会让整个窗口构建失败。
+
+修法是**有 `view` 时不生成那段代码**（`label` 与 `run` 都填空串），并补上
+`decode`（没有 `view` 的程序还要用它）。
+
+这也解释了这个 bug 为什么一直没被发现：所有样例都有 `view`，那条路从没被
+真正走过 —— 而它一旦被编译就过不去。
+
+顺带：`render.py` 需要一个 `pub fn view`，`wrap.py` 里那段「把入口改成 pub」
+的替换提成了 `wrap.publicize()`，`tally` 与 `render` 共用。
+
+## 18. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，
@@ -882,6 +960,7 @@ python corpus.py            # 720 个文件的覆盖率
 python gui.py               # 麻将 GUI 的控件流
 python gallery.py           # 控件陈列室：16 种控件
 python calculator.py        # 计算器：控件流 + 7 条按键序列
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png   # 画一张图
 ```
 
 `bootstrap.py` 会打印每一阶段的结果。实测跑完 4 分 27 秒，因为要编十几次

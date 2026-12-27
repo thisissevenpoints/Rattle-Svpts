@@ -638,11 +638,26 @@ pub fn window(input: &Path) -> Result<String, String> {
         ),
         _ => "let _ = (id, v);".to_string(),
     };
-    let label = match label_id {
-        Some(at) => format!("ui.label(unsafe {{ decode(program::f{:020}()) }});", at),
-        None => String::new(),
+    // The older pair, `label` and `on_run`, is generated only when there is no
+    // `view`. That code sits in a branch such a program never runs, but rustc
+    // compiles all of it just the same, and a `label` that takes an argument,
+    // or a `decode` that does not exist, is an error there as much as anywhere.
+    let label = match (view_id, label_id) {
+        (None, Some(at)) => {
+            format!("                ui.label(unsafe {{ decode(program::f{at:020}()) }});")
+        }
+        _ => String::new(),
     };
-    let on_run = on_run_id.unwrap_or(id);
+    let run = match view_id {
+        // A program with a view is driven by its control stream; a button that
+        // called `on_run` would be a second, half-built interface.
+        Some(_) => String::new(),
+        None => {
+            let at = on_run_id.unwrap_or(id);
+            let body = format!("self.value = unsafe {{ program::f{at:020}() as i32 }};");
+            format!("                if ui.button(\"run\").clicked() {{ {body} }}")
+        }
+    };
 
     let shell = SHELL
         .replace("__VIEW__", &format!("{view:020}"))
@@ -650,7 +665,7 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__SLIDE__", &slide)
         .replace("__SLIDE_APPLY__", &slide_apply)
         .replace("__LABEL__", &label)
-        .replace("__ONRUN__", &format!("{on_run:020}"))
+        .replace("__RUN__", &run)
         .replace("__WORDS__", "16");
 
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
@@ -664,6 +679,15 @@ pub fn window(input: &Path) -> Result<String, String> {
 
 const SHELL: &str = r##"use std::mem::MaybeUninit;
 mod program;
+
+/// A word of up to four characters, big-endian and NUL-padded, as `label`
+/// returns it. Only the older window path, the one without a `view`, uses this.
+#[allow(dead_code)]
+fn decode(word: u32) -> String {
+    let bytes = word.to_be_bytes();
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(4);
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
 
 #[derive(Clone)]
 enum Control {
@@ -839,10 +863,8 @@ impl eframe::App for Shell {
         if __VIEW__ == 0 {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Rattle window");
-                __LABEL__
-                if ui.button("run").clicked() {
-                    self.value = unsafe { program::f__ONRUN__() as i32 };
-                }
+__LABEL__
+__RUN__
                 ui.label(format!("{}", self.value));
             });
             return;

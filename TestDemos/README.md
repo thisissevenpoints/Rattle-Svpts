@@ -20,12 +20,30 @@
 每个子项目自己构建，产物落在库根的 `temp/` 下（见顶层 README）：
 
 ```powershell
-cd TestDemos\mahjong;    python build.py     # 用 rattlec
+cd TestDemos\mahjong;    python build.py     # CLI，走 real.py
 cd TestDemos\games;      python build.py     # 用自举编译器
 cd TestDemos\guienv;     python build.py     # 用自举编译器
-cd TestDemos\gallery;    python build.py     # 用 rattlec，加 --gui 开窗口
-cd TestDemos\calculator; python build.py     # 用 rattlec，加 --gui 开窗口
+cd TestDemos\gallery;    python build.py     # 用 rattlec
+cd TestDemos\calculator; python build.py     # 用 rattlec
 ```
+
+每个都能加 `--gui` 开一个原生窗口（`mahjong` 的 `--gui` 编的是 `mahjong_gui.rt`，
+和 CLI 是同一个检测器的两个前端）。只有 `rattlec` 有窗口 —— 它建 egui 壳并打开；
+自举编译器只产出控制台程序。所以 `--gui` 一律走 `rattlec`，控制台版走各自的编译器。
+
+## 不看窗口看效果
+
+egui 窗口的像素在这台机器上抓不到（翻转链的交换链，`CopyFromScreen` 和
+`PrintWindow` 都只拿到后面的桌面）。所以渲染器自己画：
+
+```powershell
+cd rust-backend\selfhost\tools
+python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
+```
+
+**真的是字节**：程序推的控件流，通过窗口用的同一个 shim 读回来，用和 `wrap.tally`
+同一张 kind 表解析。**画的是近似**：按 shell 的布局、shell 的颜色、shell 的宽度
+（820）画，不是截图。够看清一个程序长什么样。
 
 `gallery` 和 `calculator` 都走 `rattlec`：它们只有 104 与 118 行，`antt nf` 的
 1 MiB 上限装得下，于是这一条路也被跑到了。两个程序的 `main` 都是空的 ——

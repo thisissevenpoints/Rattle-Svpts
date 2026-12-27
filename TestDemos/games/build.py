@@ -17,6 +17,7 @@ HERE = pathlib.Path(__file__).parent          # TestDemos/games
 BACKEND = HERE.parent.parent / "rust-backend"
 ROOT = BACKEND.parent
 COMPILER = BACKEND / "selfhost/tools/build/compiler.exe"
+RATTLEC = BACKEND / "rattlec/target/release/rattlec.exe"
 RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
 
 sys.path.insert(0, str(BACKEND / "selfhost/tools"))
@@ -26,6 +27,16 @@ OUT = ROOT / "temp/games"
 
 
 def main() -> None:
+    if "--gui" in sys.argv[1:]:
+        # Only rattlec has a window: it builds the egui shell and opens it. The
+        # self-hosting compiler emits a console program and stops there.
+        done = subprocess.run([str(RATTLEC), str(HERE / "games.rt"), "--gui"],
+                              capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        if done.returncode != 0:
+            raise SystemExit(done.stdout.strip()[:2000] or done.stderr.strip()[:2000])
+        print("the window is open")
+        return
     if not COMPILER.exists():
         raise SystemExit(
             f"no {COMPILER} -- run `python bootstrap.py` in rust-backend/selfhost/tools first"
