@@ -1495,7 +1495,34 @@ The real gap is a **theme** (panel colour, accent). That needs either a change t
 `draw`'s signature or a theme in the stream. Left for the next round, because it
 means deciding whether a program picks its own or the window does.
 
-## 28. Unresolved## 27. Unresolved
+## 28. Themes: the program picks its own colours
+
+### What was missing
+
+Every window was egui's dark theme and a program could not change it. A warm
+background, or an accent other than the default blue, was not available.
+
+### `theme` (kind 38)
+
+Takes a background and an accent. **From there on, every control uses them.**
+
+0 means "leave this one alone", so a program can change only the background.
+
+Applied with `ctx().set_visuals()`, so egui shows it from the next frame.
+
+### What it deliberately does not touch: the cell's four shades
+
+A cell's 0/1/2/3 shades mean **light square, dark square, selected, a legal
+target**. They carry meaning, not decoration, so a theme must not repaint them —
+a board would stop being readable.
+
+So the theme touches `panel_fill` and the accent only.
+
+### Why not font size
+
+There are already three heading levels, which is enough.
+
+## 29. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
