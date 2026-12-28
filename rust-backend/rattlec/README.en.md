@@ -38,13 +38,13 @@ no dependencies, so `cargo build --offline` is enough.
 opens a native window instead of an exe. There are two ways to do it.
 
 **The control stream** (the main one now). The program writes
-`view(state: [u32; 16]) -> [u32; 16]`, pushes controls into the stream with the `ui::` functions,
+`view(state: [u32; 64]) -> [u32; 64]`, pushes controls into the stream with the `ui::` functions,
 and the window parses them by kind byte and draws them. `on_click(state, id)` receives a click and
 `on_value(state, id, v)` a slider's value; both are optional. `state` is always 16 `u32`s.
 
     use ui::ui;
 
-    fn view(state: [u32; 16]) -> [u32; 16] {
+    fn view(state: [u32; 64]) -> [u32; 64] {
       ui::heading("hello");
       ui::button("press", 1u32);
       state

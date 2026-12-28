@@ -1522,7 +1522,58 @@ So the theme touches `panel_fill` and the accent only.
 
 There are already three heading levels, which is enough.
 
-## 29. Unresolved
+## 29. `state` from 16 words to 64
+
+### Why
+
+`state` was `[u32; 16]` — 64 bytes. A program whose state is worth calling real
+does not fit: a document, a table, a project is more than 64 bytes.
+
+This was the hardest limit at the language level — not the library, the signature.
+
+### What changed
+
+`[u32; 16]` → `[u32; 64]` (256 bytes), 79 places across 6 demo programs.
+
+**No restructuring.** The signature is the same signature, only longer. Existing
+programs need **not change a word** — they use the first 16 words and leave the
+other 48 alone.
+
+### What had to follow
+
+| Place | Why |
+|---|---|
+| `rattlec`'s `__WORDS__` | the shell's `state: [u32; N]` |
+| every `.rt`'s `[u32; 16]` | the program's own signature |
+| `wrap.py`'s default state | `[0u32; 64]` |
+| `render.py`'s `--state` | the same |
+| `guienv.py`'s state literal | 16 elements → 64 |
+
+**A trap worth writing down**: `games.rt` says `[0u32; 16]` — **with a 0** — and
+`sed 's/\[u32; 16\]/.../'` does not match it. Scan for `u32; 16`, not `[u32; 16]`.
+
+### Why not go further
+
+256 bytes covers a program whose state fits on one screen. A state as large as a
+document still does not — and then the question is a different one: **allocate in
+the program and keep a handle in `state`**. That is another decision (a pointer in
+`state`, or an index?), not a change from 64 to 4096.
+
+### Checked
+
+```
+bootstrap.py  exit=0
+  gallery 39 kinds, all as drawn
+  calculator ... 7 key sequences agree
+  xiangqi occupied=32 legal=46 reply_legal=1
+  chess   occupied=32 legal=20 reply_legal=1
+  gui   text=2 heading=1 button=2 value=1 tile=34
+  mahjong 23 agree, 0 differ
+```
+
+None of the six demos changed behaviour — they use the first 16 words only.
+
+## 30. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

@@ -117,7 +117,7 @@ ui::canvas_end()   ──▶    1f                                            �
 ```
 
 - **The protocol** is [`control-stream.md`](control-stream.md). There are 39 kinds.
-- **`state`** is `[u32; 16]`. All of the program's state lives there.
+- **`state`** is `[u32; 64]`. All of the program's state lives there.
 - **Five callbacks**: `on_click` (an id), `on_value` (an id and a number), `on_key`
   (a key number), `on_move` / `on_drag` (panel coordinates). **All optional** — a
   program that does not provide one is never asked.

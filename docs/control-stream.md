@@ -147,7 +147,7 @@ Rattle 程序不能调 Win32，所以界面靠**一条字节流**：程序把控
 `calculator.rt` 用键盘直接打字，全部折回 `on_click`：
 
 ```rattle
-fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
+fn on_key(state: [u32; 64], key: u32) -> [u32; 64] {
   if key >= 48u32 && key <= 57u32 { return on_click(state, key - 38u32); };
   ...
 }
@@ -165,10 +165,10 @@ fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
 
 ## 六、`state`
 
-固定 `[u32; 16]` —— 64 字节。
+固定 `[u32; 64]` —— 256 字节。
 
 - 程序的**所有**状态都在这里；`view` 拿它、返回它，壳只在下一次传回去。
-- **初始值**：程序可以提供 `fn start() -> [u32; 16]`，壳在第一次 `view` 前调它。
+- **初始值**：程序可以提供 `fn start() -> [u32; 64]`，壳在第一次 `view` 前调它。
   没有 `start` 就从全 0 开始（对棋盘来说那是空棋盘）。
 - `gallery.rt` 用 `state[0]` 存点数、`state[1]` 存滑块；`calculator.rt` 用前四格
   存累加器、运算符、输入、有位数；`games.rt` 用前 90 格存棋盘（每格 4 位）。

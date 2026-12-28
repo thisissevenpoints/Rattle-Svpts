@@ -10,7 +10,7 @@ use ui::ui;
 
 fn main() -> u8 { 0u8 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let n = state[0];
   let v = state[1];
 
@@ -213,28 +213,28 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   let n = state[0];
   put2(state, 0u32, n + 1u32)
 }
 
 // 滑块走 on_value：它带一个数，所以有自己的回调。
 // 指针移动：x、y 是壳给的，存进 state 好显示出来。
-fn on_move(state: [u32; 16], x: u32, y: u32) -> [u32; 16] {
+fn on_move(state: [u32; 64], x: u32, y: u32) -> [u32; 64] {
   put2(put2(state, 2u32, x), 3u32, y)
 }
 
 // 在画布上拖：同上，另存两个格子，好看出两者都在动。
-fn on_drag(state: [u32; 16], x: u32, y: u32) -> [u32; 16] {
+fn on_drag(state: [u32; 64], x: u32, y: u32) -> [u32; 64] {
   put2(put2(state, 4u32, x), 5u32, y)
 }
 
-fn on_value(state: [u32; 16], id: u32, v: u32) -> [u32; 16] {
+fn on_value(state: [u32; 64], id: u32, v: u32) -> [u32; 64] {
   put2(state, 1u32, v)
 }
 
-// state 是 [u32; 16]，直接按下标写。
-fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+// state 是 [u32; 64]，直接按下标写。
+fn put2(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   t[(i as usize)] = v;
   t

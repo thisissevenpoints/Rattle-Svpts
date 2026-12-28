@@ -850,7 +850,7 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__DRAG_APPLY__", &drag_apply)
         .replace("__KEYED__", &keyed)
         .replace("__TITLE__", &title)
-        .replace("__WORDS__", "16");
+        .replace("__WORDS__", "64");
 
     fs::write(src.join("main.rs"), shell).map_err(|e| format!("cannot write main.rs: {e}"))?;
     fs::write(

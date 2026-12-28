@@ -52,7 +52,7 @@ fn runnable(i: u32) -> bool {
 
 fn main() -> u8 { 0u8 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let sel = state[0];
   let ran = state[1];
   ui::heading("工作台");
@@ -94,7 +94,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   if id == 100u32 {
     let sel = state[0];
     if sel > 0u32 && runnable(sel - 1u32) {
@@ -110,8 +110,8 @@ fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
   state
 }
 
-// state 是 [u32; 16]，直接按下标写。
-fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+// state 是 [u32; 64]，直接按下标写。
+fn put2(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   t[(i as usize)] = v;
   t

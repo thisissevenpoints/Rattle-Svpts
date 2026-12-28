@@ -148,7 +148,7 @@ shell's contract the same as every other callback.
 `calculator.rt` types on the keyboard and folds every key back into `on_click`:
 
 ```rattle
-fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
+fn on_key(state: [u32; 64], key: u32) -> [u32; 64] {
   if key >= 48u32 && key <= 57u32 { return on_click(state, key - 38u32); };
   ...
 }
@@ -168,11 +168,11 @@ length**.
 
 ## 6. `state`
 
-Always `[u32; 16]` — 64 bytes.
+Always `[u32; 64]` — 256 bytes.
 
 - **All** of the program's state lives there; `view` takes it and returns it, and
   the shell passes it back next frame.
-- **The initial value**: a program may provide `fn start() -> [u32; 16]`, which the
+- **The initial value**: a program may provide `fn start() -> [u32; 64]`, which the
   shell calls before the first `view`. Without one it starts from zeros (for a
   board, that is an empty board).
 - `gallery.rt` keeps a point count in `state[0]` and a slider in `state[1]`;

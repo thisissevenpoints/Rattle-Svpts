@@ -145,7 +145,7 @@ def publicize(program: str) -> str:
     return program
 
 
-def tally(program: str, out: pathlib.Path, state: str = "[0u32; 16]") -> dict:
+def tally(program: str, out: pathlib.Path, state: str = "[0u32; 64]") -> dict:
     """Draw one frame from `state` and count the controls it pushes."""
     harness = (
         COUNTER

@@ -13,7 +13,7 @@ use ui::ui;
 //   state[3] 正在输入的数有没有位数（0 没有，1 有）
 //
 // 减法会绕回：u32 上 3 - 5 是 4294967294。这是记录，不是 bug —— 要带符号得
-// 换 i32，而 state 是 [u32; 16]。
+// 换 i32，而 state 是 [u32; 64]。
 
 const ZERO: u32 = 0u32;
 const ONE: u32 = 1u32;
@@ -22,7 +22,7 @@ const ONE: u32 = 1u32;
 //
 // 键的编码由壳定：可打印键是它的 ASCII，其余从 0x100 起（回车、Esc 那一批）。
 // 数字 '0'..'9' 是 48..57，减 38 就是 `on_click` 的 id 10..19。
-fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
+fn on_key(state: [u32; 64], key: u32) -> [u32; 64] {
   if key >= 48u32 && key <= 57u32 {
     return on_click(state, key - 38u32);
   };
@@ -37,7 +37,7 @@ fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
 fn main() -> u8 { 0u8 }
 
 // 显示什么：正在输入就显示输入，否则显示累加器。
-fn shown(state: [u32; 16]) -> u32 {
+fn shown(state: [u32; 64]) -> u32 {
   if state[3] == ONE { state[2] } else { state[0] }
 }
 
@@ -48,7 +48,7 @@ fn apply(acc: u32, entry: u32, op: u32) -> u32 {
   else { acc * entry }
 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   ui::heading("计算器");
   ui::text("加、减、乘，都是 u32。减法会绕回。");
   ui::value(shown(state));
@@ -86,7 +86,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   // 数字键：接在正在输入的数后面。
   if id >= 10u32 && id <= 19u32 {
     let digit = id - 10u32;
@@ -122,13 +122,13 @@ fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
   state
 }
 
-// state 是 [u32; 16]，直接按下标写。
-fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+// state 是 [u32; 64]，直接按下标写。
+fn put2(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   t[(i as usize)] = v;
   t
 }
 
-fn put4(s: [u32; 16], i: u32, v: u32, j: u32, w: u32) -> [u32; 16] {
+fn put4(s: [u32; 64], i: u32, v: u32, j: u32, w: u32) -> [u32; 64] {
   put2(put2(s, i, v), j, w)
 }

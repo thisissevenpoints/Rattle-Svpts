@@ -44,7 +44,7 @@ cd TestDemos\guienv; python build.py --gui  # 开一个原生窗口
 
 ## 状态
 
-`state` 是 `[u32; 16]`，但这里只用两个：
+`state` 是 `[u32; 64]`，但这里只用两个：
 
 | 下标 | 是什么 |
 |---|---|

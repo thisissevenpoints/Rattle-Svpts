@@ -1,7 +1,7 @@
 """Render a program's control stream to a PNG, without a window.
 
     python render.py TestDemos/gallery/gallery.rt out.png
-    python render.py TestDemos/calculator/calculator.rt out.png --state "[0u32; 16]"
+    python render.py TestDemos/calculator/calculator.rt out.png --state "[0u32; 64]"
 
 An egui window's pixels cannot be captured on this machine: it draws through a
 flip-model swapchain, and both `CopyFromScreen` and
@@ -570,7 +570,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
-    parser.add_argument("--state", default="[0u32; 16]")
+    parser.add_argument("--state", default="[0u32; 64]")
     args = parser.parse_args()
 
     BUILD.mkdir(exist_ok=True)

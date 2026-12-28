@@ -30,7 +30,7 @@ def run(cmd):
 RUN = """
 fn main() {
     // Entry 4 is the MIR corpus: run it and check that something came back.
-    let mut s = [0u32; 16];
+    let mut s = [0u32; 64];
     s = on_click(s, 4u32);
     s = on_click(s, 100u32);
     let n = unsafe { rattle_run_lines() };
@@ -69,7 +69,7 @@ def main() -> None:
 
     # state[0] is the selected entry, one-based; 4 is the MIR corpus
     picked = wrap.tally(done.stdout, BUILD / "guienv_picked.rs",
-                        state="[4u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]")
+                        state="[4u32" + ", 0" * 63 + "]")
     print(f"  guienv selected    {show(picked)}")
     # the nine entries, plus the run button; the heading and detail replace the
     # instruction, so there are two headings and two texts

@@ -19,7 +19,7 @@ BUILD = HERE / "build"
 SOURCE = ROOT / "TestDemos/games/games.rt"
 
 CHECK = """
-fn report(label: &str, state: [u32; 16], turn: u32) {
+fn report(label: &str, state: [u32; 64], turn: u32) {
     let mut occupied = 0u32;
     let mut i = 0u32;
     while i < 90u32 {

@@ -13,13 +13,13 @@ const GREY: u32 = 8421504u32;      // 0x808080
 
 fn main() -> u8 { 0u8 }
 
-fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+fn put2(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   t[(i as usize)] = v;
   t
 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let tick = state[0];
   let threshold = state[1];
 
@@ -104,7 +104,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   // 任何点击都让帧计数加一 —— 柱状图跟着变，看得出界面是活的。
   if id == 6u32 {
     return put2(put2(state, 0u32, 0u32), 1u32, 50u32);
@@ -112,7 +112,7 @@ fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
   put2(state, 0u32, state[0] + 1u32)
 }
 
-fn on_value(state: [u32; 16], id: u32, v: u32) -> [u32; 16] {
+fn on_value(state: [u32; 64], id: u32, v: u32) -> [u32; 64] {
   if id == 20u32 { return put2(state, 1u32, v); };
   put2(state, 2u32, v)
 }

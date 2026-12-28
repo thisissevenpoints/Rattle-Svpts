@@ -9,7 +9,7 @@ selected entry, and here every press changes four cells — so whether the callb
 
 ## State
 
-`state` is `[u32; 16]`, and only the first four cells are used.
+`state` is `[u32; 64]`, and only the first four cells are used.
 
 | Cell | What it holds |
 |---|---|
@@ -79,7 +79,7 @@ path: the window looked right, because nobody presses `=` and then `*`.
 ## A known limit
 
 Subtraction wraps on u32: `3 - 5` is 4294967294. That is recorded, not a bug — signed results would
-need i32, and `state` is `[u32; 16]`.
+need i32, and `state` is `[u32; 64]`.
 
 The window's pixels cannot be captured either, for the same reason as `gallery` (a flip-model
 swapchain, which GDI cannot read).

@@ -36,7 +36,7 @@ CASES = [
 
 HARNESS = """
 fn main() {
-    let mut s = [0u32; 16];
+    let mut s = [0u32; 64];
     %s
     println!("{} {}", s[0], s[2]);
 }

@@ -33,14 +33,14 @@
 
 打开原生窗口而不是 exe。两条路。
 
-**控件流**（现在的主路）。程序写一个 `view(state: [u32; 16]) -> [u32; 16]`，用
+**控件流**（现在的主路）。程序写一个 `view(state: [u32; 64]) -> [u32; 64]`，用
 `ui::` 函数把控件推进流里，窗口按 kind 字节解析并画出来。`on_click(state, id)`
 收点击，`on_value(state, id, v)` 收滑块的值，两个都可选。`state` 固定 16 个
 `u32`。
 
     use ui::ui;
 
-    fn view(state: [u32; 16]) -> [u32; 16] {
+    fn view(state: [u32; 64]) -> [u32; 64] {
       ui::heading("你好");
       ui::button("点我", 1u32);
       state

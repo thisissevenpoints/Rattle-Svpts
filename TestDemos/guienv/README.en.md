@@ -47,7 +47,7 @@ suites that run:
 
 ## The state
 
-`state` is `[u32; 16]`, but only two words are used:
+`state` is `[u32; 64]`, but only two words are used:
 
 | Index | What |
 |---|---|

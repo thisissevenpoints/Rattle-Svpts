@@ -55,7 +55,7 @@ chariot 4, horse 4, elephant 2, advisor 2, general 1, cannon 24, soldier 5.
 
 ## Where the state lives
 
-`state` is `[u32; 16]`, 512 bits. The board uses the first 90 cells at 4 bits each:
+`state` is `[u32; 64]`, 2048 bits. The board uses the first 90 cells at 4 bits each:
 
 ```
 cell i = bits (i % 8) * 4 of state[i / 8]

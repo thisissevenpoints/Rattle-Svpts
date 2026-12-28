@@ -8,11 +8,11 @@ fn scale(k: u32) -> u32 {
   else { 16777216u32 }
 }
 
-fn get(s: [u32; 16], i: u32) -> u32 {
+fn get(s: [u32; 64], i: u32) -> u32 {
   (s[(i / 4u32) as usize] / scale(i % 4u32)) % 256u32
 }
 
-fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+fn put(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   let sc = scale(i % 4u32);
   let old = (t[(i / 4u32) as usize] / sc) % 256u32;
@@ -51,7 +51,7 @@ fn tr(lang: u32, what: u32) -> &str {
   }
 }
 
-fn counts(s: [u32; 16]) -> [u8; 34] {
+fn counts(s: [u32; 64]) -> [u8; 34] {
   [get(s, 0u32) as u8, get(s, 1u32) as u8, get(s, 2u32) as u8, get(s, 3u32) as u8, get(s, 4u32) as u8, get(s, 5u32) as u8, get(s, 6u32) as u8, get(s, 7u32) as u8, get(s, 8u32) as u8, get(s, 9u32) as u8, get(s, 10u32) as u8, get(s, 11u32) as u8, get(s, 12u32) as u8, get(s, 13u32) as u8, get(s, 14u32) as u8, get(s, 15u32) as u8, get(s, 16u32) as u8, get(s, 17u32) as u8, get(s, 18u32) as u8, get(s, 19u32) as u8, get(s, 20u32) as u8, get(s, 21u32) as u8, get(s, 22u32) as u8, get(s, 23u32) as u8, get(s, 24u32) as u8, get(s, 25u32) as u8, get(s, 26u32) as u8, get(s, 27u32) as u8, get(s, 28u32) as u8, get(s, 29u32) as u8, get(s, 30u32) as u8, get(s, 31u32) as u8, get(s, 32u32) as u8, get(s, 33u32) as u8]
 }
 
@@ -157,9 +157,9 @@ fn best_of(c: [u8; 34], k: u8) -> i32 {
   best
 }
 
-fn shanten_of(s: [u32; 16]) -> i32 { best_of(counts(s), 0u8) }
+fn shanten_of(s: [u32; 64]) -> i32 { best_of(counts(s), 0u8) }
 
-fn clear(s: [u32; 16]) -> [u32; 16] {
+fn clear(s: [u32; 64]) -> [u32; 64] {
   let mut t = s;
   let mut i = 0u32;
   while i < 34u32 {
@@ -169,7 +169,7 @@ fn clear(s: [u32; 16]) -> [u32; 16] {
   t
 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let lang = get(state, 34u32);
   ui::heading(tr(lang, 0u32));
   ui::text(tr(lang, 1u32));
@@ -187,7 +187,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   if id >= 1u32 && id <= 34u32 {
     put(state, id - 1u32, (get(state, id - 1u32) + 1u32) % 5u32)
   } else if id == 35u32 { clear(state) }

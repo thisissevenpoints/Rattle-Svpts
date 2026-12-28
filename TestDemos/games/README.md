@@ -58,7 +58,7 @@ cd rust-backend\selfhost\tools; python games.py
 
 ## 状态怎么放
 
-`state` 是 `[u32; 16]`，512 位。棋盘用前 90 格，每格 4 位：
+`state` 是 `[u32; 64]`，2048 位。棋盘用前 90 格，每格 4 位：
 
 ```
 第 i 格 = state[i / 8] 的第 (i % 8) * 4 位

@@ -11,7 +11,7 @@ use ui::ui;
 // 走法用 (from << 8) | to 编成一个 u32，装进一个 256 项的数组。
 
 // 棋盘：第 i 格在 state[i/8] 的第 (i%8)*4 位。
-fn get(s: [u32; 16], i: u32) -> u32 {
+fn get(s: [u32; 64], i: u32) -> u32 {
   (s[(i / 8u32) as usize] / scale(i % 8u32)) % 16u32
 }
 
@@ -26,7 +26,7 @@ fn scale(k: u32) -> u32 {
   else { 268435456u32 }
 }
 
-fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+fn put(s: [u32; 64], i: u32, v: u32) -> [u32; 64] {
   let mut t = s;
   let k = i % 8u32;
   let sc = scale(k);
@@ -37,9 +37,9 @@ fn put(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
 }
 
 // 选中的格子，0 表示没选。存在 s[12] 里，因为 90 格装不进 4 位。
-fn sel_of(s: [u32; 16]) -> u32 { s[(12 as usize)] }
+fn sel_of(s: [u32; 64]) -> u32 { s[(12 as usize)] }
 
-fn set_sel(s: [u32; 16], v: u32) -> [u32; 16] {
+fn set_sel(s: [u32; 64], v: u32) -> [u32; 64] {
   let mut t = s;
   t[(12 as usize)] = v;
   t
@@ -94,13 +94,13 @@ fn add(out: &mut [u32; 256], n: usize, from: u32, to: u32) -> usize {
   }
 }
 
-fn push_if(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, to: u32) -> usize {
+fn push_if(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, to: u32) -> usize {
   let t = get(s, to);
   if friendly(get(s, from), t) { n } else { add(out, n, from, to) }
 }
 
 // 将帅：九宫内一步直走。
-fn gen_general(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_general(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let mut m = n;
   let c = col(i);
   let r = row(i);
@@ -112,7 +112,7 @@ fn gen_general(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   m
 }
 
-fn step(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool) -> usize {
+fn step(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, c: u32, r: u32, red: bool) -> usize {
   if inside(c, r) && in_palace(c, r, red) {
     push_if(out, n, s, from, at(c, r))
   } else {
@@ -121,7 +121,7 @@ fn step(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32,
 }
 
 // 士：九宫内一步斜走。
-fn gen_advisor(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_advisor(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let mut m = n;
   let c = col(i);
   let r = row(i);
@@ -132,7 +132,7 @@ fn gen_advisor(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   diag(out, m, s, i, c, r, red, 9u32, 9u32)
 }
 
-fn diag(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+fn diag(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
   let nc = c + dc;
   let nr = r + dr;
   if dc == 9u32 { return diag_neg(out, n, s, from, c, r, red, 1u32, dr); }
@@ -144,7 +144,7 @@ fn diag(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32,
   }
 }
 
-fn diag_neg(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+fn diag_neg(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
   if c < dc || r < dr { n }
   else if inside(c - dc, r - dr) && in_palace(c - dc, r - dr, red) {
     push_if(out, n, s, from, at(c - dc, r - dr))
@@ -154,7 +154,7 @@ fn diag_neg(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: 
 }
 
 // 象：田字，塞象眼，不过河。
-fn gen_elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_elephant(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let c = col(i);
   let r = row(i);
   let red = is_red(get(s, i));
@@ -165,7 +165,7 @@ fn gen_elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   elephant(out, m, s, i, c, r, red, 7u32, 7u32)
 }
 
-fn elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
+fn elephant(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, c: u32, r: u32, red: bool, dc: u32, dr: u32) -> usize {
   let nc = if dc == 7u32 { if c < 2u32 { 99u32 } else { c - 2u32 } } else { c + 2u32 };
   let nr = if dr == 7u32 { if r < 2u32 { 99u32 } else { r - 2u32 } } else { r + 2u32 };
   let ec = if dc == 7u32 { if c < 1u32 { 99u32 } else { c - 1u32 } } else { c + 1u32 };
@@ -178,7 +178,7 @@ fn elephant(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: 
 }
 
 // 马：日字，别马腿。
-fn gen_horse(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_horse(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let c = col(i);
   let r = row(i);
   let mut m = n;
@@ -192,7 +192,7 @@ fn gen_horse(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   horse(out, m, s, i, c, r, 7u32, 8u32, 8u32, 9u32)
 }
 
-fn horse(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, c: u32, r: u32, dc: u32, dr: u32, lc: u32, lr: u32) -> usize {
+fn horse(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, c: u32, r: u32, dc: u32, dr: u32, lc: u32, lr: u32) -> usize {
   let nc = shift(c, dc, 9u32);
   let nr = shift(r, dr, 10u32);
   let xc = shift(c, lc, 9u32);
@@ -212,7 +212,7 @@ fn shift(v: u32, d: u32, limit: u32) -> u32 {
 }
 
 // 车：四个方向直走，遇到子就停。
-fn gen_chariot(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_chariot(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let mut m = slide(out, n, s, i, 0u32, 1u32);
   m = slide(out, m, s, i, 0u32, 8u32);
   m = slide(out, m, s, i, 1u32, 0u32);
@@ -220,7 +220,7 @@ fn gen_chariot(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
 }
 
 // 炮：不吃子时同车，吃子时要隔一个。
-fn gen_cannon(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_cannon(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let c = col(i);
   let r = row(i);
   let mut m = n;
@@ -230,7 +230,7 @@ fn gen_cannon(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   jump(out, m, s, i, c, r, 8u32, 0u32)
 }
 
-fn slide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+fn slide(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32, dc: u32, dr: u32) -> usize {
   let mut m = n;
   let mut c = col(i);
   let mut r = row(i);
@@ -255,7 +255,7 @@ fn slide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32)
   m
 }
 
-fn jump(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, c0: u32, r0: u32, dc: u32, dr: u32) -> usize {
+fn jump(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32, c0: u32, r0: u32, dc: u32, dr: u32) -> usize {
   let mut m = n;
   let mut c = c0;
   let mut r = r0;
@@ -286,7 +286,7 @@ fn jump(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, c0: u32, r0: u32, 
 }
 
 // 兵：向前一步，过河后可以横走。
-fn gen_soldier(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_soldier(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let c = col(i);
   let r = row(i);
   let red = is_red(get(s, i));
@@ -303,7 +303,7 @@ fn gen_soldier(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   m
 }
 
-fn gen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn gen_piece(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let p = get(s, i);
   let k = if p > 7u32 { p - 7u32 } else { p };
   if k == 1u32 { gen_general(out, n, s, i) }
@@ -316,7 +316,7 @@ fn gen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
 }
 
 // 一方所有走法。
-fn gen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
+fn gen_all(s: [u32; 64], turn: u32, out: &mut [u32; 256]) -> usize {
   if get(s, 91u32) == 1u32 { return cgen_all(s, turn, out); }
   let mut n = 0usize;
   let mut i = 0u32;
@@ -330,7 +330,7 @@ fn gen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
   n
 }
 
-fn apply(s: [u32; 16], mv: u32) -> [u32; 16] {
+fn apply(s: [u32; 64], mv: u32) -> [u32; 64] {
   let from = mv / 256u32;
   let to = mv % 256u32;
   let p = get(s, from);
@@ -339,7 +339,7 @@ fn apply(s: [u32; 16], mv: u32) -> [u32; 16] {
 }
 
 // 将帅不能照面：同一列中间无子。
-fn facing(s: [u32; 16]) -> bool {
+fn facing(s: [u32; 64]) -> bool {
   let mut rg = 99u32;
   let mut bg = 99u32;
   let mut i = 0u32;
@@ -366,7 +366,7 @@ fn facing(s: [u32; 16]) -> bool {
 }
 
 // 被将军：对方有任何一步能吃到将。
-fn in_check(s: [u32; 16], turn: u32) -> bool {
+fn in_check(s: [u32; 64], turn: u32) -> bool {
   if get(s, 91u32) == 1u32 { return cin_check(s, turn); }
   let other = 1u32 - turn;
   let mut moves = [0u32; 256];
@@ -382,12 +382,12 @@ fn in_check(s: [u32; 16], turn: u32) -> bool {
   if facing(s) { true } else { hit == 1u8 }
 }
 
-fn legal(s: [u32; 16], turn: u32, mv: u32) -> bool {
+fn legal(s: [u32; 64], turn: u32, mv: u32) -> bool {
   let after = apply(s, mv);
   in_check(after, turn) == false
 }
 
-fn count_legal(s: [u32; 16], turn: u32) -> usize {
+fn count_legal(s: [u32; 64], turn: u32) -> usize {
   if get(s, 91u32) == 1u32 { return ccount_legal(s, turn); }
   let mut moves = [0u32; 256];
   let n = gen_all(s, turn, &mut moves);
@@ -412,7 +412,7 @@ fn worth(p: u32) -> i32 {
   else { 100i32 }
 }
 
-fn eval(s: [u32; 16]) -> i32 {
+fn eval(s: [u32; 64]) -> i32 {
   if get(s, 91u32) == 1u32 { return ceval(s); }
   let mut total = 0i32;
   let mut i = 0u32;
@@ -426,7 +426,7 @@ fn eval(s: [u32; 16]) -> i32 {
 }
 
 // 极小化极大，带一点剪枝。depth 0 时看子力。
-fn search(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
+fn search(s: [u32; 64], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
   if get(s, 91u32) == 1u32 { return csearch(s, turn, depth, alpha0, beta0); }
   if depth == 0u32 { return eval(s); }
   // Rust will not let a parameter be assigned, so the window is copied.
@@ -461,7 +461,7 @@ fn search(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
 }
 
 // 电脑的应手。返回 0 表示没有合法走法。
-fn best_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
+fn best_move(s: [u32; 64], turn: u32, depth: u32) -> u32 {
   if get(s, 91u32) == 1u32 { return cbest_move(s, turn, depth); }
   let mut moves = [0u32; 256];
   let n = gen_all(s, turn, &mut moves);
@@ -487,14 +487,14 @@ fn best_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
 // 初始局面。
 // 窗口打开时摆中国象棋。shell 在第一次画之前调这个；没有 `start` 的程序
 // 就从全 0 开始。
-fn start() -> [u32; 16] {
+fn start() -> [u32; 64] {
   start_kind(0u32)
 }
 
 // 摆一种棋的初始局面：0 中国象棋，1 国际象棋。`games.py` 两种都摆。
-fn start_kind(game: u32) -> [u32; 16] {
+fn start_kind(game: u32) -> [u32; 64] {
   if game == 1u32 { return cstart(); }
-  let mut s = [0u32; 16];
+  let mut s = [0u32; 64];
   // 黑方
   s = put(s, 0u32, 12u32);
   s = put(s, 1u32, 11u32);
@@ -586,12 +586,12 @@ fn cadd(out: &mut [u32; 256], n: usize, from: u32, to: u32) -> usize {
   }
 }
 
-fn cpush(out: &mut [u32; 256], n: usize, s: [u32; 16], from: u32, to: u32) -> usize {
+fn cpush(out: &mut [u32; 256], n: usize, s: [u32; 64], from: u32, to: u32) -> usize {
   if cfriendly(get(s, from), get(s, to)) { n } else { cadd(out, n, from, to) }
 }
 
 // 直走或斜走，遇到子就停。8 表示减一。
-fn cslide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+fn cslide(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32, dc: u32, dr: u32) -> usize {
   let mut m = n;
   let mut c = ccol(i);
   let mut r = crow(i);
@@ -616,14 +616,14 @@ fn cslide(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32
   m
 }
 
-fn cjump(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32, dc: u32, dr: u32) -> usize {
+fn cjump(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32, dc: u32, dr: u32) -> usize {
   let c = shift(ccol(i), dc, 8u32);
   let r = shift(crow(i), dr, 8u32);
   if c > 7u32 || r > 7u32 { n }
   else { cpush(out, n, s, i, cat(c, r)) }
 }
 
-fn cgen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
+fn cgen_piece(out: &mut [u32; 256], n: usize, s: [u32; 64], i: u32) -> usize {
   let p = get(s, i);
   let k = if p > 7u32 { p - 7u32 } else { p };
   let white = cwhite(p);
@@ -690,7 +690,7 @@ fn cgen_piece(out: &mut [u32; 256], n: usize, s: [u32; 16], i: u32) -> usize {
   }
 }
 
-fn cgen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
+fn cgen_all(s: [u32; 64], turn: u32, out: &mut [u32; 256]) -> usize {
   let mut n = 0usize;
   let mut i = 0u32;
   while i < 64u32 {
@@ -702,7 +702,7 @@ fn cgen_all(s: [u32; 16], turn: u32, out: &mut [u32; 256]) -> usize {
   n
 }
 
-fn cking(s: [u32; 16], turn: u32) -> u32 {
+fn cking(s: [u32; 64], turn: u32) -> u32 {
   let want = if turn == 0u32 { 1u32 } else { 8u32 };
   let mut i = 0u32;
   let mut found = 99u32;
@@ -713,7 +713,7 @@ fn cking(s: [u32; 16], turn: u32) -> u32 {
   found
 }
 
-fn cin_check(s: [u32; 16], turn: u32) -> bool {
+fn cin_check(s: [u32; 64], turn: u32) -> bool {
   let k = cking(s, turn);
   if k == 99u32 { true }
   else {
@@ -730,11 +730,11 @@ fn cin_check(s: [u32; 16], turn: u32) -> bool {
   }
 }
 
-fn clegal(s: [u32; 16], turn: u32, mv: u32) -> bool {
+fn clegal(s: [u32; 64], turn: u32, mv: u32) -> bool {
   cin_check(apply(s, mv), turn) == false
 }
 
-fn ccount_legal(s: [u32; 16], turn: u32) -> usize {
+fn ccount_legal(s: [u32; 64], turn: u32) -> usize {
   let mut moves = [0u32; 256];
   let n = cgen_all(s, turn, &mut moves);
   let mut k = 0usize;
@@ -756,7 +756,7 @@ fn cworth(p: u32) -> i32 {
   else { 100i32 }
 }
 
-fn ceval(s: [u32; 16]) -> i32 {
+fn ceval(s: [u32; 64]) -> i32 {
   let mut total = 0i32;
   let mut i = 0u32;
   while i < 64u32 {
@@ -768,7 +768,7 @@ fn ceval(s: [u32; 16]) -> i32 {
   total
 }
 
-fn csearch(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
+fn csearch(s: [u32; 64], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 {
   if depth == 0u32 { return ceval(s); }
   let mut alpha = alpha0;
   let mut beta = beta0;
@@ -799,7 +799,7 @@ fn csearch(s: [u32; 16], turn: u32, depth: u32, alpha0: i32, beta0: i32) -> i32 
   best
 }
 
-fn cbest_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
+fn cbest_move(s: [u32; 64], turn: u32, depth: u32) -> u32 {
   let mut moves = [0u32; 256];
   let n = cgen_all(s, turn, &mut moves);
   let mut best = 0u32;
@@ -821,8 +821,8 @@ fn cbest_move(s: [u32; 16], turn: u32, depth: u32) -> u32 {
   best
 }
 
-fn cstart() -> [u32; 16] {
-  let mut s = [0u32; 16];
+fn cstart() -> [u32; 64] {
+  let mut s = [0u32; 64];
   s = put(s, 0u32, 10u32);
   s = put(s, 1u32, 12u32);
   s = put(s, 2u32, 11u32);
@@ -876,7 +876,7 @@ fn main() -> u8 { 0u8 }
 //
 // 走法表在这里重算：`view` 是纯函数，拿到 `state` 只能自己算。玩家总是先手
 // （红方 / 白方），所以 `turn` 恒为 0；电脑走 1，它应完手 `view` 就重画。
-fn targets(state: [u32; 16], sel: u32) -> [u32; 90] {
+fn targets(state: [u32; 64], sel: u32) -> [u32; 90] {
   let mut mark = [0u32; 90];
   if sel == 0u32 { return mark; };
   let from = sel - 1u32;
@@ -893,7 +893,7 @@ fn targets(state: [u32; 16], sel: u32) -> [u32; 90] {
   mark
 }
 
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let sel = sel_of(state);
   let mark = targets(state, sel);
   if get(state, 91u32) == 1u32 {
@@ -936,7 +936,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   state
 }
 
-fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+fn on_click(state: [u32; 64], id: u32) -> [u32; 64] {
   if get(state, 92u32) == 1u32 { return state; }
   let cell = id - 1u32;
   let sel = sel_of(state);

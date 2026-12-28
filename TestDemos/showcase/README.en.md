@@ -45,7 +45,7 @@ back. Every interaction goes through `on_click` / `on_value` / `on_key` / `on_mo
 `on_drag`, which change `state`, and then the shell redraws.
 
 ```rattle
-fn view(state: [u32; 16]) -> [u32; 16] {
+fn view(state: [u32; 64]) -> [u32; 64] {
   let tick = state[0];
 
   ui::rich("标题", 1u32, 6737151u32);      // bold + colour
@@ -64,8 +64,9 @@ fn view(state: [u32; 16]) -> [u32; 16] {
 
 ## Notes
 
-- **`state` is 16 `u32`s** (64 bytes). A real program's state does not fit; this is the
-  hardest limit today.
+- **`state` is 64 `u32`s** (256 bytes). Enough for a program whose state fits on one
+  screen; a state as large as a document still does not, and then the answer is for the
+  program to allocate and keep a handle in `state`.
 - **There are no "components".** To reuse a piece of interface, write a function that
   takes `state` and returns `state`.
 - The rendered picture (`render.py`) is an **approximation**: a vertical page cannot lay
