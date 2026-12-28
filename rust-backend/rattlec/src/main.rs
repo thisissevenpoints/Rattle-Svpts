@@ -171,6 +171,56 @@ unsafe fn rattle_loaded_byte(i: usize) -> u8 {
     match &LOADED { Some(b) => if i < b.len() { b[i] } else { 0 }, None => 0 }
 }
 
+// Read a module of the file named by argument 1 and append it to the loaded
+// bytes, so that loaded_byte sees it and every token offset stays relative to
+// one buffer. at and len are the module's name inside those bytes.
+//
+// Rattle's mod steps; names a sibling file, steps.rt (or steps/mod.rt), and the
+// directory is the one the program was loaded from -- the argument, not the
+// working directory this compiler happens to be in.
+//
+// Appending rather than keeping a second buffer is what makes a module cheap: no
+// second set of offsets, and no change to how a byte is found. A newline goes in
+// front so the two files cannot join into one token.
+//
+// Returns 1 when a file was added and 0 when it was not found.
+unsafe fn rattle_loaded_module(at: u32, len: u32) -> u32 {
+    let (name, main) = {
+        let bytes = match &LOADED { Some(b) => b, None => return 0 };
+        let from = at as usize;
+        let to = from + len as usize;
+        if to > bytes.len() { return 0; }
+        let name = match std::str::from_utf8(&bytes[from..to]) { Ok(s) => s.to_string(), Err(_) => return 0 };
+        let p = arg_at(1);
+        let mut plen = 0usize;
+        while *p.add(plen) != 0 { plen += 1; }
+        let main = match std::str::from_utf8(std::slice::from_raw_parts(p, plen)) {
+            Ok(s) => s.to_string(),
+            Err(_) => return 0,
+        };
+        (name, main)
+    };
+    // The last separator, written as byte values so this file stays ASCII: 0x2f is
+    // a slash and 0x5c is a backslash.
+    let mut cut = 0usize;
+    for (at, c) in main.bytes().enumerate() {
+        if c == 0x2f || c == 0x5c { cut = at + 1; }
+    }
+    let dir = &main[..cut];
+    let beside = format!("{dir}{name}.rt");
+    let nested = format!("{dir}{name}/mod.rt");
+    for path in [beside, nested] {
+        if let Ok(found) = std::fs::read(&path) {
+            if let Some(b) = &mut LOADED {
+                b.push(0x0a);
+                b.extend_from_slice(&found);
+            }
+            return 1;
+        }
+    }
+    0
+}
+
 unsafe fn rattle_args() -> *mut u8 {
     // Grown to whatever the arguments are, like `rattle_arg_byte` below. It used
     // to be a fixed 4096 bytes, silently cut short past that.
@@ -2108,13 +2158,13 @@ fn nf_memory() -> String {
     // The memory is a ceiling on antt's own accounting, not a reservation: a program that
     // needs less never takes more, so the number costs nothing until a program reaches it.
     //
-    // It is 8 GiB because that is what this compiler's own source needs. At 7 GiB it stopped
-    // with antt's ResourceLimit; at 8 it completes. The ceiling used to have to be higher
+    // It is 12 GiB because that is what this compiler's own source needs: at 8 GiB it
+    // stops with antt's ResourceLimit. The ceiling used to have to be higher
     // than the program needed, because antt-appendvec widened its writable frontier in 64 MB
     // steps and mprotect charged for the whole step: the same compiler.rt needed over 12 GiB
     // on a machine with no page file. That is fixed in antt-platform, and this number comes
     // down with it.
-    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "8GiB".to_string())
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "12GiB".to_string())
 }
 
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
