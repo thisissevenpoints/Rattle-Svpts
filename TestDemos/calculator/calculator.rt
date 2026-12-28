@@ -18,6 +18,22 @@ use ui::ui;
 const ZERO: u32 = 0u32;
 const ONE: u32 = 1u32;
 
+// 键盘：数字和运算符直接打字，走和点击同一条状态机。
+//
+// 键的编码由壳定：可打印键是它的 ASCII，其余从 0x100 起（回车、Esc 那一批）。
+// 数字 '0'..'9' 是 48..57，减 38 就是 `on_click` 的 id 10..19。
+fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
+  if key >= 48u32 && key <= 57u32 {
+    return on_click(state, key - 38u32);
+  };
+  if key == 43u32 { return on_click(state, 20u32); };   // '+'
+  if key == 45u32 { return on_click(state, 21u32); };   // '-'
+  if key == 42u32 { return on_click(state, 22u32); };   // '*'
+  if key == 0x100u32 { return on_click(state, 23u32); }; // 回车 = '='
+  if key == 0x101u32 { return on_click(state, 24u32); }; // Esc = 'C'
+  state
+}
+
 fn main() -> u8 { 0u8 }
 
 // 显示什么：正在输入就显示输入，否则显示累加器。

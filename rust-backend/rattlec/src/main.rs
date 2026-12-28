@@ -729,6 +729,7 @@ pub fn window(input: &Path) -> Result<String, String> {
     let names = names.trim().trim_matches('"').replace("\\n", "\n");
     let view_id = find_function(&names, "view");
     let click_id = find_function(&names, "on_click");
+    let key_id = find_function(&names, "on_key");
     let label_id = find_function(&names, "label");
     let on_run_id = find_function(&names, "on_run");
 
@@ -794,6 +795,19 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
 
+    // Keys are optional like the other callbacks: without `on_key` the shell does
+    // not even look at the event queue, so a program that never reads them pays
+    // nothing.
+    let on_key = key_id.is_some();
+    let keyed = match (view_id, key_id) {
+        (Some(_), Some(at)) => format!(
+            "        if let Some(k) = keyed {{
+            self.state = unsafe {{ program::f{at:020}(self.state, k) }}; self.built = false;
+        }}"
+        ),
+        _ => String::new(),
+    };
+
     let shell = SHELL
         .replace("__VIEW__", &format!("{view:020}"))
         .replace("__CLICK__", &click)
@@ -802,6 +816,8 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__LABEL__", &label)
         .replace("__RUN__", &run)
         .replace("__INIT__", &init)
+        .replace("if on_key {", &format!("if {} {{", on_key))
+        .replace("__KEYED__", &keyed)
         .replace("__TITLE__", &title)
         .replace("__WORDS__", "16");
 
@@ -824,6 +840,69 @@ fn decode(word: u32) -> String {
     let bytes = word.to_be_bytes();
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(4);
     String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+/// The number a key is reported as, and what `on_key` receives.
+///
+/// Printable keys are their ASCII, so a program can compare against `b'q' as u32`.
+/// The rest start at 0x100 in the order listed here; anything this build has no
+/// name for is not reported at all.
+#[allow(dead_code)]
+fn key_code(k: egui::Key) -> Option<u32> {
+    use egui::Key::*;
+    Some(match k {
+        A => b'a' as u32,
+        B => b'b' as u32,
+        C => b'c' as u32,
+        D => b'd' as u32,
+        E => b'e' as u32,
+        F => b'f' as u32,
+        G => b'g' as u32,
+        H => b'h' as u32,
+        I => b'i' as u32,
+        J => b'j' as u32,
+        K => b'k' as u32,
+        L => b'l' as u32,
+        M => b'm' as u32,
+        N => b'n' as u32,
+        O => b'o' as u32,
+        P => b'p' as u32,
+        Q => b'q' as u32,
+        R => b'r' as u32,
+        S => b's' as u32,
+        T => b't' as u32,
+        U => b'u' as u32,
+        V => b'v' as u32,
+        W => b'w' as u32,
+        X => b'x' as u32,
+        Y => b'y' as u32,
+        Z => b'z' as u32,
+        Num0 => b'0' as u32,
+        Num1 => b'1' as u32,
+        Num2 => b'2' as u32,
+        Num3 => b'3' as u32,
+        Num4 => b'4' as u32,
+        Num5 => b'5' as u32,
+        Num6 => b'6' as u32,
+        Num7 => b'7' as u32,
+        Num8 => b'8' as u32,
+        Num9 => b'9' as u32,
+        Space => b' ' as u32,
+        Enter => 0x100,
+        Escape => 0x101,
+        Tab => 0x102,
+        Backspace => 0x103,
+        ArrowLeft => 0x104,
+        ArrowRight => 0x105,
+        ArrowUp => 0x106,
+        ArrowDown => 0x107,
+        Delete => 0x108,
+        Home => 0x109,
+        End => 0x10a,
+        PageUp => 0x10b,
+        PageDown => 0x10c,
+        _ => return None,
+    })
 }
 
 #[derive(Clone)]
@@ -1103,6 +1182,21 @@ impl eframe::App for Shell {
             ctx.set_visuals(egui::Visuals::dark());
             add_cjk_font(ctx);
         }
+        // The first key pressed this frame that has a number, when the program wants
+        // keys. One per frame: a program that wants two asks for them in two frames.
+        let mut keyed: Option<u32> = None;
+        if on_key {
+            ctx.input(|i| {
+                for e in &i.events {
+                    if let egui::Event::Key { key: k, pressed: true, .. } = e {
+                        if let Some(code) = key_code(*k) {
+                            keyed = Some(code);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
         if __VIEW__ == 0 {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Rattle window");
@@ -1208,6 +1302,7 @@ __RUN__
         if let Some((id, v)) = moved {
             __SLIDE_APPLY__
         }
+__KEYED__
     }
 }
 
