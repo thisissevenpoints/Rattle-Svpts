@@ -1641,7 +1641,62 @@ Nothing in the first dozen is a tokenizer question any more:
 These need **semantics**, not another handful of tokens — which is what "no type
 or name resolution" actually meant.
 
-## 31. Unresolved
+## 31. Another layer of the corpus: literals and contract clauses
+
+### Where it started
+
+After section 30 took 138 to 382, the rest needed classifying rather than reading
+the first dozen. `tools/classify.py` buckets every file by the first failure.
+
+The three biggest buckets were all literals:
+
+| Count | Symptom | Cause |
+|---|---|---|
+| 17 | expected at least one digit in exponent | the exponent was only looked for after a decimal point, so 1e-46 became 1e - 46 |
+| 11 | character literal may only contain one codepoint | char_len only knew single-byte characters |
+| 10 | out of range hex escape | b"ab\xff" split into b and the string, so \xff landed in a plain string |
+
+### What was wrong
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| 1e-46 | the exponent was only looked for after a fraction | num_end looks for e and a sign after an integer |
+| byte <<= small | <<= split into << and = | punct_len grew <<= and >>=, three bytes each |
+| a non-ASCII character literal | char_len handled single bytes only | wide_len measures one codepoint |
+| b"ab\xff" | b and the string came apart | the b prefix is handled in one place: b'0' b"ab" r"a" r#"a"# br"a" |
+| the # of r#"a"# | raw strings were not recognised | raw_len: r, any number of #, a quote, the same # again |
+
+### Contract clauses are dropped whole
+
+Rattle keeps its specifications in the same file as the code:
+
+    requires { depth < N }
+    ensures { result.whole ≡ whole }
+    ghost Value = { K };
+    panics_only_if { AnttMayPanic };
+
+None of it has a Rust spelling. Left in, rustc reports an unknown start of token,
+**which looks like a tokenizer fault and is not**: a whole clause should be gone.
+
+So four keywords are recognised, each skipped past its braces to the first {,
+and then past the , or ; that closed it where one did.
+
+**A trap**: `tok_is` insists the token be exactly n bytes, and `ensures` is
+seven, `requires` eight, `panics_only_if` fourteen. Comparing with n=5 never
+matched — `ghost` worked at first and the others did not, because `ghost` is
+exactly five. `head_is` was added: it compares the first n bytes and leaves the
+length to the caller.
+
+A side effect: the arity false alarms on calls inside `ensures` went away with
+them, because the call was inside the clause being dropped.
+
+### Not solved
+
+Of what is left, the first buckets are `portable_simd` (nightly), `mod steps;`
+(cross-file), `cannot find type Builder` (a Rattle crate), `#[partial]` (a
+Rattle attribute), subscript notation, and `λ` (Rattle's lambda).
+
+## 32. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

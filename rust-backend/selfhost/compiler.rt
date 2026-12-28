@@ -205,6 +205,52 @@ fn word_end(base: usize, i: usize) -> usize {
 // The length of a character literal that starts at `i`, which points at the
 // opening quote. `'a'` and `'\n'` are one token; `'a` in `<'a>` is a lifetime,
 // and is not.
+// The length of a raw string starting at `i`, which points at the `r`. It is
+// `r`, any number of `#`, a `"`, the text, a `"` and those same `#`. Written as
+// a name and a string before this existed, `r#"a"#` became `r # "a" #` and rustc
+// found a `#` where an operator belonged.
+fn raw_len(base: usize, i: usize) -> usize {
+  let mut j = i + 1usize;
+  let mut hashes = 0usize;
+  let mut go = 1u8;
+  while go == 1u8 {
+    if src(base, j) == 35u8 {
+      hashes = hashes + 1usize;
+      j = j + 1usize;
+    } else {
+      go = 0u8;
+    };
+  };
+  let mut out = 0usize;
+  if src(base, j) == 34u8 {
+    j = j + 1usize;
+    let mut done = 0u8;
+    while done == 0u8 && src(base, j) != 0u8 {
+      if src(base, j) == 34u8 {
+        let mut k = 0usize;
+        let mut closes = 1u8;
+        while k < hashes && closes == 1u8 {
+          if src(base, j + 1usize + k) == 35u8 {
+            k = k + 1usize;
+          } else {
+            closes = 0u8;
+          };
+        };
+        if closes == 1u8 {
+          j = j + 1usize + hashes;
+          done = 1u8;
+          out = j - i;
+        } else {
+          j = j + 1usize;
+        };
+      } else {
+        j = j + 1usize;
+      };
+    };
+  };
+  out
+}
+
 fn char_len(base: usize, i: usize) -> usize {
   let first = src(base, i + 1usize);
   if first == 92u8 {
@@ -226,10 +272,15 @@ fn char_len(base: usize, i: usize) -> usize {
       };
     };
     j - i
-  } else if src(base, i + 2usize) == 39u8 {
-    3usize
   } else {
-    0usize
+    // One codepoint, and a codepoint is one byte, two, three or four. `'é'` is
+    // four bytes as a literal, and reading it as three left a stray byte behind.
+    let w = wide_len(src(base, i + 1usize));
+    if src(base, i + 1usize + w) == 39u8 {
+      w + 2usize
+    } else {
+      0usize
+    }
   }
 }
 
@@ -291,6 +342,19 @@ fn num_end(base: usize, i: usize) -> usize {
       };
     };
   };
+  // An exponent after an integer: `1e-46`. `word_end` has already taken the
+  // `e` with the digits, so what is left is the sign -- and the exponent used
+  // to be looked for only after a decimal point, which made `1e-46` arrive as
+  // `1e - 46` and rustc report `expected at least one digit in exponent`.
+  if (src(base, j) == 43u8 || src(base, j) == 45u8)
+    && j > i
+    && (src(base, j - 1usize) == 101u8 || src(base, j - 1usize) == 69u8)
+    && is_digit(src(base, j + 1usize)) {
+    j = j + 1usize;
+    while is_digit(src(base, j)) {
+      j = j + 1usize;
+    };
+  };
   // The type suffix belongs to the number too: `1.5f64` is one token, and
   // `1.5 f64` is not a number at all.
   word_end(base, j)
@@ -317,6 +381,12 @@ fn punct_len(base: usize, i: usize) -> usize {
     2usize
   } else if a == 58u8 && b == 58u8 {
     2usize
+  } else if a == 60u8 && b == 60u8 && src(base, i + 2usize) == 61u8 {
+    // `<<=` and `>>=`, three bytes each. Tested before the two-byte shifts:
+    // split in two, `byte <<= small` arrived as `byte << = small`.
+    3usize
+  } else if a == 62u8 && b == 62u8 && src(base, i + 2usize) == 61u8 {
+    3usize
   } else if a == 60u8 && b == 60u8 {
     // A shift left. Two `<` would each open an angle bracket that never closes,
     // and the argument list would never end.
@@ -371,16 +441,33 @@ fn tokenize(base: usize, kind: &mut [u8; TOKENS], start: &mut [u32; TOKENS], len
     } else if c == 47u8 && src(base, i + 1usize) == 47u8 {
       i = after_line(base, i);
     } else if is_alpha(c) {
-      // `b'0'` is a byte literal: the `b` and the quotes are one token. Read as
-      // a name it became `b` and `'0'` separately, and rustc found a character
-      // literal where a block belonged.
-      if c == 98u8 && src(base, i + 1usize) == 39u8 {
-        let l = char_len(base, i + 1usize);
+      // `b'0'` and `b"ab"` are byte literals: the `b` and the quotes are one
+      // token. Read as a name, `b` and the literal came apart, and `b "abÿ"`
+      // is a byte string next to a string -- so the `ÿ` was read as a string
+      // escape, where rustc only allows up to 0x7f, and the file was refused for
+      // an out of range hex escape in a program that had none.
+      let mut pre = 0usize;
+      let mut quoted = 0usize;
+      if c == 98u8 {
+        pre = 1usize;
+        if src(base, i + 1usize) == 39u8 {
+          quoted = char_len(base, i + 1usize);
+        } else if src(base, i + 1usize) == 34u8 {
+          quoted = string_len(base, i + 1usize);
+        } else if src(base, i + 1usize) == 114u8 {
+          quoted = raw_len(base, i + 1usize);
+          pre = 2usize;
+        };
+      } else if c == 114u8 {
+        quoted = raw_len(base, i);
+        pre = 1usize;
+      };
+      if quoted > 0usize {
         kind[n] = 1u8;
         start[n] = (i as u32);
-        len[n] = ((l + 1usize) as u32);
+        len[n] = ((quoted + pre) as u32);
         n = n + 1usize;
-        i = i + l + 1usize;
+        i = i + quoted + pre;
       } else {
         let j = word_end(base, i);
         kind[n] = 0u8;
@@ -961,6 +1048,105 @@ fn lit_rattle() {
   put(95u8);
 }
 
+// The first `n` bytes of the token at `i`. `tok_is` insists the whole token is
+// n bytes long, and a clause keyword is not: `ensures` is seven, `requires`
+// eight and `panics_only_if` fourteen. A keyword is told from a name that
+// merely begins the same by its length, which the caller checks.
+fn head_is(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize, a: u8, b: u8, c: u8, d: u8, e: u8, n: usize) -> bool {
+  let at = start[i] as usize;
+  if (len[i] as usize) < n {
+    false
+  } else {
+    let x = src(base, at);
+    if n == 1usize {
+      x == a
+    } else if n == 2usize {
+      x == a && src(base, at + 1usize) == b
+    } else if n == 3usize {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c
+    } else if n == 4usize {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c && src(base, at + 3usize) == d
+    } else {
+      x == a && src(base, at + 1usize) == b && src(base, at + 2usize) == c
+        && src(base, at + 3usize) == d && src(base, at + 4usize) == e
+    }
+  }
+}
+
+// True when the token at `i` begins a contract clause. Rattle keeps its
+// specifications in the same file as the code:
+//
+//     requires { depth < N }
+//     ensures { result.whole ≡ whole }
+//     ghost Value = { K };
+//     panics_only_if { AnttMayPanic };
+//
+// None of it has a Rust spelling, and handing it over made rustc report a token
+// it does not know -- `≡` in an `ensures`, `⊥` in a `panics_only_if`. So a
+// clause is skipped whole, braces and all, and Rust sees only the code.
+//
+// `tok_is` compares at most five bytes, and `ensures` and `requires` are longer,
+// so the length is checked as well and only the first five bytes are compared.
+fn is_contract(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
+  let at = start[i] as usize;
+  // `ensures`: ensur...s
+  (len[i] == 7u32 && head_is(base, start, len, i, 101u8, 110u8, 115u8, 117u8, 114u8, 5usize)
+    && src(base, at + 6usize) == 115u8)
+    // `requires`: requi...s
+    || (len[i] == 8u32 && head_is(base, start, len, i, 114u8, 101u8, 113u8, 117u8, 105u8, 5usize)
+      && src(base, at + 7usize) == 115u8)
+    // `ghost`, five bytes and tok_is is enough for it
+    || tok_is(base, start, len, i, 103u8, 104u8, 111u8, 115u8, 116u8, 5usize)
+    // `panics_only_if`: panic...f
+    || (len[i] == 14u32 && head_is(base, start, len, i, 112u8, 97u8, 110u8, 105u8, 99u8, 5usize)
+      && src(base, at + 13usize) == 102u8)
+}
+
+// The token after the clause whose keyword is at `i`: past its braces, and past
+// the `,` or `;` that closed it where one did.
+fn skip_contract(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, i: usize) -> usize {
+  // To the first `{`, within a few tokens. A clause of another shape is left
+  // alone rather than swallowed: `ghost` is always `ghost Name = { ... }`, but a
+  // keyword used as a name is not a clause.
+  let mut at = i + 1usize;
+  let mut open = 0usize;
+  let mut guard = 0usize;
+  while at < n && open == 0usize && guard < 12usize {
+    if tok_is(base, start, len, at, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      open = at;
+    };
+    at = at + 1usize;
+    guard = guard + 1usize;
+  };
+  if open == 0usize {
+    i + 1usize
+  } else {
+    let mut depth = 0usize;
+    let mut done = 0u8;
+    while at < n && done == 0u8 {
+      if tok_is(base, start, len, at, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        depth = depth + 1usize;
+      } else if tok_is(base, start, len, at, 125u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        if depth > 0usize {
+          depth = depth - 1usize;
+        };
+        if depth == 0usize {
+          done = 1u8;
+        };
+      };
+      at = at + 1usize;
+    };
+    // `ghost is_its_own: { half ≡ whole },` sits in a struct body, where a comma
+    // without an item after it is a syntax error.
+    if at < n
+      && (tok_is(base, start, len, at, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+        || tok_is(base, start, len, at, 59u8, 0u8, 0u8, 0u8, 0u8, 1usize)) {
+      at = at + 1usize;
+    };
+    at
+  }
+}
+
 // The rewritten program, one token at a time.
 fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize) {
   let mut i = 0usize;
@@ -972,6 +1158,8 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       && tok_is(base, start, len, i + 1usize, 33u8, 0u8, 0u8, 0u8, 0u8, 1usize)
       && tok_is(base, start, len, i + 2usize, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       i = skip_attribute(base, start, len, n, i + 2usize);
+    } else if is_contract(base, start, len, i) {
+      i = skip_contract(base, start, len, n, i);
     } else if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
       // A `use` of Rattle's own modules names nothing in Rust, so it is skipped
       // to its semicolon: `use layout::{Item, Items};` is not five tokens, and

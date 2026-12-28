@@ -1607,7 +1607,59 @@ bootstrap.py  exit=0
 这些要**语义**才判断得了，不是再补几个 token 能解决的 —— 这正是「没有类型和名字解析」
 那句话的真正含义。
 
-## 31. 还没解决的
+## 31. 语料再上一层：字面量与契约子句
+
+### 起点
+
+第 30 节把 138 提到 382 之后，剩下的失败需要分类，而不是看前十二条。
+新增 `tools/classify.py`：把每个文件的第一处失败按形状归类。
+
+前几类里，**最大的三个都是字面量**：
+
+| 数量 | 症状 | 原因 |
+|---|---|---|
+| 17 | expected at least one digit in exponent | 指数分支嵌在小数点分支里，1e-46 变成 1e - 46 |
+| 11 | character literal may only contain one codepoint | char_len 只认单字节字符，单引号 e 重音 被读成 3 字节 |
+| 10 | out of range hex escape | b"abÿ" 拆成 b + "abÿ"，落进普通字符串 |
+
+### 修了什么
+
+| 症状 | 原因 | 修法 |
+|---|---|---|
+| 1e-46 | 指数只在有小数点时才找 | num_end 先看整数后的 e 和符号 |
+| byte <<= small | <<= 被拆成 << 和 = | punct_len 补 <<= 和 >>=（三字节） |
+| 非 ASCII 字符字面量 | char_len 只处理单字节 | 用 wide_len 量一个码点的字节数 |
+| b"abÿ" | b 和字符串分开 | b 前缀统一处理：b'0' b"ab" r"a" r#"a"# br"a" |
+| r#"a"# 里的 # | raw 字符串没认 | 新增 raw_len：r、任意个 #、引号、同样的 # |
+
+### 契约子句整体剥掉
+
+Rattle 把规格写在同一个文件里：
+
+    requires { depth < N }
+    ensures { result.whole ≡ whole }
+    ghost Value = { K };
+    panics_only_if { AnttMayPanic };
+
+这些在 Rust 里都没有拼法。留给 rustc，它报的是 unknown start of token 和
+⊥，**看起来像 tokenizer 的问题**，其实不是：是一个子句整块都该消失。
+
+所以认识四个关键字，跳过它到第一个 { 的平衡块，再吃掉后面可选的 , 或 ;。
+
+**一个坑**：`tok_is` 要求 `len[i] == n`，而 `ensures` 是 7 字节、`requires` 8、
+`panics_only_if` 14。用 n=5 去比永远不成立 —— 起初 `ghost` 能认、别的不能，
+就是因为 `ghost` 正好 5 字节。新增 `head_is`：只比前 n 字节，长度由调用方查。
+
+副作用：`ipv4.rt` 那类「`ensures` 里的调用 arity 不对」的误报一起消失了，
+因为那个调用本来就在被剥掉的子句里。
+
+### 还没解决的
+
+剩下 305 个里，前几类是：`portable_simd`（nightly）、`mod steps;`（跨文件）、
+`cannot find type Builder`（Rattle 自己的 crate）、`#[partial]`（Rattle 的属性）、
+下标记号，以及 `λ`（Rattle 的 lambda）。
+
+## 32. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

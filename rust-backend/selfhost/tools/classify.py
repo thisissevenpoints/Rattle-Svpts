@@ -1,0 +1,99 @@
+"""Bucket the corpus failures by cause, instead of reading the first twelve.
+
+    python classify.py
+
+`corpus.py` prints the first dozen faults, which is enough to see that something
+is wrong and not enough to choose what to fix next. This runs the same two steps
+and counts by the shape of the error, so the next fix is the biggest bucket rather
+than whichever file sorts first.
+
+A file is classified at the first stage that refuses it:
+  refused          the compiler's own check, by its message
+  rustc:<kind>     rustc's error, by code when it has one and by message otherwise
+  accepted         rustc is satisfied
+"""
+import collections
+import pathlib
+import re
+import subprocess
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+BUILD = HERE / "build"
+COMPILER = BUILD / "compiler.exe"
+
+# Rustc's codes say what the failure is, so `E0433` counts as one bucket however
+# many files hit it. Messages without a code are bucketed by their first words,
+# with the file names and numbers taken out so the same fault lands together.
+PATTERNS = [
+    (re.compile(r"unresolved import `(\w+)`"), lambda m: f"unresolved import `{m.group(1)}`"),
+    (re.compile(r"cannot find (?:type|value|function|macro|derive macro|attribute) `(\w+)`"),
+     lambda m: f"cannot find {m.group(0).split()[2]} `{m.group(1)}`"),
+    (re.compile(r"use of unstable library feature `(\w+)`"), lambda m: f"unstable `{m.group(1)}`"),
+    (re.compile(r"unknown start of token: (\S+)"), lambda m: f"unknown token {m.group(1)}"),
+    (re.compile(r"expected (.+?), found (.+)"), lambda m: f"expected {m.group(1)}"),
+    (re.compile(r"file not found for module `(\w+)`"), lambda m: "cross-file module"),
+    (re.compile(r"trait bound .*`Drop` is not satisfied"), lambda m: "Drop bound"),
+    (re.compile(r"unclosed delimiter"), lambda m: "unclosed delimiter"),
+    (re.compile(r"macro expansion ends with an incomplete expression"), lambda m: "macro expansion"),
+]
+
+
+def bucket(stderr: str) -> str:
+    for line in stderr.splitlines():
+        if not line.startswith("error"):
+            continue
+        code = re.search(r"error\[(E\d+)\]", line)
+        body = line.split(": ", 1)[1] if ": " in line else line
+        key = body
+        for pattern, describe in PATTERNS:
+            found = pattern.search(body)
+            if found:
+                key = describe(found)
+                break
+        else:
+            # No pattern matched: keep the message's first five words, which is
+            # usually enough to tell one fault from another.
+            key = " ".join(body.split()[:5])
+        return f"{code.group(1)} {key}" if code else key
+    return "no error line"
+
+
+def main() -> None:
+    if not COMPILER.exists():
+        raise SystemExit(f"no {COMPILER} - run bootstrap.py first")
+    sources = sorted(p for p in ROOT.rglob("*.rt")
+                     if "temp" not in p.parts and "target" not in p.parts
+                     and "#![dialect(" in p.read_text(encoding="utf-8", errors="replace"))
+    counts = collections.Counter()
+    samples = {}
+    for source in sources:
+        done = subprocess.run([str(COMPILER), str(source)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+        if done.returncode != 0:
+            key = "refused: " + " ".join(done.stderr.split()[:6])
+            counts[key] += 1
+            samples.setdefault(key, source)
+            continue
+        out = BUILD / "classify.rs"
+        out.write_text(done.stdout, encoding="utf-8", newline="\n")
+        built = subprocess.run(["rustc", "--crate-type", "lib", "--emit=metadata", "-O",
+                                "--edition", "2021", str(out),
+                                "-o", str(BUILD / "classify.rmeta")],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace")
+        if built.returncode == 0:
+            counts["accepted"] += 1
+        else:
+            key = bucket(built.stderr)
+            counts[key] += 1
+            samples.setdefault(key, source)
+    print(f"{len(sources)} Rattle files\n")
+    for key, n in counts.most_common():
+        where = samples.get(key)
+        at = f"  [{where.relative_to(ROOT)}]" if where else ""
+        print(f"{n:5}  {key}{at}")
+
+
+if __name__ == "__main__":
+    main()
