@@ -291,6 +291,14 @@ functions_rust program (suc n) =
   functions_rust program n
     ++ (elim (program.functions n) [ | some f ↦ R.function (some program.declarations) n f | none ↦ "" ])
 
+-- The two arms of the elim below are matched by POSITION, not by label: std.Bool
+-- declares false before true, so the arm written first is the false one however it
+-- is labelled. The labels therefore read backwards -- the first arm, labelled true,
+-- is the one that runs when ltb id 256 is false, which is what an id at or above the
+-- ceiling needs. It is correct, and it is easy to fix it into the opposite.
+--
+-- A function at or above function_ceiling is called and never defined: the walk that
+-- collects the ids stops there, and the test below drops it again.
 abbrev pub called_rust : RattleDenotation.Program.Program → List ℕ → String
 called_rust _ [] = ""
 called_rust program (id ∷ rest) =
