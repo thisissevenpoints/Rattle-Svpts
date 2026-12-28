@@ -114,7 +114,7 @@ static BASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 
 #[cfg(windows)]
 pub fn report_faults() {
-    type Handler = unsafe extern "system" fn(*mut core::ffi::c_void) -> i32;
+    type Handler = unsafe extern "system" fn(*mut ExceptionPointers) -> i32;
     // SAFETY: declared from the platform ABI; each call takes plain numbers and a pointer.
     // `SetUnhandledExceptionFilter` is in kernel32; the walk itself is ntdll's, because the
     // kernel32 import library does not export `CaptureStackBackTrace` (it lives in kernelbase,
@@ -133,7 +133,47 @@ pub fn report_faults() {
             back_trace_hash: *mut u32,
         ) -> u16;
     }
-    unsafe extern "system" fn on_fault(_: *mut core::ffi::c_void) -> i32 {
+    // The two pointers an EXCEPTION_POINTERS holds; only the record is needed, and only
+    // the two words of it that say what happened.
+    #[repr(C)]
+    struct ExceptionPointers {
+        record: *mut ExceptionRecord,
+        context: *mut core::ffi::c_void,
+    }
+    #[repr(C)]
+    struct ExceptionRecord {
+        code: u32,
+        flags: u32,
+        next: *mut ExceptionRecord,
+        address: *mut core::ffi::c_void,
+    }
+    unsafe extern "system" fn on_fault(info: *mut ExceptionPointers) -> i32 {
+        // The faulting address, before anything else: a backtrace taken here is the
+        // handler's own stack, not the one that broke.
+        let (mut faulting, mut code) = (0usize, 0u32);
+        // SAFETY: `info` is the system's; both fields are read as plain words.
+        if !info.is_null() {
+            let rec = unsafe { (*info).record };
+            if !rec.is_null() {
+                // SAFETY: same, and the two fields are the first four words.
+                unsafe {
+                    faulting = (*rec).address as usize;
+                    code = (*rec).code;
+                }
+            }
+        }
+        let mut line = *b"antt: fault 0x00000000, at 0x0000000000000000
+";
+        for i in 0..8 {
+            let nibble = ((code >> (28 - i * 4)) & 0xf) as u8;
+            line[12 + i] = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+        }
+        for i in 0..16 {
+            let nibble = ((faulting >> (60 - i * 4)) & 0xf) as u8;
+            line[24 + i] = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+        }
+        // SAFETY: write takes a valid pointer and length and touches nothing else.
+        unsafe { antt_platform::write(2, line.as_ptr().cast(), line.len()) };
         const DEPTH: usize = 64;
         let mut frames = [core::ptr::null_mut(); DEPTH];
         // SAFETY: writes at most DEPTH pointers into `frames`, which has room for exactly that.
