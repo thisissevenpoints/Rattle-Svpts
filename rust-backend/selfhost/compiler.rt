@@ -1097,9 +1097,41 @@ fn is_contract(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize
       && src(base, at + 7usize) == 115u8)
     // `ghost`, five bytes and tok_is is enough for it
     || tok_is(base, start, len, i, 103u8, 104u8, 111u8, 115u8, 116u8, 5usize)
+    // `total_if`: total...f, a clause with braces like the others
+    || (len[i] == 8u32 && head_is(base, start, len, i, 116u8, 111u8, 116u8, 97u8, 108u8, 5usize))
     // `panics_only_if`: panic...f
     || (len[i] == 14u32 && head_is(base, start, len, i, 112u8, 97u8, 110u8, 105u8, 99u8, 5usize)
       && src(base, at + 13usize) == 102u8)
+}
+
+// True when the token at `i`, which follows a `#[`,, names an attribute of
+// Rattle rather than of Rust. Rattle marks a function or a field with what it
+// promises:
+//
+//     #[never_panics] #[partial] #[unconfined] #[total]
+//     #[system_call] #[intrinsic] #[keyed_by] #[default_in_dyn]
+//
+// None of them is a Rust attribute, and rustc refuses a file for one it does not
+// know -- the error is a missing attribute in this scope. The Rust ones
+// (#[inline], #[derive(...)], #[cfg(...)]) stay, because they mean something to
+// the compiler that reads the output.
+//
+// Lengths and heads, for the same reason is_contract checks both: tok_is wants
+// the whole token to be n bytes, and never_panics is twelve.
+fn is_rattle_attr(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
+  (len[i] == 7u32 && head_is(base, start, len, i, 112u8, 97u8, 114u8, 116u8, 105u8, 5usize))
+    || tok_is(base, start, len, i, 116u8, 111u8, 116u8, 97u8, 108u8, 5usize)
+    || (len[i] == 10u32 && head_is(base, start, len, i, 117u8, 110u8, 99u8, 111u8, 110u8, 5usize))
+    || (len[i] == 12u32 && head_is(base, start, len, i, 110u8, 101u8, 118u8, 101u8, 114u8, 5usize))
+    || (len[i] == 11u32 && head_is(base, start, len, i, 115u8, 121u8, 115u8, 116u8, 101u8, 5usize))
+    || (len[i] == 9u32 && head_is(base, start, len, i, 105u8, 110u8, 116u8, 114u8, 105u8, 5usize))
+    || (len[i] == 8u32 && head_is(base, start, len, i, 107u8, 101u8, 121u8, 101u8, 100u8, 5usize))
+    || (len[i] == 14u32 && head_is(base, start, len, i, 100u8, 101u8, 102u8, 97u8, 117u8, 5usize))
+    // #[dyn_form] and #[str_form] are eight bytes, and their heads tell them
+    // apart. #[total_if] is not in this list: it is a contract clause, with
+    // braces, and is_contract handles it below.
+    || (len[i] == 8u32 && head_is(base, start, len, i, 100u8, 121u8, 110u8, 95u8, 102u8, 5usize))
+    || (len[i] == 8u32 && head_is(base, start, len, i, 115u8, 116u8, 114u8, 95u8, 102u8, 5usize))
 }
 
 // The token after the clause whose keyword is at `i`: past its braces, and past
@@ -1158,6 +1190,12 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       && tok_is(base, start, len, i + 1usize, 33u8, 0u8, 0u8, 0u8, 0u8, 1usize)
       && tok_is(base, start, len, i + 2usize, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       i = skip_attribute(base, start, len, n, i + 2usize);
+    } else if tok_is(base, start, len, i, 35u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      && tok_is(base, start, len, i + 1usize, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      && is_rattle_attr(base, start, len, i + 2usize) {
+      // An outer attribute of Rattle's. skip_attribute wants the position of
+      // the [, which is one past the #.
+      i = skip_attribute(base, start, len, n, i + 1usize);
     } else if is_contract(base, start, len, i) {
       i = skip_contract(base, start, len, n, i);
     } else if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
