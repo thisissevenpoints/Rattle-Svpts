@@ -124,7 +124,10 @@ def build(program: str, out: pathlib.Path, main: str | None = None) -> None:
         + "\n"
     )
     out.write_text(source, encoding="utf-8", newline="\n")
-    result = subprocess.run([RUSTC, "-O", str(out), "-o", str(out.with_suffix(".exe"))],
+    # Edition 2021, as the window project is: `async fn` and a bare `use core::`
+    # are refused by 2015, and the corpus is full of both.
+    result = subprocess.run([RUSTC, "--edition", "2021", "-O", str(out),
+                             "-o", str(out.with_suffix(".exe"))],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace")
     if result.returncode != 0:

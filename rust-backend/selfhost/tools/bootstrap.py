@@ -49,8 +49,12 @@ def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
     if driver == RATTLEC:
         done = run([driver, source, "-o", out])
     else:
+        # Edition 2021: the compiler's own source says `use alloc::rattle_const`,
+        # and 2015 wants `extern crate alloc;` for that. rustc failing here used to
+        # go unnoticed -- `run_arg` reports nothing, and a stale `self.exe` from an
+        # earlier run satisfied the `out.exists()` check below.
         done = run([driver, source, "-o", rs_text,
-                    f"rustc -O {rs_text} -o {out_text}"])
+                    f"rustc --edition 2021 -O {rs_text} -o {out_text}"])
     if done.returncode != 0:
         raise SystemExit(f"{driver.name} failed on {source.name}:\n{done.stdout}{done.stderr}")
     # The compiler runs rustc through `run_arg`, which reports nothing about how
@@ -60,6 +64,13 @@ def compile_with(driver, source: pathlib.Path, out: pathlib.Path) -> None:
         raise SystemExit(
             f"{driver.name} did not produce {out.name} from {source.name} -- "
             "the command it ran was " + (done.args[4] if len(done.args) > 4 else "unknown"))
+    # A product older than the source is a product from an earlier run, which
+    # passed the existence check above and hid a failing rustc for one round.
+    if out.stat().st_mtime < source.stat().st_mtime:
+        raise SystemExit(
+            f"{driver.name} left {out.name} older than {source.name}: the build did "
+            "not really happen, and the command it ran was "
+            + (done.args[4] if len(done.args) > 4 else "unknown"))
 
 
 def check_expr(exe: pathlib.Path) -> None:

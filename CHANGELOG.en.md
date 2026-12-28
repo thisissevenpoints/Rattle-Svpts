@@ -1573,7 +1573,75 @@ bootstrap.py  exit=0
 
 None of the six demos changed behaviour — they use the first 16 words only.
 
-## 30. Unresolved
+## 30. The self-hosted compiler: six tokenizer faults
+
+### Where it started
+
+`corpus.py` runs every Rattle file in the repository through the compiler and hands
+the result to rustc. The first numbers were:
+
+```
+720 Rattle files
+  696 copied
+  138 copied, and rustc accepts the result
+  558 copied, but rustc refuses
+```
+
+**Most of those 558 were not types or names at all. They were tokens the tokenizer
+did not know.**
+
+### What was wrong
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| rustc read `32:25:` as an item | the `warning:` went to **stdout**, into the source | diagnostics go to **fd 2** now (`eput`/`etext`/`eput_num`/`eplace`) |
+| `cannot find type Simd` | `use core::simd::Simd;` was dropped as a Rattle module | only a `use` of something other than `core`/`alloc`/`std` is dropped |
+| `expected expression, found =` | `to ^= 9` arrived as `to ^ = 9` | `punct_len` grew `%=` `^=` `&=` `|=` |
+| `expected {, found =` | `1..=depth` arrived as `1 .. = depth` | `..=` is **three bytes**, and `punct_len` can now return 3 |
+| `expected {, found '0'` | `b'0'` arrived as `b` and `'0'` | the name branch looks for `b'` first |
+| `*word > > 1` | `>>` was **deliberately** two tokens, for `Vec<Vec<u8>>` | that comment was wrong: **rustc splits it itself**. `>>` is one token |
+
+### A fault in the test scripts
+
+`corpus.py` and `features.py` passed the **source text** as the argument. Windows
+allows 32767 characters on a command line and `compiler.rt` is 40 KB, so the long
+files never arrived at all.
+
+They pass the **path** now, which the compiler already knows how to read. rustc
+also gained `--edition 2021`: the 2015 default refuses `async fn` and a bare
+`use core::`, and the corpus is full of both.
+
+### Result
+
+```
+720 Rattle files
+  687 copied
+  382 copied, and rustc accepts the result      <- was 138
+  305 copied, but rustc refuses (Rattle's own syntax)
+  33 refused by the check
+```
+
+**138 to 382, 2.8 times.** The rate went from 19% to 56%.
+
+`refused` rose from 24 to 33 because with `>>` and `..=` right, more files reach the
+arity check, and there Rattle's `inl` (a sum-type injection) counts as two
+arguments — a **false alarm**, noted under "Unresolved" below.
+
+### What the remaining 339 are
+
+Nothing in the first dozen is a tokenizer question any more:
+
+- `#[derive(Drop)]` — a Rattle derive with no Rust spelling
+- `portable_simd` — a nightly feature
+- `use o3_sources::Builder` — a Rattle crate
+- `mod steps;` — a cross-file module, which one file cannot contain
+- `⊥` — Rattle's own notation
+- macro expansion (`macro expansion ends with an incomplete expression`)
+
+These need **semantics**, not another handful of tokens — which is what "no type
+or name resolution" actually meant.
+
+## 31. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

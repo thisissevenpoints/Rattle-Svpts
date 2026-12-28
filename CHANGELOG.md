@@ -1542,7 +1542,72 @@ bootstrap.py  exit=0
 
 六个演示程序**一个都没改行为** —— 它们只用前 16 格。
 
-## 30. 还没解决的
+## 30. 自举编译器：六个 token 错误
+
+### 起点
+
+`corpus.py` 把仓库里每个 Rattle 文件都过一遍编译器，再用 rustc 解析结果。
+第一次跑出来的数字是：
+
+```
+720 Rattle files
+  696 copied
+  138 copied, and rustc accepts the result
+  558 copied, but rustc refuses
+```
+
+**558 个里，大部分不是类型或名字的问题，是 tokenizer 少认了几个 token。**
+
+### 修了什么
+
+| 症状 | 原因 | 修法 |
+|---|---|---|
+| rustc 读 `32:25:` 当成 item | `warning:` 打到了 **stdout**，和源码混在一起 | 诊断改走 **fd 2**（加 `eput`/`etext`/`eput_num`/`eplace`） |
+| `cannot find type Simd` | `use core::simd::Simd;` 被当成 Rattle 的模块丢掉了 | 只有 **非** `core`/`alloc`/`std` 的 `use` 才丢 |
+| `expected expression, found =` | `to ^= 9` 被拆成 `to ^ = 9` | `punct_len` 补 `%=` `^=` `&=` `|=` |
+| `expected {, found =` | `1..=depth` 被拆成 `1 .. = depth` | `..=` 是**三个字节**，`punct_len` 现在能返回 3 |
+| `expected {, found '0'` | `b'0'` 被拆成 `b` + `'0'` | 名字分支先看 `b'` |
+| `*word > > 1` | `>>` 被**故意**拆成两个 token，注释说为了 `Vec<Vec<u8>>` | 那条注释是错的：**rustc 自己会拆**。`>>` 是一个 token |
+
+### 一个测试脚本自己的 bug
+
+`corpus.py` 和 `features.py` 把**源文本**当参数传给编译器。Windows 的命令行上限是
+32767 字符，`compiler.rt` 自己有 40 KB —— 长的文件根本传不进去。
+
+改成传**路径**（编译器本来就会读文件）。`rustc` 那边也补了 `--edition 2021`：
+默认的 2015 会拒绝 `async fn` 和裸的 `use core::`，而语料里这两样都很多。
+
+### 结果
+
+```
+720 Rattle files
+  687 copied
+  382 copied, and rustc accepts the result      ← 从 138
+  305 copied, but rustc refuses (Rattle's own syntax)
+  33 refused by the check
+```
+
+**接受数 138 → 382，2.8 倍。** 接受率 19% → 56%。
+
+`refused` 从 24 涨到 33，是因为 `>>` 和 `..=` 修好后更多文件走到了 arity 检查，
+而那里把 Rattle 的 `inl`（和类型的注入）当成了两个参数 —— **误报**，
+记在下面「还没解决的」里。
+
+### 剩下的 339 个是什么
+
+按前几条看，**都不是 tokenizer 的问题了**：
+
+- `#[derive(Drop)]` —— Rattle 的派生宏，Rust 里没有
+- `portable_simd` —— nightly 特性
+- `use o3_sources::Builder` —— Rattle 自己的 crate
+- `mod steps;` —— 跨文件模块，一个文件编不了
+- `⊥` —— Rattle 的记号，Rust 里不存在
+- 宏展开（`macro expansion ends with an incomplete expression`）
+
+这些要**语义**才判断得了，不是再补几个 token 能解决的 —— 这正是「没有类型和名字解析」
+那句话的真正含义。
+
+## 31. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

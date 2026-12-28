@@ -45,7 +45,8 @@ def main() -> None:
     for source in sorted((SELFHOST / "tests").glob("*.rt")):
         text = source.read_text(encoding="utf-8")
         want = expected_of(text)
-        done = run([compiler, text])
+        # The path, not the text: see corpus.py.
+        done = run([compiler, source])
         if done.returncode != 0:
             print(f"  {source.stem:<10} refused: {done.stdout.strip()[:80]}")
             differ += 1

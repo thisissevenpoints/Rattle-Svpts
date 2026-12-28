@@ -116,6 +116,14 @@ fn put(b: u8) {
   unsafe { sys::write(1u32, &b, 1usize) };
 }
 
+// Diagnostics go to standard error, and only the emitted Rust goes to standard
+// output. Mixing them was a real fault: a `warning: undefined name` line at the
+// head of the output made rustc read `32:25:` as an item, so a file that had
+// compiled was reported as one that had not.
+fn eput(b: u8) {
+  unsafe { sys::write(2u32, &b, 1usize) };
+}
+
 fn scan() -> usize {
   let mut k = 0usize;
   let mut at = 0usize;
@@ -311,11 +319,23 @@ fn punct_len(base: usize, i: usize) -> usize {
     2usize
   } else if a == 60u8 && b == 60u8 {
     // A shift left. Two `<` would each open an angle bracket that never closes,
-    // and the argument list would never end. A `>>` is left as two tokens,
-    // because `Vec<Vec<u8>>` needs both.
+    // and the argument list would never end.
+    2usize
+  } else if a == 62u8 && b == 62u8 {
+    // A shift right, and one token. The old comment here said `Vec<Vec<u8>>`
+    // needs two, and that is not so: rustc's own tokenizer splits `>>` where a
+    // generic asks for it. Leaving it as two tokens made every right shift
+    // unparsable -- `*word >> 1` arrived as `* word > > 1`.
     2usize
   } else if a == 46u8 && b == 46u8 {
-    2usize
+    // `..=` is one token, and the only three-byte one here. Splitting
+    // `1..=depth` into `1 .. = depth` put a bare `=` where an expression
+    // belonged, which rustc reads as the start of a block.
+    if src(base, i + 2usize) == 61u8 {
+      3usize
+    } else {
+      2usize
+    }
   } else if a == 43u8 && b == 61u8 {
     2usize
   } else if a == 45u8 && b == 61u8 {
@@ -323,6 +343,18 @@ fn punct_len(base: usize, i: usize) -> usize {
   } else if a == 42u8 && b == 61u8 {
     2usize
   } else if a == 47u8 && b == 61u8 {
+    2usize
+  } else if a == 37u8 && b == 61u8 {
+    // The rest of the compound assignments: `%=`, `^=`, `&=`, `|=`. Leaving
+    // these out split `to ^= 9` into `to ^ = 9`, and rustc read a bare `=` where
+    // an expression belonged. `&&` and `||` are matched above, so `&=` and `|=`
+    // are safe here.
+    2usize
+  } else if a == 94u8 && b == 61u8 {
+    2usize
+  } else if a == 38u8 && b == 61u8 {
+    2usize
+  } else if a == 124u8 && b == 61u8 {
     2usize
   } else {
     1usize
@@ -339,12 +371,24 @@ fn tokenize(base: usize, kind: &mut [u8; TOKENS], start: &mut [u32; TOKENS], len
     } else if c == 47u8 && src(base, i + 1usize) == 47u8 {
       i = after_line(base, i);
     } else if is_alpha(c) {
-      let j = word_end(base, i);
-      kind[n] = 0u8;
-      start[n] = (i as u32);
-      len[n] = ((j - i) as u32);
-      n = n + 1usize;
-      i = j;
+      // `b'0'` is a byte literal: the `b` and the quotes are one token. Read as
+      // a name it became `b` and `'0'` separately, and rustc found a character
+      // literal where a block belonged.
+      if c == 98u8 && src(base, i + 1usize) == 39u8 {
+        let l = char_len(base, i + 1usize);
+        kind[n] = 1u8;
+        start[n] = (i as u32);
+        len[n] = ((l + 1usize) as u32);
+        n = n + 1usize;
+        i = i + l + 1usize;
+      } else {
+        let j = word_end(base, i);
+        kind[n] = 0u8;
+        start[n] = (i as u32);
+        len[n] = ((j - i) as u32);
+        n = n + 1usize;
+        i = j;
+      };
     } else if is_digit(c) {
       let j = num_end(base, i);
       kind[n] = 1u8;
@@ -833,6 +877,44 @@ fn place(base: usize, start: &[u32; TOKENS], at: usize) {
   put(32u8);
 }
 
+fn eput_num(n: usize) {
+  if n == 0usize {
+    eput(48u8);
+  } else {
+    let mut div = 1usize;
+    while div <= n / 10usize {
+      div = div * 10usize;
+    };
+    let mut d = div;
+    let mut v = n;
+    while d > 0usize {
+      eput(48u8 + ((v / d) as u8));
+      v = v % d;
+      d = d / 10usize;
+    };
+  }
+}
+
+fn eplace(base: usize, start: &[u32; TOKENS], at: usize) {
+  let line = line_at(base, start[at] as usize);
+  let col = col_at(base, start[at] as usize);
+  eput_num(line);
+  eput(58u8);
+  eput_num(col);
+  eput(58u8);
+  eput(32u8);
+}
+
+fn etext(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) {
+  let s = start[i] as usize;
+  let l = len[i] as usize;
+  let mut j = 0usize;
+  while j < l {
+    eput(src(base, s + j));
+    j = j + 1usize;
+  };
+}
+
 // The token after the `]` that closes the attribute whose `[` is at `open`.
 fn skip_attribute(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, open: usize) -> usize {
   let mut i = open;
@@ -891,11 +973,31 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       && tok_is(base, start, len, i + 2usize, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
       i = skip_attribute(base, start, len, n, i + 2usize);
     } else if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
-      // A `use` names things the emitted Rust does not need. It is skipped to
-      // its semicolon: `use layout::{Item, Items};` is not five tokens, and
+      // A `use` of Rattle's own modules names nothing in Rust, so it is skipped
+      // to its semicolon: `use layout::{Item, Items};` is not five tokens, and
       // skipping a fixed five left `, Items } ;` behind, which unbalances the
       // braces.
-      i = skip_to_semicolon(base, start, len, n, i);
+      //
+      // A `use` of `core`, `alloc` or `std` is a real import and stays. Dropping
+      // those was a fault: `use core::simd::Simd;` went away and left every use
+      // of `Simd` undefined, so a file that would have compiled was counted as
+      // one that rustc refused.
+      //
+      // `alloc::sys` is the exception: `sys` is the shim's own name for its
+      // functions, not a crate, and this compiler says `sys::write` for every
+      // system call. `use alloc::sys;` names nothing, and keeping it made rustc
+      // refuse the whole file with `unresolved import alloc`.
+      if (tok_is(base, start, len, i + 1usize, 99u8, 111u8, 114u8, 101u8, 0u8, 4usize)
+        || tok_is(base, start, len, i + 1usize, 115u8, 116u8, 100u8, 0u8, 0u8, 3usize)
+        || tok_is(base, start, len, i + 1usize, 97u8, 108u8, 108u8, 111u8, 99u8, 5usize))
+        && !(tok_is(base, start, len, i + 1usize, 97u8, 108u8, 108u8, 111u8, 99u8, 5usize)
+          && tok_is(base, start, len, i + 3usize, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize)) {
+        text(base, start, len, i);
+        put(32u8);
+        i = i + 1usize;
+      } else {
+        i = skip_to_semicolon(base, start, len, n, i);
+      };
     } else if tok_is(base, start, len, i, 117u8, 105u8, 0u8, 0u8, 0u8, 2usize)
       && tok_is(base, start, len, i + 1usize, 58u8, 58u8, 0u8, 0u8, 0u8, 2usize) {
       // `ui::heading` and the rest draw a control. The shim names each one
@@ -908,8 +1010,13 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       text(base, start, len, i + 2usize);
       put(32u8);
       i = i + 3usize;
-    } else if tok_is(base, start, len, i, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize) {
+    } else if tok_is(base, start, len, i, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize)
+      && tok_is(base, start, len, i + 1usize, 58u8, 58u8, 0u8, 0u8, 0u8, 2usize) {
       // `sys::name`: the shim gives each system call its own name.
+      //
+      // The `::` is part of the test. `use alloc::sys;` also contains the word
+      // `sys`, and without it that became `rattle_const` -- `rattle_` plus the
+      // next token, the `const` of the following line, with its semicolon eaten.
       if tok_is(base, start, len, i + 2usize, 119u8, 114u8, 105u8, 116u8, 101u8, 5usize) {
         text(base, start, len, i + 2usize);
       } else {
@@ -1012,12 +1119,12 @@ fn main() -> u8 {
   let mut more = 0u8;
   let n = tokenize(base, &mut kind, &mut start, &mut len, &mut more);
   if more == 1u8 {
-    put(116u8); put(111u8); put(111u8); put(32u8); put(109u8); put(97u8); put(110u8);
-    put(121u8); put(32u8); put(116u8); put(111u8); put(107u8); put(101u8); put(110u8);
-    put(115u8); put(58u8); put(32u8); put(116u8); put(104u8); put(101u8); put(32u8);
-    put(116u8); put(97u8); put(98u8); put(108u8); put(101u8); put(32u8); put(104u8);
-    put(111u8); put(108u8); put(100u8); put(115u8); put(32u8); put(49u8); put(54u8);
-    put(51u8); put(56u8); put(52u8); put(10u8);
+    eput(116u8); eput(111u8); eput(111u8); eput(32u8); eput(109u8); eput(97u8); eput(110u8);
+    eput(121u8); eput(32u8); eput(116u8); eput(111u8); eput(107u8); eput(101u8); eput(110u8);
+    eput(115u8); eput(58u8); eput(32u8); eput(116u8); eput(104u8); eput(101u8); eput(32u8);
+    eput(116u8); eput(97u8); eput(98u8); eput(108u8); eput(101u8); eput(32u8); eput(104u8);
+    eput(111u8); eput(108u8); eput(100u8); eput(115u8); eput(32u8); eput(49u8); eput(54u8);
+    eput(51u8); eput(56u8); eput(52u8); eput(10u8);
     return 1u8;
   };
   let mut names = [0u32; NAMES];
@@ -1026,43 +1133,43 @@ fn main() -> u8 {
   let k0 = collect_names(base, &kind, &start, &len, n, &mut names, &mut arities, &mut full);
   let k = collect_variants(base, &kind, &start, &len, n, &mut names, &mut arities, k0, &mut full);
   if full == 1u8 {
-    put(116u8); put(111u8); put(111u8); put(32u8); put(109u8); put(97u8); put(110u8);
-    put(121u8); put(32u8); put(110u8); put(97u8); put(109u8); put(101u8); put(115u8);
-    put(10u8);
+    eput(116u8); eput(111u8); eput(111u8); eput(32u8); eput(109u8); eput(97u8); eput(110u8);
+    eput(121u8); eput(32u8); eput(110u8); eput(97u8); eput(109u8); eput(101u8); eput(115u8);
+    eput(10u8);
     return 1u8;
   };
   let bad = first_bad_arity(base, &kind, &start, &len, n, &names, &arities, k);
   if bad == 0usize {
     let unknown = first_undefined(base, &kind, &start, &len, n, &names, k);
     if unknown > 0usize {
-      place(base, &start, unknown);
-      put(119u8);
-      put(97u8);
-      put(114u8);
-      put(110u8);
-      put(105u8);
-      put(110u8);
-      put(103u8);
-      put(58u8);
-      put(32u8);
-      put(117u8);
-      put(110u8);
-      put(100u8);
-      put(101u8);
-      put(102u8);
-      put(105u8);
-      put(110u8);
-      put(101u8);
-      put(100u8);
-      put(32u8);
-      put(110u8);
-      put(97u8);
-      put(109u8);
-      put(101u8);
-      put(58u8);
-      put(32u8);
-      text(base, &start, &len, unknown);
-      put(10u8);
+      eplace(base, &start, unknown);
+      eput(119u8);
+      eput(97u8);
+      eput(114u8);
+      eput(110u8);
+      eput(105u8);
+      eput(110u8);
+      eput(103u8);
+      eput(58u8);
+      eput(32u8);
+      eput(117u8);
+      eput(110u8);
+      eput(100u8);
+      eput(101u8);
+      eput(102u8);
+      eput(105u8);
+      eput(110u8);
+      eput(101u8);
+      eput(100u8);
+      eput(32u8);
+      eput(110u8);
+      eput(97u8);
+      eput(109u8);
+      eput(101u8);
+      eput(58u8);
+      eput(32u8);
+      etext(base, &start, &len, unknown);
+      eput(10u8);
     };
     // With `-o path`, the compiler writes a complete Rust file and hands it to
     // rustc, so what comes out is a binary rather than Rust text. The argument
@@ -1078,8 +1185,8 @@ fn main() -> u8 {
         unsafe { sys::run_arg(4usize) };
         0u8
       } else {
-        put(99u8); put(97u8); put(110u8); put(110u8); put(111u8); put(116u8);
-        put(32u8); put(111u8); put(112u8); put(101u8); put(110u8); put(10u8);
+        eput(99u8); eput(97u8); eput(110u8); eput(110u8); eput(111u8); eput(116u8);
+        eput(32u8); eput(111u8); eput(112u8); eput(101u8); eput(110u8); eput(10u8);
         1u8
       }
     } else {
@@ -1087,19 +1194,19 @@ fn main() -> u8 {
       0u8
     }
   } else {
-    place(base, &start, bad);
-    put(98u8);
-    put(97u8);
-    put(100u8);
-    put(32u8);
-    put(99u8);
-    put(97u8);
-    put(108u8);
-    put(108u8);
-    put(58u8);
-    put(32u8);
-    text(base, &start, &len, bad);
-    put(10u8);
+    eplace(base, &start, bad);
+    eput(98u8);
+    eput(97u8);
+    eput(100u8);
+    eput(32u8);
+    eput(99u8);
+    eput(97u8);
+    eput(108u8);
+    eput(108u8);
+    eput(58u8);
+    eput(32u8);
+    etext(base, &start, &len, bad);
+    eput(10u8);
     1u8
   }
 }

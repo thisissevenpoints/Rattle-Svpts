@@ -41,8 +41,9 @@ def main() -> None:
     accepted = refused = unparsable = 0
     faults = []
     for source in sources:
-        text = source.read_text(encoding="utf-8")
-        done = run([compiler, text])
+        # The path, not the text: a source over 32767 characters cannot be an
+        # argument on Windows, and the compiler reads a file when it is given one.
+        done = run([compiler, source])
         if done.returncode != 0:
             refused += 1
             faults.append((source, done.stdout.strip()[:60]))
@@ -54,6 +55,7 @@ def main() -> None:
         # checked as a library: most of these are libraries, and the ones that
         # are programs are checked as libraries too.
         built = run([RUSTC, "--crate-type", "lib", "--emit=metadata", "-O",
+                     "--edition", "2021",
                      str(out), "-o", str(BUILD / "corpus.rmeta")])
         if built.returncode != 0:
             unparsable += 1
