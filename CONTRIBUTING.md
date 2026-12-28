@@ -17,6 +17,7 @@
 | `antt.exe` | 由 `AnTT/` 编出，在 `temp/antt/debug/` | 所有 Rattle 源码都过不了前端 |
 | Python | 3.10（`python` 在 PATH 上） | 所有 `*.py` 驱动脚本都跑不了 |
 | `cargo` 的离线缓存 | 含 `eframe`、`egui` | `--gui` 编窗口时 `--offline` 失败 |
+| **内存** | **16 GB**（`rattlec --gui` 峰值约 9 GB） | 更低时 `antt nf` 会段错误而不是报错 |
 
 `antt.exe` 的构建：
 

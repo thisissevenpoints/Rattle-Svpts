@@ -1225,7 +1225,75 @@ kind 16，参数是 文本 / id / 当前值，画成一个 `DragValue`（拖动�
    上游修复，影响面大但一劳永逸。
 3. **减少 `compiler.rt` 的计算量**（不是大小）。最不确定。
 
-## 24. 还没解决的
+## 24. `antt nf` 的内存：从 640 GiB 到 16 GiB
+
+### 根因：`--memory-limit` 是**每个 task** 的
+
+`antt nf` 的两个参数：
+
+- `--memory-limit SIZE` —— **每个 task** 的 values 最多用多少
+- `-j N` —— 最多 N 个线程；**默认等于 CPU 的逻辑核数**
+
+这台机器 **20 核**，而 `rattlec`、`real.py`、`matrix/run.py` 里写死的是
+`--memory-limit 32GiB`：
+
+```
+32 GiB（每 task） × 20 核 = 640 GiB 保留
+```
+
+一台 16 GB 的机器当然必死。**不是 `antt` 算 `compiler.rt` 需要 640 GiB，是它被要求
+预留那么多。**
+
+### 实测
+
+| 配置 | 结果 | 峰值 |
+|---|---|---|
+| 20 核 × 32 GiB（旧） | 段错误 | — |
+| `-j 1 --memory-limit 8GiB` | exit 0，1.36 MB 输出 | — |
+| `-j 2 --memory-limit 8GiB` | exit 0，1.36 MB 输出 | **9215 MB** |
+| `--no-cache -j 1 --memory-limit 12GiB` | 段错误 | — |
+| `--no-cache -j 1 --memory-limit 16GiB` | 段错误 | — |
+
+**带缓存的路径峰值 9.2 GB，16 GB 的机器带得动。全量重编要更多。**
+
+### 改了什么
+
+`rattlec`、`real.py`、`matrix/run.py` 三处的字面量换成：
+
+```rust
+fn nf_jobs() -> String  { env RATTLE_JOBS,   默认 "2"    }
+fn nf_memory() -> String { env RATTLE_MEMORY, 默认 "8GiB" }
+```
+
+**保留量从 640 GiB 降到 16 GiB 上限，实际峰值 9.2 GB。**
+
+### 还差一步：全量重编
+
+`--no-cache` 在 12 GiB 和 16 GiB 都段错误。**这就是 `bootstrap.py` 的 `gen 0` 为什么
+还失败** —— `rattlec` 每次重写 `Real.antt`（`--gui` 要换 source），缓存于是失效。
+
+**所以对 16 GB 的机器**：
+
+| 场景 | 行不行 |
+|---|---|
+| `rattlec --gui` | 行（峰值约 9 GB） |
+| `rattlec -o out.exe`（缓存热） | 行 |
+| `rattlec -o out.exe`（缓存冷） | **不行**，要更多 |
+| `bootstrap.py` | **不行**，停在 `gen 0` |
+
+### 一个额外的发现：`antt` 对绝对路径段错误
+
+同样的参数：
+
+```
+antt nf ... src/Real.antt        → exit 0
+antt nf ... D:/.../src/Real.antt → exit 139（段错误）
+```
+
+`rattlec` 原来传 `canonicalize` 后的绝对路径，所以每次都走崩溃那条。已改成相对
+路径 `src/Real.antt`（cwd 就是 `temp/rattlec`）。**这是 `antt` 的上游 bug。**
+
+## 25. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

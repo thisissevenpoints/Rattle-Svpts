@@ -1230,7 +1230,78 @@ comma between them (`[ text "ui", text "basic" ]`), `[` needs a space after it
    error instead of crashing. An upstream fix, wide in reach, permanent.
 3. **Reduce compiler.rt's computation** (not its size). The least certain.
 
-## 24. Unresolved
+## 24. antt nf's memory: 640 GiB down to 16 GiB
+
+### The cause: `--memory-limit` is **per task**
+
+Two arguments of `antt nf`:
+
+- `--memory-limit SIZE` — the most memory **one task's** values may take
+- `-j N` — up to N threads; **defaults to the CPU's thread count**
+
+This machine has **20 cores**, and `rattlec`, `real.py` and `matrix/run.py` all had
+`--memory-limit 32GiB` hardcoded:
+
+```
+32 GiB (per task) × 20 cores = 640 GiB reserved
+```
+
+A 16 GB machine was always going to die. **It was not that antt needs 640 GiB to
+elaborate compiler.rt; it was asked to reserve that much.**
+
+### Measured
+
+| Configuration | Result | Peak |
+|---|---|---|
+| 20 cores × 32 GiB (old) | segfault | — |
+| `-j 1 --memory-limit 8GiB` | exit 0, 1.36 MB out | — |
+| `-j 2 --memory-limit 8GiB` | exit 0, 1.36 MB out | **9215 MB** |
+| `--no-cache -j 1 --memory-limit 12GiB` | segfault | — |
+| `--no-cache -j 1 --memory-limit 16GiB` | segfault | — |
+
+**The cached path peaks at 9.2 GB, which a 16 GB machine carries. A full recompile
+needs more.**
+
+### What changed
+
+The literals in `rattlec`, `real.py` and `matrix/run.py` became:
+
+```rust
+fn nf_jobs() -> String  { env RATTLE_JOBS,    default "2"    }
+fn nf_memory() -> String { env RATTLE_MEMORY, default "8GiB" }
+```
+
+**The reservation drops from 640 GiB to a 16 GiB ceiling, peaking at 9.2 GB.**
+
+### One step short: a full recompile
+
+`--no-cache` segfaults at both 12 GiB and 16 GiB. **That is why `bootstrap.py`'s
+`gen 0` still fails** — rattlec rewrites `Real.antt` on every run (`--gui` swaps
+the source), so the cache is always cold.
+
+**So on a 16 GB machine**:
+
+| Scenario | Works |
+|---|---|
+| `rattlec --gui` | yes (peak ~9 GB) |
+| `rattlec -o out.exe` (cache warm) | yes |
+| `rattlec -o out.exe` (cache cold) | **no**, needs more |
+| `bootstrap.py` | **no**, stops at `gen 0` |
+
+### An extra finding: antt segfaults on an absolute path
+
+Same arguments:
+
+```
+antt nf ... src/Real.antt        → exit 0
+antt nf ... D:/.../src/Real.antt → exit 139 (segfault)
+```
+
+`rattlec` passed the `canonicalized` absolute path, so it always took the crashing
+one. It is relative now (`src/Real.antt`; cwd is `temp/rattlec`). **That is an
+upstream antt bug.**
+
+## 25. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
