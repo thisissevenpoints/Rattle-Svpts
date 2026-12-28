@@ -523,7 +523,15 @@ mod win {
         if demand::commit(at) {
             EXCEPTION_CONTINUE_EXECUTION
         } else {
-            EXCEPTION_CONTINUE_SEARCH
+            // The commit was refused: the process has no more commit to give. Letting the
+            // fault go unhandled ends the process with a bare access violation and nothing
+            // to read, which is what this used to do on a machine with no page file.
+            let says: &[u8] = b"antt: out of committed memory: the system refused more pages (the usual cause is a small commit limit with no page file). Raise --memory-limit's complement or add a page file. This process stops here and reported nothing more.\n";
+            // SAFETY: write and _exit are async-signal-safe; `says` is a static string.
+            unsafe {
+                super::write(2, says.as_ptr().cast(), says.len());
+                super::_exit(3);
+            }
         }
     }
 

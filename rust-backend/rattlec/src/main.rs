@@ -1839,7 +1839,7 @@ fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
 /// The limit is **per task** and the default thread count is the CPU's, so the
 /// defaults (20 cores here, 32 GiB) reserve 640 GiB. That is how this compiler
 /// used to die on a 16 GiB machine: antt segfaulted instead of reporting.
-/// Measured here: `-j 2 --memory-limit 4GiB` peaks at 9215 MB.
+/// Measured here: `-j 2 --memory-limit 3GiB` peaks at 9215 MB.
 /// Override with `RATTLE_JOBS` / `RATTLE_MEMORY`.
 /// `antt`'s FILE argument, relative to the working directory it is given.
 ///
@@ -1854,7 +1854,7 @@ fn nf_jobs() -> String {
 }
 
 fn nf_memory() -> String {
-    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "4GiB".to_string())
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "3GiB".to_string())
 }
 
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
