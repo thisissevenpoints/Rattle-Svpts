@@ -126,6 +126,24 @@ reported.
 The walkthrough is [`docs/adding-a-control.md`](docs/adding-a-control.md); the
 protocol itself is [`docs/control-stream.md`](docs/control-stream.md).
 
+### After moving the repository
+
+`rust-backend/miri/target` is a **junction** pointing at `temp/rust-backend/miri`,
+because `cargo miri`'s runner hard-codes `<workspace>/target`.
+
+**A junction stores an absolute path** — `mklink /J` resolves a relative one to
+absolute first, and there is no relative form to store. So moving the repository
+breaks it and `cargo miri` writes somewhere that does not exist.
+
+After moving, run once:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File dev/repair-links.ps1
+```
+
+It recomputes the target from where the repository is now, removes the old link
+and recreates it. Running it twice is safe.
+
 ## 6. Style
 
 - **Rust**: `cargo fmt` defaults. Comments say **why**; the code says what.

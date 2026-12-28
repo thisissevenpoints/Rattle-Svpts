@@ -1,0 +1,117 @@
+use ui::ui;
+
+// 一个「仪表盘」，把图形界面能做到的都摆在一起：
+// 嵌套水平布局、画布绘图、表格、富文本、各种输入。
+//
+// 左边是导航栏，右边是内容区。内容区里三块：波形画布、指标表格、进度。
+// 每次点击任何按钮，计数器加一，柱状图跟着变。
+
+const BLUE: u32 = 4886745u32;      // 0x4a90d9
+const PALE: u32 = 6737151u32;      // 0x66ccff
+const ORANGE: u32 = 16746496u32;   // 0xff8800
+const GREY: u32 = 8421504u32;      // 0x808080
+
+fn main() -> u8 { 0u8 }
+
+fn put2(s: [u32; 16], i: u32, v: u32) -> [u32; 16] {
+  let mut t = s;
+  t[(i as usize)] = v;
+  t
+}
+
+fn view(state: [u32; 16]) -> [u32; 16] {
+  let tick = state[0];
+  let threshold = state[1];
+
+  ui::rich("Rattle 图形界面", 1u32, PALE);
+  ui::text("左边导航，右边内容。所有控件都是 Rattle 程序推出来的字节流，由 egui 画出来。");
+  ui::separator();
+
+  // ── 外层：左栏 + 右栏 ─────────────────────────────
+  ui::hbox();
+
+  // 左栏
+  ui::hbox();
+  ui::heading2("导航");
+  ui::selectable("总览", 1u32, 1u32);
+  ui::selectable("波形", 2u32, 0u32);
+  ui::selectable("指标", 3u32, 0u32);
+  ui::selectable("设置", 4u32, 0u32);
+  ui::separator();
+  ui::heading3("操作");
+  ui::button("刷新数据", 5u32);
+  ui::button("重置", 6u32);
+  ui::end();
+
+  // 右栏
+  ui::hbox();
+
+  ui::heading2("实时波形");
+  ui::text("柱子随计数变化，点按钮试试。");
+  ui::canvas(272u32, 88u32);
+  let mut i = 0u32;
+  while i < 5u32 {
+    let h = (i * 37u32 + tick * 13u32) % 72u32 + 8u32;
+    ui::fill(8u32 + i * 52u32, 80u32 - h, 40u32, h, BLUE);
+    ui::line(8u32 + i * 52u32, 80u32, 48u32 + i * 52u32, 80u32, GREY);
+    i = i + 1u32;
+  };
+  ui::mark(4u32, 2u32, "sampled", PALE);
+  ui::canvas_end();
+
+  ui::separator();
+
+  ui::heading2("指标");
+  ui::table(3u32);
+  ui::tcol(120u32);
+  ui::tcol(64u32);
+  ui::tcol(96u32);
+  ui::row();
+  ui::tcell("项目");
+  ui::tcell("数值");
+  ui::tcell("状态");
+  ui::row();
+  ui::tcell("采样点");
+  ui::tcell("1024");
+  ui::tcell("正常");
+  ui::row();
+  ui::tcell("阈值");
+  ui::tcell("可调");
+  ui::tcell("正常");
+  ui::row();
+  ui::tcell("帧计数");
+  ui::tcell("增长中");
+  ui::tcell("正常");
+  ui::table_end();
+
+  ui::separator();
+
+  ui::heading2("控制");
+  ui::input("阈值", 20u32, threshold);
+  ui::slider("灵敏度", 21u32, tick % 101u32, 100u32);
+  ui::text_input("搜索", 22u32);
+  ui::separator();
+  ui::heading3("进度");
+  ui::progress(tick % 101u32, 100u32);
+  ui::rich("已处理 ", 0u32, GREY);
+  ui::value(tick);
+  ui::rich(" 个采样点", 0u32, GREY);
+
+  ui::end();
+  ui::end();
+
+  state
+}
+
+fn on_click(state: [u32; 16], id: u32) -> [u32; 16] {
+  // 任何点击都让帧计数加一 —— 柱状图跟着变，看得出界面是活的。
+  if id == 6u32 {
+    return put2(put2(state, 0u32, 0u32), 1u32, 50u32);
+  };
+  put2(state, 0u32, state[0] + 1u32)
+}
+
+fn on_value(state: [u32; 16], id: u32, v: u32) -> [u32; 16] {
+  if id == 20u32 { return put2(state, 1u32, v); };
+  put2(state, 2u32, v)
+}

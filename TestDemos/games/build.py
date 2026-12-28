@@ -10,6 +10,8 @@ that -- and compiles what it prints, with only the system-call shim left in Rust
 Products go to the repository's temp/games/.
 """
 import pathlib
+import os
+import shutil
 import subprocess
 import sys
 
@@ -18,7 +20,9 @@ BACKEND = HERE.parent.parent / "rust-backend"
 ROOT = BACKEND.parent
 COMPILER = BACKEND / "selfhost/tools/build/compiler.exe"
 RATTLEC = BACKEND / "rattlec/target/release/rattlec.exe"
-RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+# $RUSTC wins; otherwise whatever rustc is on PATH. A toolchain path is a
+# machine, and the repository should not name one.
+RUSTC = os.environ.get("RUSTC") or shutil.which("rustc") or "rustc"
 
 sys.path.insert(0, str(BACKEND / "selfhost/tools"))
 import wrap  # noqa: E402

@@ -12,13 +12,17 @@ counted separately, because the compiler has no way to know they are not Rust.
     python corpus.py
 """
 import pathlib
+import os
+import shutil
 import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 BUILD = HERE / "build"
-RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+# $RUSTC wins; otherwise whatever rustc is on PATH. A toolchain path is a
+# machine, and the repository should not name one.
+RUSTC = os.environ.get("RUSTC") or shutil.which("rustc") or "rustc"
 
 
 def run(cmd):

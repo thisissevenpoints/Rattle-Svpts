@@ -18,6 +18,8 @@ compiler a dialect it does not implement.
     python harness.py
 """
 import pathlib
+import os
+import shutil
 import subprocess
 import sys
 
@@ -27,7 +29,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 HARNESS = ROOT / "Rattle/bazel/harness"
 BUILD = HERE / "build"
-RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+# $RUSTC wins; otherwise whatever rustc is on PATH. A toolchain path is a
+# machine, and the repository should not name one.
+RUSTC = os.environ.get("RUSTC") or shutil.which("rustc") or "rustc"
 
 
 def run(cmd):

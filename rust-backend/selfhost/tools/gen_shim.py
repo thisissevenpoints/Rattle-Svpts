@@ -9,8 +9,10 @@ cannot drift apart.
 """
 import pathlib
 
-MAIN = pathlib.Path('D:/simpletasks/anthropic-repos/rust-backend/rattlec/src/main.rs')
-COMPILER = pathlib.Path('D:/simpletasks/anthropic-repos/rust-backend/selfhost/compiler.rt')
+# Relative to this file, so the repository can live anywhere.
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+MAIN = ROOT / "rust-backend/rattlec/src/main.rs"
+COMPILER = ROOT / "rust-backend/selfhost/compiler.rt"
 
 text = MAIN.read_text(encoding='utf-8')
 start = text.index('const SHIM: &str = r#"') + len('const SHIM: &str = r#"')

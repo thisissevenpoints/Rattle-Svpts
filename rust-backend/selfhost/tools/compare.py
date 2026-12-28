@@ -12,11 +12,15 @@ expr.exe is a complete program and builds as it stands. The self-hosting
 compiler emits the program on its own, so the shim and the wrapper go round it.
 """
 import pathlib
+import os
+import shutil
 import subprocess
 
 import wrap
 
-RUSTC = "C:/Users/iamse/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+# $RUSTC wins; otherwise whatever rustc is on PATH. A toolchain path is a
+# machine, and the repository should not name one.
+RUSTC = os.environ.get("RUSTC") or shutil.which("rustc") or "rustc"
 HERE = pathlib.Path(__file__).resolve().parent
 
 CASES = ["2+3*4", "(1+2)*(3+4)", "10-3-2", "100-1", "7", "1+2+3+4", "8/2+1", "(5)",

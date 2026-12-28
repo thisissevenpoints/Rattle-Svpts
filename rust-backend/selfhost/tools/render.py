@@ -438,9 +438,10 @@ def flow(page: Page, controls: list[tuple]) -> None:
             at = nxt
             continue
         if kind == 34:                                # hbox, to its matching end
-            # A real hbox lays its children out sideways; the renderer only has a
-            # vertical page, so it draws the run as `[a] [b]` on one line. That is
-            # enough to see the nesting and the order, which is what it is for.
+            # The page is vertical, so a horizontal run cannot really be laid out.
+            # What it does instead: render the contents anyway, indented, so the
+            # nesting and every control in it can be seen. The window is the real
+            # layout; this is the overview.
             nxt, depth = at + 1, 0
             while nxt < len(controls):
                 if controls[nxt][0] == 34:
@@ -450,15 +451,12 @@ def flow(page: Page, controls: list[tuple]) -> None:
                         break
                     depth -= 1
                 nxt += 1
-            labels = []
-            j = at + 1
-            while j < nxt:
-                c = controls[j]
-                if c[0] in (0, 1, 8, 15) and len(c) > 1:
-                    labels.append(c[1])
-                j += 1
-            page.label("[" + "] [".join(labels) + "]", fill=(200, 220, 255))
-            page.y += 22
+            page.left += 12
+            page.right -= 4
+            page.d.line([page.left - 8, page.y, page.left - 8, page.y + 16], fill=(70, 90, 120))
+            flow(page, controls[at + 1:nxt])
+            page.left -= 12
+            page.right += 4
             at = nxt + 1
             continue
         if kind == 27:                                # canvas, then its drawing

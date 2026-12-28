@@ -119,6 +119,22 @@ cd TestDemos\gallery;    python build.py --gui
 完整教程见 [`docs/adding-a-control.md`](docs/adding-a-control.md)；
 协议本身见 [`docs/control-stream.md`](docs/control-stream.md)。
 
+### 移动仓库之后
+
+`rust-backend/miri/target` 是一个 **junction**（指向 `temp/rust-backend/miri`），
+因为 `cargo miri` 的 runner 把 `<workspace>/target` 写死了。
+
+**junction 存的是绝对路径** —— `mklink /J` 会把相对路径解析成绝对再存，没有相对形式。
+所以**移动仓库会让它断掉**，`cargo miri` 会写到一个不存在的地方。
+
+移动之后跑一次：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File dev/repair-links.ps1
+```
+
+它按当前仓库位置重算目标，删掉旧链接再重建。可以反复跑。
+
 ## 六、代码风格
 
 - **Rust**：`cargo fmt` 的默认风格。注释用 `//`，**解释为什么**，不解释做了什么。
