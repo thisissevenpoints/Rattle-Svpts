@@ -9,6 +9,8 @@ which gate refused it.
 import json
 import pathlib
 import subprocess
+
+import real  # noqa: E402
 import sys
 
 from cases import CASES
@@ -143,7 +145,7 @@ from real import TEMPLATE
 
 
 def run_nf(name):
-    return subprocess.run([str(ANTT), "nf", "--step-limit", "400000000", "--memory-limit", "32GiB", str(ROOT / "src" / "Real.antt"), name],
+    return subprocess.run([str(ANTT), "nf", "-j", real.NF_JOBS, "--step-limit", "400000000", "--memory-limit", real.NF_MEMORY, str(ROOT / "src" / "Real.antt"), name],
                           capture_output=True, cwd=str(ROOT), encoding="utf-8", errors="replace", timeout=120)
 
 

@@ -322,9 +322,16 @@ all_rust =
 
 
 def run_nf(name):
-    return subprocess.run([str(ANTT), "nf", "--step-limit", "400000000", "--memory-limit", "32GiB", str(ROOT / "src" / "Real.antt"), name],
+    return subprocess.run([str(ANTT), "nf", "-j", NF_JOBS, "--step-limit", "400000000", "--memory-limit", NF_MEMORY, str(ROOT / "src" / "Real.antt"), name],
                           capture_output=True, cwd=str(ROOT), encoding="utf-8", errors="replace")
 
+
+# `antt nf`'s `-j` and `--memory-limit`. The limit is **per task** and the
+# default thread count is the CPU's, so 20 cores times 32 GiB reserved 640 GiB and
+# antt segfaulted on a 16 GiB machine. Measured at "-j 2 --memory-limit 8GiB":
+# exit 0, peak 9215 MB.
+NF_JOBS = os.environ.get("RATTLE_JOBS", "2")
+NF_MEMORY = os.environ.get("RATTLE_MEMORY", "8GiB")
 
 def nf(name):
     out = run_nf(name)

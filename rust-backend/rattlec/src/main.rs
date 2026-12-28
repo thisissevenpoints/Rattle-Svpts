@@ -616,17 +616,20 @@ fn emit(input: &Path) -> Result<String, String> {
 
     // 2. the front end
     let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
+    // `antt nf`'s limits; see `nf_jobs`.
+    let jobs = nf_jobs();
+    let memory = nf_memory();
     if !antt.exists() {
         return Err(format!("{} is missing; build AnTT first", antt.display()));
     }
-    run(&antt, &["check", project.to_str().unwrap()], &build, &[])?;
+    run(&antt, &["check", REAL], &build, &[])?;
 
     // 3. the Rust
     let emitted = run(
         &antt,
         // `--whole` prints all of it. Without it a program over 1 MiB is cut
         // short and the front end says so, which reads as a refusal.
-        &["nf", "--whole", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "all_rust"],
+        &["nf", "-j", &jobs, "--whole", "--step-limit", "400000000", "--memory-limit", &memory, REAL, "all_rust"],
         &build,
         &[],
     )?;
@@ -635,7 +638,7 @@ fn emit(input: &Path) -> Result<String, String> {
     if rust.trim() == "refused" {
         let why = run(
             &antt,
-            &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "refusal"],
+            &["nf", "-j", &jobs, "--step-limit", "400000000", "--memory-limit", &memory, REAL, "refusal"],
             &build,
             &[],
         )?;
@@ -643,7 +646,7 @@ fn emit(input: &Path) -> Result<String, String> {
     }
     let main_id: u64 = run(
         &antt,
-        &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "main_id"],
+        &["nf", "-j", &jobs, "--step-limit", "400000000", "--memory-limit", &memory, REAL, "main_id"],
         &build,
         &[],
     )?
@@ -670,7 +673,7 @@ fn emit(input: &Path) -> Result<String, String> {
     // item table the name lives in.
     let ref_str: u64 = run(
         &antt,
-        &["nf", "--step-limit", "400000000", "--memory-limit", "32GiB", project.to_str().unwrap(), "ref_str_id"],
+        &["nf", "-j", &jobs, "--step-limit", "400000000", "--memory-limit", &memory, REAL, "ref_str_id"],
         &build,
         &[],
     )?
@@ -1735,8 +1738,8 @@ fn main_id_of(input: &Path) -> Result<u64, String> {
         return Err(format!("{} is missing; build AnTT first", antt.display()));
     }
     let out = std::process::Command::new(&antt)
-        .args(["nf", "--step-limit", "400000000", "--memory-limit", "32GiB"])
-        .arg(project.to_str().unwrap())
+        .args(["nf", "-j", &nf_jobs(), "--step-limit", "400000000", "--memory-limit", &nf_memory()])
+        .arg(REAL)
         .arg("main_id")
         .current_dir(&build)
         .output()
@@ -1808,6 +1811,29 @@ fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
 }
 
 /// Run a command, returning its stdout as text, or an error carrying stderr.
+/// `antt nf`'s `-j` and `--memory-limit`.
+///
+/// The limit is **per task** and the default thread count is the CPU's, so the
+/// defaults (20 cores here, 32 GiB) reserve 640 GiB. That is how this compiler
+/// used to die on a 16 GiB machine: antt segfaulted instead of reporting.
+/// Measured here: `-j 2 --memory-limit 8GiB` peaks at 9215 MB.
+/// Override with `RATTLE_JOBS` / `RATTLE_MEMORY`.
+/// `antt`'s FILE argument, relative to the working directory it is given.
+///
+/// `build` (`temp/rattlec`) is that directory, and a Windows **absolute** path
+/// makes `antt nf` segfault: the same arguments with `src/Real.antt` exit 0,
+/// with `D:/.../src/Real.antt` exit 139. Nothing about the path's contents
+/// differs, so this is a bug in how antt reads it.
+const REAL: &str = "src/Real.antt";
+
+fn nf_jobs() -> String {
+    std::env::var("RATTLE_JOBS").unwrap_or_else(|_| "2".to_string())
+}
+
+fn nf_memory() -> String {
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "8GiB".to_string())
+}
+
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
     let mut command = Command::new(program);
     command.args(args).current_dir(cwd);
@@ -1924,7 +1950,7 @@ fn emit_names(input: &Path) -> Result<String, String> {
         .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
     copy_project(&build, &root)?;
     let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
-    run(&antt, &["check", project.to_str().unwrap()], &build, &[])?;
+    run(&antt, &["check", REAL], &build, &[])?;
     run(
         &antt,
         &[
@@ -1933,7 +1959,7 @@ fn emit_names(input: &Path) -> Result<String, String> {
             "400000000",
             "--memory-limit",
             "32GiB",
-            project.to_str().unwrap(),
+            REAL,
             "names_rust",
         ],
         &build,
