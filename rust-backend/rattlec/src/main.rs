@@ -610,7 +610,7 @@ fn emit(input: &Path) -> Result<String, String> {
     let project = fs::canonicalize(&src)
         .unwrap_or(src.clone())
         .join("Real.antt");
-    fs::write(&project, render(&source))
+    write_if_changed(&project, &render(&source))
         .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
     copy_project(&build, &root)?;
 
@@ -1730,7 +1730,7 @@ fn main_id_of(input: &Path) -> Result<u64, String> {
     let project = fs::canonicalize(&src)
         .unwrap_or(src.clone())
         .join("Real.antt");
-    fs::write(&project, render(&source))
+    write_if_changed(&project, &render(&source))
         .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
     copy_project(&build, &root)?;
     let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
@@ -1783,6 +1783,22 @@ fn repo_root() -> PathBuf {
 
 /// `antt-project.json` names the mount roots, and `Lib.antt` lists the modules
 /// the program's project refers to; both are copied next to the program.
+/// Writes only when the content differs.
+///
+/// `antt` trusts its cache of unchanged text (`--no-cache` says so), so rewriting
+/// an identical file throws that away and forces a full elaboration. A full
+/// elaboration is the path that dies for lack of memory: measured, a cached run
+/// peaks at 9.2 GB, while `--no-cache` segfaults at 16 GiB.
+fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
+    if let Ok(old) = fs::read_to_string(path) {
+        if old == text {
+            return Ok(false);
+        }
+    }
+    fs::write(path, text)?;
+    Ok(true)
+}
+
 fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
     // JSON needs forward slashes; a Windows path's backslashes would be escapes.
     let r = root.to_string_lossy().replace('\\', "/");
@@ -1790,7 +1806,7 @@ fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
         "{{\n  \"name\": \"RustBackend\",\n  \"mounts\": {{\n    \"RattleLanguage\": \"{r}/Rattle/logic/semantics/language\",\n    \"RattleIeee\": \"{r}/Rattle/logic/semantics/ieee\",\n    \"RattleIntegers\": \"{r}/Rattle/logic/semantics/integers\",\n    \"RattleDenotation\": \"{r}/Rattle/logic/semantics/denotation\",\n    \"RattleReference\": \"{r}/Rattle/reference\",\n    \"std\": \"{r}/AnTT/lib\",\n    \"native\": \"{r}/AnTT/lib/native\",\n    \"RattleTrees\": \"{r}/Rattle/logic/semantics/trees\"\n  }},\n  \"native-extensions\": [\"nat\", \"char\", \"string\"]\n}}\n",
         r = r
     );
-    fs::write(build.join("antt-project.json"), mounts)
+    write_if_changed(&build.join("antt-project.json"), &mounts)
         .map_err(|e| format!("cannot write antt-project.json: {e}"))?;
 
     // the emitter's own modules, which the template refers to by name; antt
@@ -1799,14 +1815,19 @@ fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
     for module in ["Rust.antt", "Compile.antt", "Core.antt", "Example.antt"] {
         let from = root.join("rust-backend").join("src").join(module);
         if from.exists() {
-            fs::copy(&from, src.join(module))
+            // Only when the bytes differ, or antt's cache of unchanged text is
+            // thrown away and the next nf is a full elaboration.
+            let text = fs::read_to_string(&from)
+                .map_err(|e| format!("cannot read {}: {e}", from.display()))?;
+            write_if_changed(&src.join(module), &text)
                 .map_err(|e| format!("cannot copy {}: {e}", from.display()))?;
         }
     }
-    fs::write(
-        build.join("src").join("Lib.antt"),
+    write_if_changed(
+        &build.join("src").join("Lib.antt"),
         "pub mod Compile\npub mod Core\npub mod Example\npub mod Rust\npub mod Real\n",
     )
+    .map(|_| ())
     .map_err(|e| format!("cannot write Lib.antt: {e}"))
 }
 
@@ -1946,7 +1967,7 @@ fn emit_names(input: &Path) -> Result<String, String> {
     let project = fs::canonicalize(&src)
         .unwrap_or(src.clone())
         .join("Real.antt");
-    fs::write(&project, render(&source))
+    write_if_changed(&project, &render(&source))
         .map_err(|e| format!("cannot write {}: {e}", project.display()))?;
     copy_project(&build, &root)?;
     let antt = root.join("temp").join("antt").join("debug").join("antt.exe");
