@@ -255,6 +255,20 @@ mod win {
             all.retain(|it| it.start != start);
         }
 
+        /// Mark the pages of `at..at+len` writable without committing them. A touch
+        /// commits one chunk, so a mapping nobody writes costs nothing. See `mprotect`.
+        pub fn widen(at: usize, len: usize) -> bool {
+            let mut all = ranges().lock().unwrap_or_else(|it| it.into_inner());
+            let mut found = false;
+            for it in all.iter_mut() {
+                if at < it.end && at.saturating_add(len) > it.start {
+                    it.writable = true;
+                    found = true;
+                }
+            }
+            found
+        }
+
         /// Whether `at` lies in a mapping that is committed on demand.
         pub fn holds(at: usize) -> bool {
             let all = ranges().lock().unwrap_or_else(|it| it.into_inner());
@@ -332,8 +346,19 @@ mod win {
     }
 
     pub unsafe fn mprotect(address: *mut c_void, length: usize, prot: c_int) -> c_int {
-        // A demand mapping may still be uncommitted here; commit the range first, so that the
-        // protection change has something to apply to.
+        // Widening a mapping that is committed on demand must not commit it, and that is what
+        // this used to do. antt-appendvec moves its writable frontier in 64 MB steps, so every
+        // time a vector outgrew its frontier this charged for 64 MB of pages -- whether or not a
+        // byte of them was ever written. A few hundred of those is several GiB, and on a machine
+        // with no page file that ended the process at a program size the same code coped with on
+        // Linux, where mprotect commits nothing.
+        //
+        // So the range is only marked writable. A touch faults, the handler commits one chunk,
+        // and the instruction is retried. A PROT_NONE mapping still commits and protects as it
+        // did, because the whole point of one is that a touch faults.
+        if demand::holds(address as usize) && prot != PROT_NONE && length > 0 {
+            return if demand::widen(address as usize, length) { 0 } else { -1 };
+        }
         if demand::holds(address as usize) {
             let mut at = address as usize;
             let end = at + length;
