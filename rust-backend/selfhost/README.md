@@ -15,18 +15,25 @@ compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
 
 英文版本见 [`README.en.md`](README.en.md)。
 
-## 现在跑不了的一步
+## 每一步都能跑
 
-`bootstrap.py` 的 `gen 0`（`rattlec` 编 `compiler.rt`）现在失败：`antt nf` 段错误
-（`0xC0000005`），stderr 空。完整调查见 `CHANGELOG.md` 第 23 节。
+`bootstrap.py` 一条命令跑完全部：stage 0（`rattlec` 编 `compiler.rt`）、stage 1（自举编译器
+编自己）、**stage 2 必须是不动点**（两者对 `compiler.rt` 的输出逐字节相同），再检查
+`expr.rt` / `lex.rt` / `tok.rt`，最后跑 `TestDemos/` 下的每个程序。
 
-**现象**：`--memory-limit` 3 GiB 以下报 `ResourceLimit`（正常），4 GiB 以上**段错误**。
-崩在分配失败的路径上。这台机器无页面文件，提交空闲 9 GB。
+**曾经失败的是 `gen 0`**：`antt nf` 在分配失败的路径上段错误（`0xC0000005`）。两处根因
+都不在编译器本身：
 
-**影响**：只有 `gen 0`。其余各步（`gallery`、`calculator`、`games`、`guienv`、
-`mahjong`）用旧的 `compiler.exe` 仍能过；`rattlec --gui` 与渲染器完全不依赖它。
+- `antt-platform` 的 `mprotect` 对一个 demand 映射**提交了整个范围**，而 `antt-appendvec`
+  以 64 MB 为单位推进可写边界 —— 每个 appendvec 越过边界就给 64 MB 页面记账，写了 0 字节。
+  约 130 个 appendvec 就是 8.3 GB，正好对上 ~9 GB 的峰值。修好后 `compiler.rt` 的需求从
+  **超过 12 GiB 降到 8 GiB**。见 `CHANGELOG.md` 第 32 节。
+- 提交不够时 `antt` 现在说人话并 `_exit(3)`，不再段错误。
 
-**三个选项**：加页面文件、查 `antt` 的分配失败路径、减少 `compiler.rt` 的计算量。
+**内存**：`compiler.rt` 需要 8 GiB（`nf_memory()` 的默认值，`RATTLE_MEMORY` 可覆盖）。
+那是个**天花板不是预留** —— 需要更少的程序从不取更多。
+
+语料那边的情况见 [`CORPUS.md`](CORPUS.md)。
 
 ## 检查了什么
 
@@ -50,7 +57,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              686080 bytes
+  gen 0  rattlec              811008 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical

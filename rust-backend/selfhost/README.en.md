@@ -17,23 +17,27 @@ again, and every generation after that produces the same Rust, byte for byte.
 That is the whole claim, and it is checked rather than asserted. `tools/bootstrap.py`
 runs everything below in one command.
 
-## The step that no longer runs
+## Every step runs
 
-`bootstrap.py`'s `gen 0` (rattlec compiling compiler.rt) now fails: `antt nf`
-segfaults (`0xC0000005`) with an empty stderr. The full investigation is section 23
-of `CHANGELOG.md`.
+`bootstrap.py` runs everything in one command: stage 0 (rattlec compiling compiler.rt),
+stage 1 (the self-built compiler compiling itself), **stage 2 must be a fixed point**
+(both turn compiler.rt into the same Rust byte for byte), then expr.rt, lex.rt and tok.rt
+against reference answers, then every program under TestDemos/.
 
-**Symptom**: at 3 GiB and below `--memory-limit` reports `ResourceLimit` cleanly; at
-4 GiB and above it segfaults. It dies in the allocation-failure path. This machine
-has no page file and 9 GB of commit free.
+**What used to fail was `gen 0`**: `antt nf` segfaulted in the allocation-failure path
+(`0xC0000005`). Neither cause was in the compiler:
 
-**Reach**: `gen 0` only. The other steps (gallery, calculator, games, guienv,
-mahjong) still pass against the older `compiler.exe`, and `rattlec --gui` and the
-renderer do not use it at all.
+- `antt-platform`'s `mprotect` committed the whole span of a demand mapping, and
+  `antt-appendvec` widens its writable frontier in 64 MB steps -- so every appendvec that
+  outgrew its frontier charged for 64 MB of pages and wrote none of them. A few hundred
+  of those is 8.3 GB, which is the ~9 GB peak. With that fixed, compiler.rt needs 8 GiB
+  where it needed over 12. See section 32 of `CHANGELOG.md`.
+- When the commit is refused, `antt` now says so and exits 3 rather than segfaulting.
 
-**Three options**: add a page file, look at antt's allocation-failure path, or
-reduce compiler.rt's computation.
+**Memory**: compiler.rt needs 8 GiB (`nf_memory()`'s default, `RATTLE_MEMORY` overrides).
+That is a ceiling and not a reservation -- a program that needs less never takes more.
 
+For the corpus, see [`CORPUS.md`](CORPUS.md).
 ## What is checked
 
 ```
@@ -56,7 +60,7 @@ the self-built compiler, on every program here:
   harness protocol   copied, and rustc accepts it as a library
   harness with_io    needs the dialect machinery
   harness 1 reached, 2 beyond copying
-  gen 0  rattlec              686080 bytes
+  gen 0  rattlec              811008 bytes
   gen 1  compiled by gen 0    163840 bytes  output identical
   gen 2  compiled by gen 1    163840 bytes  output identical
   gen 3  compiled by gen 2    163840 bytes  output identical

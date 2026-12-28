@@ -118,8 +118,8 @@ cd ..\selfhost\tools; python bootstrap.py
 rattlec.exe input.rt -o output.exe
 ```
 
-`bootstrap.py` 目前停在 `gen 0`（`antt nf` 段错误，见 `CHANGELOG.md`
-第 25 节）已修，现在全绿；`rattlec input.rt -o output.exe` 也不受影响。
+`bootstrap.py` 现在全绿，包括 stage 2 的不动点检查（见 `CHANGELOG.md` 第 32 节，
+和 `rust-backend/selfhost/CORPUS.md`）。`rattlec input.rt -o output.exe` 也不受影响。
 
 它需要 `antt.exe`（从 `AnTT` 构建）和 `rustc`。中间文件写在输出旁边的 `build/`
 （AnTT 项目、生成的 Rust），挂载路径用绝对路径写在 `build/src/antt-project.json`。
