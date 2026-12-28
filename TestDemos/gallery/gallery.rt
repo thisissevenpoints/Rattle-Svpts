@@ -128,6 +128,17 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::heading("布局");
   ui::text("水平容器，里面再套一层，看嵌套对不对。");
   ui::hbox();
+  ui::separator();
+
+  ui::heading("富文本");
+  ui::rich("粗体的一行。", 1u32, 0u32);
+  ui::rich("斜体的一行。", 2u32, 0u32);
+  ui::rich("带下划线的一行。", 4u32, 0u32);
+  ui::rich("自己的颜色。", 0u32, 0xff8800u32);
+  ui::rich("粗体加颜色。", 1u32, 0x66ccffu32);
+  ui::separator();
+
+  ui::heading("布局");
   ui::hbox();
   ui::button("甲", 100u32);
   ui::button("乙", 101u32);

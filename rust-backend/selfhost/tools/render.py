@@ -146,6 +146,11 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
+        elif kind == 36:
+            s, at = text(data, at)
+            style, at = u32(data, at)
+            rgb, at = u32(data, at)
+            out.append((36, s, style, rgb))
         elif kind in (9, 11, 12, 19, 23, 25, 31, 34, 35):
             out.append((kind,))
         else:
@@ -263,6 +268,12 @@ def one(page: Page, c: tuple) -> None:
     elif kind == 21:                                  # heading3
         page.label(c[1], size=15, fill=(210, 210, 210))
         page.y += 24
+    elif kind == 36:                                  # rich text
+        fill = (220, 220, 220)
+        if c[3]:
+            fill = ((c[3] >> 16) & 255, (c[3] >> 8) & 255, c[3] & 255)
+        page.d.text((page.left, page.y), c[1], font=font(14 if c[2] & 1 == 0 else 15), fill=fill)
+        page.y += 22
     elif kind == 33:                                  # file_pick
         page.box(page.left, page.y, page.left + 140, page.y + 24, fill=FILL)
         page.d.text((page.left + 8, page.y + 5), c[1], font=font(13), fill=FG)

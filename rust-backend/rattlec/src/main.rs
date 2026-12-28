@@ -411,6 +411,8 @@ fn ctl_tcol(w: u32) { unsafe { ui_push(32u8); } ctl_word(w); }
 fn ctl_file_pick(s: &str, id: u32) { unsafe { ui_push(33u8); } ctl_str(s); ctl_word(id); }
 fn ctl_hbox() { unsafe { ui_push(34u8); } }
 fn ctl_end() { unsafe { ui_push(35u8); } }
+// Style is a set of bits: 1 bold, 2 italic, 4 underlined. Colour 0 leaves it to the theme.
+fn ctl_rich(s: &str, style: u32, rgb: u32) { unsafe { ui_push(36u8); } ctl_str(s); ctl_word(style); ctl_word(rgb); }
 
 // A file picker. `GetOpenFileNameW` wants an OPENFILENAMEW, whose fields are in
 // an order that matters; getting one wrong yields a dialog that does not open,
@@ -979,6 +981,9 @@ enum Control {
     /// the shell keeps a stack of them, so a column can hold a row of groups.
     HBox,
     End,
+    /// Text with emphasis and a colour. `style` is a set of bits: 1 bold,
+    /// 2 italic, 4 underlined. `rgb` of 0 means the theme's own colour.
+    Rich(String, u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -1128,6 +1133,12 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
             }
             34 => out.push(Control::HBox),
             35 => out.push(Control::End),
+            36 => {
+                let t = text(bytes, &mut at);
+                let s = word(bytes, &mut at);
+                let c = word(bytes, &mut at);
+                out.push(Control::Rich(t, s, c));
+            }
             _ => break,
         }
     }
@@ -1225,7 +1236,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 36];
+                let mut kinds = [0usize; 37];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -1264,6 +1275,7 @@ __RUN__
                         Control::FilePick(..) => 33,
                         Control::HBox => 34,
                         Control::End => 35,
+                        Control::Rich(..) => 36,
                     };
                     kinds[k] += 1;
                 }
@@ -1760,6 +1772,22 @@ fn draw_from(
             // handled above, around the slice they wrap
             Control::Scroll(..) => {}
             Control::HBox | Control::End => {}
+            Control::Rich(t, style, rgb) => {
+                let mut text = egui::RichText::new(t);
+                if style & 1 != 0 {
+                    text = text.strong();
+                }
+                if style & 2 != 0 {
+                    text = text.italics();
+                }
+                if style & 4 != 0 {
+                    text = text.underline();
+                }
+                if rgb != 0 {
+                    text = text.color(colour(rgb));
+                }
+                ui.label(text);
+            }
         }
     }
     at
