@@ -146,7 +146,11 @@ def check_refusal(compiler: pathlib.Path, source: str, name: str, label: str) ->
     path = BUILD / "refusal.rt"
     path.write_text(source, encoding="utf-8", newline="\n")
     done = run([compiler, path])
-    if done.returncode != 1 or f"bad call: {name}" not in done.stdout:
+    # The message is on standard error: only the emitted Rust goes to standard
+    # output, and mixing them was a fault that cost a round (a warning line at the
+    # head of the output made rustc read a line number as an item).
+    said = done.stdout + done.stderr
+    if done.returncode != 1 or f"bad call: {name}" not in said:
         raise SystemExit(f"{compiler.name} accepted {label}: "
                          f"exit={done.returncode} out={done.stdout[:120]!r}")
     print(f"  refusal  {label} is rejected and named")
