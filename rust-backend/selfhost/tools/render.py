@@ -146,6 +146,10 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
+        elif kind == 37:
+            x, at = u32(data, at)
+            y, at = u32(data, at)
+            out.append((37, x, y))
         elif kind == 36:
             s, at = text(data, at)
             style, at = u32(data, at)
@@ -268,6 +272,8 @@ def one(page: Page, c: tuple) -> None:
     elif kind == 21:                                  # heading3
         page.label(c[1], size=15, fill=(210, 210, 210))
         page.y += 24
+    elif kind == 37:                                  # spacing: the page is fixed
+        pass
     elif kind == 36:                                  # rich text
         fill = (220, 220, 220)
         if c[3]:

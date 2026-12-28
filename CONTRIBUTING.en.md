@@ -83,7 +83,7 @@ segfault — the cause was the size of a committed chunk; fixed, section 25 of
 python generations.py 5     # stability across generations
 python corpus.py            # coverage over 720 Rattle files
 python gui.py               # the mahjong GUI's control stream
-python gallery.py           # the gallery: 37 controls
+python gallery.py           # the gallery: 38 controls
 python calculator.py        # the calculator: stream and seven key sequences
 python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
 ```

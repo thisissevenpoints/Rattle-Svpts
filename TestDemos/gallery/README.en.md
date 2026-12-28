@@ -2,7 +2,7 @@
 
 Chinese original: [`README.md`](README.md).
 
-One of each of the thirty-seven controls, all visible in one window. Its use is concrete: **when a
+One of each of the thirty-eight controls, all visible in one window. Its use is concrete: **when a
 control is added, this is where it is seen to appear**. A control has to pass three gates, and
 missing any one of them means it does not draw —
 
@@ -27,7 +27,7 @@ python build.py --gui       # builds a window and opens it
 Through `rattlec`: only it has a window, and `--gui` is it. 104 lines — `antt nf --whole`
 has no trouble with it.
 
-## The thirty-seven controls
+## The thirty-eight controls
 
 The stream is a kind byte followed by fixed-width arguments; `text` is a u32 length and then the
 bytes.
@@ -71,6 +71,7 @@ bytes.
 | 34 | `hbox` | — |
 | 35 | `end` | — |
 | 36 | `rich` | text, style, colour |
+| 37 | `spacing` | x, y |
 
 **Containers**: `hbox`/`end` is the only pair that may nest (a horizontal run, and
 an hbox may hold an hbox). `grid` consumes the `cell`s that follow, `select` the

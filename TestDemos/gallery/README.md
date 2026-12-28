@@ -2,7 +2,7 @@
 
 英文版本见 [`README.en.md`](README.en.md)。
 
-37 种控件各画一份，一个窗口里全看得到。它的用处很具体：**加一个新控件，先看它
+38 种控件各画一份，一个窗口里全看得到。它的用处很具体：**加一个新控件，先看它
 能不能在这里出现**。控件要过三道关，缺一道就画不出来 ——
 
 1. `ui::` 函数把 kind 字节和参数推进流里（`rattlec/template.antt`）；
@@ -22,7 +22,7 @@ python build.py --gui       # 编一个窗口并打开它
 
 走 `rattlec`：只有它有窗口，`--gui` 就是它。104 行，`antt nf --whole` 毫无压力。
 
-## 37 种控件
+## 38 种控件
 
 流是 kind 字节加定长参数，`text` 是 u32 长度加字节。
 
@@ -65,6 +65,7 @@ python build.py --gui       # 编一个窗口并打开它
 | 34 | `hbox` | — |
 | 35 | `end` | — |
 | 36 | `rich` | 文本, 样式, 颜色 |
+| 37 | `spacing` | x, y |
 
 **容器**：`hbox`/`end` 是唯一能嵌套的一对（水平排列，可以套 `hbox`）；
 `grid` 吃掉后面连续的 `cell`，`select` 吃掉连续的 `selectable` 直到 `select_end`，

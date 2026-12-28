@@ -157,6 +157,14 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::text("上面空了 24 点。");
   ui::separator();
 
+  ui::heading("控件间距");
+  ui::text("收紧到 2 点，看按钮挨得多近；再放回默认的 8 和 4。");
+  ui::spacing(2u32, 2u32);
+  ui::button("紧凑的一行", 110u32);
+  ui::button("另一行", 111u32);
+  ui::spacing(8u32, 4u32);
+  ui::separator();
+
   ui::heading("网格（四列）");
   ui::grid(4u32);
   ui::cell("一", 10u32, 0u32);
