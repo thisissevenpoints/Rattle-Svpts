@@ -22,7 +22,7 @@ Each control is **one kind byte** followed by fixed-width arguments:
 "consuming the run of such-and-such that follows". The only paired markers are
 `scroll`/`scroll_end`, and there is one level only.
 
-## 2. The thirty-eight
+## 2. The thirty-nine
 
 | kind | `ui::` | arguments | what the shell draws |
 |---|---|---|---|
@@ -64,6 +64,7 @@ Each control is **one kind byte** followed by fixed-width arguments:
 | 35 | `end` | — | the container ends |
 | 36 | `rich` | text, style, colour | text with emphasis and a colour |
 | 37 | `spacing` | x, y | the spacing after this, in points |
+| 38 | `theme` | background, accent | the panel and accent colours after this |
 
 ## 3. Container rules
 

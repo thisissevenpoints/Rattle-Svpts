@@ -296,7 +296,7 @@ $ echo $?
 
 `tools/gui.py` —— 编译麻将 GUI 程序，画一帧，数它推的控件。
 
-`tools/gallery.py` —— 编译控件陈列室，数 37 种控件各自的数目。哪种控件没实现、
+`tools/gallery.py` —— 编译控件陈列室，数 39 种控件各自的数目。哪种控件没实现、
 或者 kind 字节对不上，都会数成 0。
 
 `tools/calculator.py` —— 编译计算器，数控件流（`heading` 3、`value` 5、`grid` 1、

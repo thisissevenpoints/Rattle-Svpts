@@ -157,6 +157,13 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   ui::text("上面空了 24 点。");
   ui::separator();
 
+  ui::heading("主题");
+  ui::text("换背景和强调色，之后的所有控件都跟着变。棋盘的四色不变 —— 那是语义色。");
+  ui::theme(10466816u32, 5307388u32);
+  ui::button("新的背景", 120u32);
+  ui::selectable("新的强调色", 121u32, 1u32);
+  ui::separator();
+
   ui::heading("控件间距");
   ui::text("收紧到 2 点，看按钮挨得多近；再放回默认的 8 和 4。");
   ui::spacing(2u32, 2u32);

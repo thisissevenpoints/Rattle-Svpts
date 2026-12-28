@@ -18,7 +18,7 @@
 |---|---|
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | **要改代码**：环境、构建、验证、提交规矩、已知会挡住你的事 |
 | [`docs/architecture.md`](docs/architecture.md) | **想理解整体**：五个组件、三条管线、验证结构 |
-| [`docs/control-stream.md`](docs/control-stream.md) | **要加控件或调界面**：38 种控件的协议、容器规则、事件 |
+| [`docs/control-stream.md`](docs/control-stream.md) | **要加控件或调界面**：39 种控件的协议、容器规则、事件 |
 | [`docs/adding-a-control.md`](docs/adding-a-control.md) | **真要加控件**：六处改动的教程 + 自查表 |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | **卡住了**：症状 → 原因 → 解法 |
 | [`ROADMAP.md`](ROADMAP.md) | **想知道方向**：哪里不完整、哪些值得做、哪些不值得 |
@@ -37,7 +37,7 @@ Rattle-Svpts/
 │   ├── mahjong/        日麻向听检测器（整个程序都是 Rattle）
 │   ├── games/          中国象棋与国际象棋，带电脑对手
 │   ├── guienv/         工作台
-│   ├── gallery/        控件陈列室（38 种控件各一份）
+│   ├── gallery/        控件陈列室（39 种控件各一份）
 │   └── calculator/     计算器
 ├── DevTools/       工具脚本（上游解包、同步）
 ├── skills/         上游 skills/
@@ -84,7 +84,7 @@ cd ..\rust-backend\rattlec; cargo build --release --offline
 cd ..\..\TestDemos\gallery; python build.py --gui
 ```
 
-**窗口里能看到 38 种控件，就说明整条链是通的**：Rattle 源码 → AnTT 前端 → MIR →
+**窗口里能看到 39 种控件，就说明整条链是通的**：Rattle 源码 → AnTT 前端 → MIR →
 Rust → rustc → exe，以及控件流 → egui 壳。
 
 只要一张图（不开窗口）：
@@ -169,7 +169,7 @@ cd GuiEnv; cargo build --release --offline
 cd TestDemos\mahjong;    python build.py --gui     # 向听面板（mahjong_gui.rt）
 cd TestDemos\games;      python build.py --gui     # 棋盘
 cd TestDemos\guienv;     python build.py --gui     # 工作台
-cd TestDemos\gallery;    python build.py --gui     # 38 种控件
+cd TestDemos\gallery;    python build.py --gui     # 39 种控件
 cd TestDemos\calculator; python build.py --gui     # 键盘与显示
 ```
 
@@ -196,7 +196,7 @@ PNG。**真的是字节，画的是近似** —— 够看清一个程序长什�
 
 | 程序 | 尺寸 | 内容 |
 |---|---|---|
-| `gallery` | 820×2474 | 38 种控件 |
+| `gallery` | 820×2474 | 39 种控件 |
 | `games` | 820×490 | 90 格棋盘：浅 55125 + 深 55125 = 45 格 × 35×35 各一 |
 | `calculator` | 820×542 | 16 格键盘 |
 | `guienv` | 820×448 | 9 个按钮 |

@@ -12,7 +12,7 @@ is done is in [`CHANGELOG.en.md`](CHANGELOG.en.md) (23 sections, item by item).
 | transpile MIR → Rust → a native exe | works; `run_tests.py` 16/16, `verify.py` 9/9, `matrix/` 38/38 |
 | one command compiling Rattle (`rattlec`) | works, checked by the real front end |
 | a Rattle compiler written in Rattle | works, compiles itself byte-identically |
-| a native window (control stream → egui) | works, 34 controls |
+| a native window (control stream → egui) | works, 39 controls |
 | building without network | works (`cargo --offline`) |
 
 ## 2. Known limits, by impact

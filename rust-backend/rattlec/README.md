@@ -64,7 +64,7 @@
 窗口的像素抓不到（翻转链的交换链，GDI 拿不到）。`RATTLE_WINDOW_LOG=1` 让窗口
 打印它解析出的控件数目，用来和 `wrap.tally` 对拍。
 
-控件一共 38 种，kind 0 到 37，从 `text` 到 `spacing`；完整的表和参数见
+控件一共 39 种，kind 0 到 38，从 `text` 到 `theme`；完整的表和参数见
 [`TestDemos/gallery/README.md`](../../TestDemos/gallery/README.md)。
 
 名字来自 `Program.function_names`，linker 按每个函数写在哪一项填它。`--names` 打印

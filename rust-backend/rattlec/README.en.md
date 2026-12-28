@@ -71,7 +71,7 @@ The window's pixels cannot be captured (a flip-model swapchain, which GDI cannot
 `RATTLE_WINDOW_LOG=1` makes the window print the counts it parsed, which are compared with
 `wrap.tally`.
 
-There are thirty-eight controls, kind 0 to 37, from `text` to `spacing`; the full table of kinds and
+There are thirty-nine controls, kind 0 to 38, from `text` to `theme`; the full table of kinds and
 arguments is in [`TestDemos/gallery/README.md`](../../TestDemos/gallery/README.md).
 
 The names come from `Program.function_names`, which the linker fills from

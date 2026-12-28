@@ -105,7 +105,7 @@ ui::fill(...)      ──▶  1c <5 u32>                          ├▶ Painter
 ui::canvas_end()   ──▶  1f                                                  ─┘
 ```
 
-- **协议**：见 [`control-stream.md`](control-stream.md)。38 种。
+- **协议**：见 [`control-stream.md`](control-stream.md)。39 种。
 - **`state`**：`[u32; 16]`。程序所有状态都在这里。
 - **回调五个**：`on_click`（一个 id）、`on_value`（id 和一个数）、`on_key`（键的编号）、
   `on_move` / `on_drag`（面板坐标）。**都是可选的** —— 程序不提供就不监听。

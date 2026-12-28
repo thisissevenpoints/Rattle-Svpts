@@ -38,7 +38,7 @@ Rattle-Svpts/
 │   ├── mahjong/        riichi shanten detector (the whole program is Rattle)
 │   ├── games/          Chinese chess and international chess, with a computer opponent
 │   ├── guienv/         the workbench
-│   ├── gallery/        the control gallery (one of each of thirty-eight controls)
+│   ├── gallery/        the control gallery (one of each of thirty-nine controls)
 │   └── calculator/     a calculator
 ├── DevTools/       tool scripts (upstream unpacking, syncing)
 ├── skills/         upstream skills/
@@ -178,7 +178,7 @@ Any program under `TestDemos/` can also open a window of its own, without going 
 cd TestDemos\mahjong;    python build.py --gui     # the shanten panel (mahjong_gui.rt)
 cd TestDemos\games;      python build.py --gui     # the board
 cd TestDemos\guienv;     python build.py --gui     # the workbench
-cd TestDemos\gallery;    python build.py --gui     # thirty-eight controls
+cd TestDemos\gallery;    python build.py --gui     # thirty-nine controls
 cd TestDemos\calculator; python build.py --gui     # the keys and the display
 ```
 
@@ -208,7 +208,7 @@ Measured on the five samples (PIL, counting pixels):
 
 | Program | Size | Contents |
 |---|---|---|
-| `gallery` | 820×2474 | thirty-eight controls |
+| `gallery` | 820×2474 | thirty-nine controls |
 | `games` | 820×490 | a 90-cell board: 55125 light + 55125 dark = 45 cells each of 35×35 |
 | `calculator` | 820×542 | a 16-cell keypad |
 | `guienv` | 820×448 | nine buttons |

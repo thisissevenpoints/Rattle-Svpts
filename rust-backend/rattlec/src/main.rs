@@ -414,6 +414,7 @@ fn ctl_end() { unsafe { ui_push(35u8); } }
 // Style is a set of bits: 1 bold, 2 italic, 4 underlined. Colour 0 leaves it to the theme.
 fn ctl_rich(s: &str, style: u32, rgb: u32) { unsafe { ui_push(36u8); } ctl_str(s); ctl_word(style); ctl_word(rgb); }
 fn ctl_spacing(x: u32, y: u32) { unsafe { ui_push(37u8); } ctl_word(x); ctl_word(y); }
+fn ctl_theme(bg: u32, accent: u32) { unsafe { ui_push(38u8); } ctl_word(bg); ctl_word(accent); }
 
 // A file picker. `GetOpenFileNameW` wants an OPENFILENAMEW, whose fields are in
 // an order that matters; getting one wrong yields a dialog that does not open,
@@ -1013,6 +1014,9 @@ enum Control {
     /// The spacing between controls from here on, in points. One pair for the
     /// whole panel: a tighter list and a roomier page are both this.
     Spacing(u32, u32),
+    /// The panel colour and the accent, from here on. Zero leaves that one
+    /// alone, so a program can change only the background.
+    Theme(u32, u32),
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -1173,6 +1177,11 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let y = word(bytes, &mut at);
                 out.push(Control::Spacing(x, y));
             }
+            38 => {
+                let b = word(bytes, &mut at);
+                let a = word(bytes, &mut at);
+                out.push(Control::Theme(b, a));
+            }
             _ => break,
         }
     }
@@ -1284,7 +1293,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 38];
+                let mut kinds = [0usize; 39];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -1325,6 +1334,7 @@ __RUN__
                         Control::End => 35,
                         Control::Rich(..) => 36,
                         Control::Spacing(..) => 37,
+                        Control::Theme(..) => 38,
                     };
                     kinds[k] += 1;
                 }
@@ -1834,6 +1844,20 @@ fn draw_from(
             // handled above, around the slice they wrap
             Control::Scroll(..) => {}
             Control::HBox | Control::End => {}
+            Control::Theme(bg, accent) => {
+                // The panel colour and the accent. A cell's four shades stay as they
+                // are: those mean "light square" and "a legal target", and a theme
+                // must not repaint them.
+                let mut visuals = ui.ctx().style().visuals.clone();
+                if bg != 0 {
+                    visuals.panel_fill = colour(bg);
+                }
+                if accent != 0 {
+                    visuals.selection.bg_fill = colour(accent);
+                    visuals.widgets.hovered.weak_bg_fill = colour(accent);
+                }
+                ui.ctx().set_visuals(visuals);
+            }
             Control::Spacing(x, y) => {
                 // From here on, in this panel. egui keeps it until the panel ends,
                 // so a program sets it once at the top or again mid-way.

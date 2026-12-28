@@ -80,7 +80,7 @@ python bootstrap.py        # 一条命令跑完全部检查
 python generations.py 5     # 跨代稳定性
 python corpus.py            # 720 个 Rattle 文件的覆盖率
 python gui.py               # 麻将 GUI 的控件流
-python gallery.py           # 控件陈列室：38 种控件
+python gallery.py           # 控件陈列室：39 种控件
 python calculator.py        # 计算器：控件流 + 7 条按键序列
 python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
 ```
