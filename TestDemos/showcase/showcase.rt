@@ -23,6 +23,7 @@ fn view(state: [u32; 16]) -> [u32; 16] {
   let tick = state[0];
   let threshold = state[1];
 
+  ui::theme(10466816u32, 5307388u32);
   ui::rich("Rattle 图形界面", 1u32, PALE);
   ui::text("左边导航，右边内容。所有控件都是 Rattle 程序推出来的字节流，由 egui 画出来。");
   ui::separator();
