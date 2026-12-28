@@ -1457,7 +1457,45 @@ relative form**. So `dev/repair-links.ps1` was added: it recomputes the target f
 the repository is now, removes the old link and recreates it, and running it twice is
 safe. Run it once after moving the repository.
 
-## 27. Unresolved
+## 27. Spacing: a page that can be tight or roomy
+
+### What was missing
+
+Every gap between controls was egui's default and a program could not change it. So:
+
+- a long list of buttons could only be that loose, and a few dozen rows filled the
+  window;
+- a sparse page could only be that tight and looked cramped.
+
+`spacer` (kind 14) inserts blank space, but that is **one stretch**, not "everything
+after this".
+
+### `spacing` (kind 37)
+
+Takes a horizontal and a vertical gap in points. **From there on, every control uses
+it** — including the contents of an `hbox` opened later.
+
+The shell sets it with `ui.spacing_mut()`, which egui keeps until the panel ends. So a
+program sets it once at the top, or again midway where it wants a looser stretch.
+
+`gallery.rt`:
+
+```rattle
+ui::spacing(2u32, 2u32);       // tight
+ui::button("紧凑的一行", 110u32);
+ui::button("另一行", 111u32);
+ui::spacing(8u32, 4u32);       // back to the default
+```
+
+### Why not font size and colour too
+
+There are already three heading levels, and `rich` covers colour.
+
+The real gap is a **theme** (panel colour, accent). That needs either a change to
+`draw`'s signature or a theme in the stream. Left for the next round, because it
+means deciding whether a program picks its own or the window does.
+
+## 28. Unresolved## 27. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB
