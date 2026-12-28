@@ -230,7 +230,7 @@ mod win {
 
         /// How much is committed at a time. Large enough that the exception is rare, small enough
         /// that a mapping nobody touches costs nothing.
-        const CHUNK: usize = 4 << 20;
+        const CHUNK: usize = 1 << 20;
 
         struct Range {
             start: usize,

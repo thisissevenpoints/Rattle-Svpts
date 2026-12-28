@@ -1850,11 +1850,11 @@ fn copy_project(build: &Path, root: &Path) -> Result<(), String> {
 const REAL: &str = "src/Real.antt";
 
 fn nf_jobs() -> String {
-    std::env::var("RATTLE_JOBS").unwrap_or_else(|_| "2".to_string())
+    std::env::var("RATTLE_JOBS").unwrap_or_else(|_| "1".to_string())
 }
 
 fn nf_memory() -> String {
-    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "3GiB".to_string())
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "7GiB".to_string())
 }
 
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
