@@ -1281,6 +1281,30 @@ fn nf_memory() -> String { env RATTLE_MEMORY, 默认 "8GiB" }
 | `rattlec -o out.exe`（缓存冷） | **不行**，要更多 |
 | `bootstrap.py` | **不行**，停在 `gen 0` |
 
+### 又一层：`rattlec` 做了两次 elaboration
+
+`rattlec` 先跑 `antt check`，再跑 `antt nf` —— 但 `nf` **自己就会 check**。
+
+于是一个程序要 elaboration **两次**，两次的中间结构一起占内存。去掉那次多余的
+`check` 之后，**带缓存的 `compiler.rt` 在 4 GiB 下成功**。
+
+### 全量的精确数字
+
+`--no-cache`（没有缓存可借，也就是 `bootstrap` 的 `gen 0` 面对的情况）：
+
+| `--memory-limit` | 结果 |
+|---|---|
+| 3 GiB | `ResourceLimit` |
+| 4 GiB | `ResourceLimit` |
+| 5 GiB | `ResourceLimit` |
+| 6 GiB | `ResourceLimit` |
+| **8 GiB** | **段错误** |
+| 12 GiB | 段错误 |
+| 16 GiB | 段错误 |
+
+**内存够的时候崩，不够的时候报错** —— 和最初 3 GiB / 4 GiB 的分裂是同一个形状，
+只是阈值挪了。**这是 `antt` 的 bug，调 limit 绕不过去。**
+
 ### 一个额外的发现：`antt` 对绝对路径段错误
 
 同样的参数：

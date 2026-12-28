@@ -1288,6 +1288,32 @@ the source), so the cache is always cold.
 | `rattlec -o out.exe` (cache cold) | **no**, needs more |
 | `bootstrap.py` | **no**, stops at `gen 0` |
 
+### Another layer: rattlec elaborated twice
+
+rattlec ran `antt check` and then `antt nf` — but `nf` checks the file itself. So
+a program was elaborated **twice**, and both intermediate structures held memory
+at once. With that redundant check gone, `compiler.rt` succeeds at 4 GiB **once
+the cache is warm**.
+
+### Exact numbers for a full elaboration
+
+`--no-cache`, so no cache to lean on — which is what `bootstrap.py`'s `gen 0`
+faces:
+
+| `--memory-limit` | Result |
+|---|---|
+| 3 GiB | `ResourceLimit` |
+| 4 GiB | `ResourceLimit` |
+| 5 GiB | `ResourceLimit` |
+| 6 GiB | `ResourceLimit` |
+| **8 GiB** | **segfault** |
+| 12 GiB | segfault |
+| 16 GiB | segfault |
+
+**It dies when there is enough memory and reports cleanly when there is not** —
+the same shape as the original 3/4 GiB split, only moved. That is an antt bug,
+and no limit gets around it.
+
 ### An extra finding: antt segfaults on an absolute path
 
 Same arguments:
