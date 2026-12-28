@@ -1153,7 +1153,11 @@ fn skip_contract(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usi
   if open == 0usize {
     i + 1usize
   } else {
-    let mut depth = 0usize;
+    // One already: the scan starts past the opening brace, which is the one this loop
+    // found. Starting at zero closed the clause at the first closing brace inside it,
+    // so a ghost levels = { ... { ... } ... } left the outer brace behind and rustc
+    // read an unbalanced file.
+    let mut depth = 1usize;
     let mut done = 0u8;
     while at < n && done == 0u8 {
       if tok_is(base, start, len, at, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {

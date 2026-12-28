@@ -78,7 +78,7 @@ def main() -> None:
         out = BUILD / "classify.rs"
         out.write_text(done.stdout, encoding="utf-8", newline="\n")
         built = subprocess.run(["rustc", "--crate-type", "lib", "--emit=metadata", "-O",
-                                "--edition", "2021", str(out),
+                                "--edition", "2024", str(out),
                                 "-o", str(BUILD / "classify.rmeta")],
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace")

@@ -55,7 +55,7 @@ def main() -> None:
         # checked as a library: most of these are libraries, and the ones that
         # are programs are checked as libraries too.
         built = run([RUSTC, "--crate-type", "lib", "--emit=metadata", "-O",
-                     "--edition", "2021",
+                     "--edition", "2024",
                      str(out), "-o", str(BUILD / "corpus.rmeta")])
         if built.returncode != 0:
             unparsable += 1

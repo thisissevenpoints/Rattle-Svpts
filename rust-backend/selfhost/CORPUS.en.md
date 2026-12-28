@@ -1,0 +1,98 @@
+# What the corpus says
+
+`tools/corpus.py` runs every Rattle file in the repository through the compiler and hands the
+result to `rustc`. `tools/classify.py` does the same and buckets the failures by their first
+error, which is what makes it possible to choose what to fix next rather than read the first
+twelve and guess.
+
+## Where it stands
+
+| | files |
+|---|---|
+| Rattle files with a `#![dialect(` header | 720 |
+| the compiler accepts, and rustc accepts the result | **433 (60%)** |
+| the compiler refuses by its own check | 33 |
+| rustc refuses the output | 254 |
+
+The rate was 19% (138 files) when this measurement began. Everything that raised it was a
+tokenizer or `emit` fault, not a type or a name.
+
+## What is left, and what each part needs
+
+None of these is a token. Each is a different kind of work.
+
+### 1. A program split across files (20)
+
+`mod steps;` names a file the compiler never reads, and it compiles one file at a time.
+`E0583` is the whole bucket.
+
+Needs: a module loader, and a way to compile several files into one crate.
+
+### 2. Platform-specific code (20)
+
+`use std::os::unix::fs::OpenOptionsExt;` and then `.mode(0o777)`. Rattle's own `os` module
+carries the platform split; the output does not, and `.mode` does not exist on Windows.
+
+Dropping the import does not help -- the method call is still there. The compiler would have
+to recognise a platform-specific call and elide it, which is a decision about what a program
+means, not a parse.
+
+### 3. Nightly features (13)
+
+`use core::simd::Simd;` and `portable_simd`. The output is correct; the toolchain refuses it.
+
+Needs: a nightly compiler, or a rewrite.
+
+### 4. Rattle's own standard library (10 + 5 + others)
+
+`use std::lang::...`, `use std::os::fd::...`, `std::marker::Model`, `std::sync::Suits`.
+Rattle's `std` is not Rust's: it has items Rust does not and lacks items Rust has.
+
+`use core::simd::Simd` must be kept and `use std::sync::Suits` must be dropped, and both look
+identical until you know which crate the path names. This is the name resolution the compiler
+does not have.
+
+Needs: Rattle's library emitted into the output, or a table of which paths are Rattle's.
+
+### 5. Rattle's derives (8)
+
+`#[derive(Drop)]` is a Rattle promise that a type may be dropped, not a request to generate an
+implementation. There is nothing to emit, but there is also nothing to tell rustc to ignore.
+
+### 6. Borrow checking (7 + 5 + several singles)
+
+`lifetime may not live long enough`, `temporary value dropped while borrowed`. These files are
+*rejected* by Rattle too -- they sit under `tests/borrowck/` and `errors/` -- and the output
+being refused is the right answer. The corpus counts them as failures because it cannot tell a
+file that should fail from one that should not.
+
+### 7. Everything else, in ones and twos
+
+Trait resolution (`method not compatible with trait`), `let` chains in older editions, Rattle
+notation (`⊥`, `≡`, `λ`), macros that Rattle expands.
+
+## How to read a bucket
+
+```
+python tools/classify.py
+```
+
+The count is the number of files whose *first* error is that one. A file with several faults
+appears once, under whichever rustc reports first, so fixing a bucket moves files to the next
+bucket rather than to accepted. That is why the accepted count moves in jumps.
+
+Every entry names one file that hits it, so a bucket can be reproduced with:
+
+```
+build/compiler.exe path/to/file.rt > out.rs
+rustc --crate-type lib --emit=metadata --edition 2024 out.rs
+```
+
+## The checks that matter more
+
+A corpus count says how much of Rattle's source this compiler can read. It does not say the
+compiler is right. `bootstrap.py` says that: it checks the compiler against itself (stage 2
+must be a fixed point), checks `expr.rt`, `lex.rt` and `tok.rt` against reference answers, and
+runs every test program under `TestDemos/`.
+
+Run both. `bootstrap.py` for whether the compiler works, `corpus.py` for how far it reaches.
