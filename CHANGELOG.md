@@ -1659,7 +1659,77 @@ Rattle 把规格写在同一个文件里：
 `cannot find type Builder`（Rattle 自己的 crate）、`#[partial]`（Rattle 的属性）、
 下标记号，以及 `λ`（Rattle 的 lambda）。
 
-## 32. 还没解决的
+## 32. 内存墙：一次 mprotect 提交了 64 MB
+
+### 症状
+
+`compiler.rt` 长到 1400 行之后，`rattlec` 在**任何**限额下都跑不动：
+
+```
+antt: out of committed memory: the system refused more pages
+```
+
+机器上可用 commit 只剩 10-11 GB（qemu 5.5 GB + Cherry Studio 2.7 GB + vmmemWSL 2.6 GB
++ Intel 显卡软件 2 GB 占着），而它要超过 12 GiB。
+
+数字很奇怪：1105 行时 ~9 GB 就够，1400 行要 >12 GB，约合 **8.6 MB/行**。
+
+### 根因：两个常数相乘
+
+`antt-platform` 的 `mprotect` 逐 4 KB 步长**提交整个范围**：
+
+```rust
+while at < end {
+    if !demand::commit_span(at, 4096, false) { return -1; }
+    at = (at & !(4095)) + 4096;
+}
+```
+
+而 `antt-appendvec` 的 `ensure_writable` **以 64 MB 为单位**推进可写边界：
+
+```rust
+let want = upto.div_ceil(CHUNK).saturating_mul(CHUNK).min(self.len);   // CHUNK = 64 << 20
+mprotect(start + have, want - have, PROT_READ | PROT_WRITE);
+```
+
+所以**每个 appendvec 每越过一次边界，就给 64 MB 页面记账** —— 提交了，但一个字节都没写过。
+
+约 130 个 appendvec x 64 MB 约 **8.3 GB**。正好对上 ~9 GB 的峰值。
+
+**Linux 上没事**：那边 `mprotect` 不提交任何东西。Windows 上提交要算进 commit limit。
+
+### 修法
+
+`demand` 里那个 `writable: bool` **本来就是为这个准备的** —— 之前只在 `mmap` 时设一次，
+`mprotect` 从不更新它。
+
+现在 `mprotect` 对 demand 范围**只标「可写」**，返回 0。缺页时 `on_fault` 提交 1 MB、重试指令 ——
+**这条路径本来就在**（`commit_span(at, 4096, only_writable=true)`），只是从来走不到。
+
+`PROT_NONE` 保持原样：它的意义就是「碰了就 fault」。
+
+### 实测
+
+`compiler.rt`，1400 行，无页面文件：
+
+| 限额 | 修前 | 修后 |
+|---|---|---|
+| 7 GiB | — | antt 自己的 ResourceLimit |
+| 8 GiB | — | **exit 0，811008 字节** |
+| 10 GiB | out of committed memory，exit 3，零输出 | **exit 0** |
+| 12 GiB | out of committed memory | **exit 0** |
+
+**需求从「超过 12 GiB」降到「不超过 8 GiB」**，`nf_memory` 的默认值从 7 GiB 改成 8 GiB。
+
+**失败的性质也变了**：以前报的是 OS 拒绝页面，现在报 antt 自己的限额 —— 报出来的
+就是真正在生效的那个。
+
+### 解开了什么
+
+`bootstrap.py` 完整跑通，包括 **stage 2 的「逐字节相同」**：`rattlec` 和自举编译器把
+`compiler.rt` 变成同样的 Rust。这是内存墙期间所有改动唯一缺的那块验证。
+
+## 33. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

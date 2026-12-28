@@ -1696,7 +1696,81 @@ Of what is left, the first buckets are `portable_simd` (nightly), `mod steps;`
 (cross-file), `cannot find type Builder` (a Rattle crate), `#[partial]` (a
 Rattle attribute), subscript notation, and `λ` (Rattle's lambda).
 
-## 32. Unresolved
+## 32. The memory wall: one mprotect committed 64 MB
+
+### Symptom
+
+Once `compiler.rt` reached 1400 lines, `rattlec` would not run at any limit:
+
+```
+antt: out of committed memory: the system refused more pages
+```
+
+The machine had 10-11 GB of commit free (qemu 5.5 GB, Cherry Studio 2.7 GB, vmmemWSL
+2.6 GB, Intel graphics 2 GB held the rest) and it wanted over 12 GiB.
+
+The number was odd: at 1105 lines ~9 GB was enough, at 1400 it needed over 12 -- about
+**8.6 MB per line**.
+
+### Root cause: two constants multiplying
+
+`antt-platform`'s `mprotect` committed the whole span, one 4 KB step at a time:
+
+```rust
+while at < end {
+    if !demand::commit_span(at, 4096, false) { return -1; }
+    at = (at & !(4095)) + 4096;
+}
+```
+
+and `antt-appendvec`'s `ensure_writable` widened its writable frontier in 64 MB steps:
+
+```rust
+let want = upto.div_ceil(CHUNK).saturating_mul(CHUNK).min(self.len);   // CHUNK = 64 << 20
+mprotect(start + have, want - have, PROT_READ | PROT_WRITE);
+```
+
+So every appendvec that outgrew its frontier charged for 64 MB of pages -- committed,
+and never written to.
+
+A few hundred of those is about 8.3 GB, which is the ~9 GB peak.
+
+**Linux was unaffected**: mprotect commits nothing there. On Windows a commit is charged
+against the commit limit.
+
+### The fix
+
+The `writable: bool` in `demand` was for exactly this, and was only ever set at `mmap` time.
+
+Now `mprotect` only marks a demand range writable and returns 0. A touch faults, `on_fault`
+commits one 1 MB chunk, and the instruction is retried -- the path that was already there
+(`commit_span(at, 4096, only_writable=true)`) and never reached.
+
+`PROT_NONE` is unchanged: the point of one is that a touch faults.
+
+### Measured
+
+`compiler.rt`, 1400 lines, no page file:
+
+| Limit | Before | After |
+|---|---|---|
+| 7 GiB | — | antt's own ResourceLimit |
+| 8 GiB | — | **exit 0, 811008 bytes** |
+| 10 GiB | out of committed memory, exit 3, nothing printed | **exit 0** |
+| 12 GiB | out of committed memory | **exit 0** |
+
+**From over 12 GiB to at most 8 GiB**, and `nf_memory`'s default went from 7 GiB to 8.
+
+**The failure changed character too**: it used to be the OS refusing pages, and is now
+antt's own limit -- what is reported is the one in force.
+
+### What it unblocked
+
+`bootstrap.py` runs end to end again, including **stage 2's identical output**: `rattlec` and
+the self-built compiler turn `compiler.rt` into the same Rust. That was the one check
+every change made while the wall stood had been missing.
+
+## 33. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

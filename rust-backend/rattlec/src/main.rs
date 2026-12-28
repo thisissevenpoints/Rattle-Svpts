@@ -2105,7 +2105,16 @@ fn nf_jobs() -> String {
 }
 
 fn nf_memory() -> String {
-    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "7GiB".to_string())
+    // The memory is a ceiling on antt's own accounting, not a reservation: a program that
+    // needs less never takes more, so the number costs nothing until a program reaches it.
+    //
+    // It is 8 GiB because that is what this compiler's own source needs. At 7 GiB it stopped
+    // with antt's ResourceLimit; at 8 it completes. The ceiling used to have to be higher
+    // than the program needed, because antt-appendvec widened its writable frontier in 64 MB
+    // steps and mprotect charged for the whole step: the same compiler.rt needed over 12 GiB
+    // on a machine with no page file. That is fixed in antt-platform, and this number comes
+    // down with it.
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "8GiB".to_string())
 }
 
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
