@@ -118,10 +118,34 @@ egui's default font has no box-drawing glyphs, so `▸`/`▾` would draw as boxe
 |---|---|---|
 | `on_click(state, id)` | buttons, cells, links, selectable rows, a tree line, `file_pick`, a text box's Enter | `id` |
 | `on_value(state, id, v)` | a slider, `input` | `id` and `v` |
+| `on_key(state, key)` | a key press (listened to only when the program has one) | the key's number |
 | none | everything else | — |
 
-**There is no third callback.** A new event means a new callback, and both paths
-have to emit it.
+### Key numbers
+
+**A printable key is its ASCII** (`b'q' as u32`), so a program can compare it against a
+character it can see. The rest start at `0x100`:
+
+| Value | Key | Value | Key |
+|---|---|---|---|
+| `0x100` | Enter | `0x106` | up |
+| `0x101` | Escape | `0x107` | down |
+| `0x102` | Tab | `0x108` | Delete |
+| `0x103` | Backspace | `0x109` | Home |
+| `0x104` | left | `0x10a` | End |
+| `0x105` | right | `0x10b` / `0x10c` | PageUp / PageDown |
+
+**One key a frame** (the first pressed). Two keys means two frames, which keeps the
+shell's contract the same as every other callback.
+
+`calculator.rt` types on the keyboard and folds every key back into `on_click`:
+
+```rattle
+fn on_key(state: [u32; 16], key: u32) -> [u32; 16] {
+  if key >= 48u32 && key <= 57u32 { return on_click(state, key - 38u32); };
+  ...
+}
+```
 
 ### Text input and the file picker share one channel
 
