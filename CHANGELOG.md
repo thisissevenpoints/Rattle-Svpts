@@ -1317,7 +1317,7 @@ antt nf ... D:/.../src/Real.antt → exit 139（段错误）
 `rattlec` 原来传 `canonicalize` 后的绝对路径，所以每次都走崩溃那条。已改成相对
 路径 `src/Real.antt`（cwd 就是 `temp/rattlec`）。**这是 `antt` 的上游 bug。**
 
-## 26. 根因：commit 的粒度
+## 25. 根因：commit 的粒度
 
 ### 之前的判断错了
 
@@ -1366,7 +1366,7 @@ let to = (from + CHUNK).max((at + len).min(end)).min(end);
 
 ### 一个副产品
 
-`antt` 现在**提交被拒时会说话**（第 25 节的 `commit` 失败路径）：
+`antt` 现在**提交被拒时会说话**（第 24 节的 `commit` 失败路径）：
 
 ```
 antt: out of committed memory: the system refused more pages
@@ -1376,7 +1376,63 @@ antt: out of committed memory: the system refused more pages
 而不是静默的 0xC0000005。那个改动让这次的根因**能被看见** —— 在它之前，
 所有调查都只有「崩了」这一条信息。
 
-## 25. 还没解决的
+## 26. 从「陈列控件」到「搭界面」
+
+### 布局：`hbox` / `end`
+
+之前壳只有**一个轴** —— 所有东西垂直堆叠，想并排只能用 `grid` 或 `table`。够陈列控件，
+**不够搭界面**：左边工具栏、右边画布这种结构做不出来。
+
+`hbox`（kind 34）开始一段水平排列，`end`（kind 35）结束它。**它们能任意嵌套**，
+而且嵌套是真递归：`draw_from` 接收起始位置、返回停在哪，`hbox` 里能再放 `hbox`。
+
+其他容器都不嵌套：`grid` 吃掉后面连续的 `cell`，`select` 吃掉 `selectable` 直到
+`select_end`，`table` 吃掉 `tcol`/`row`/`tcell` 直到 `table_end`，`canvas` 吃掉
+`fill`/`line`/`mark` 直到 `canvas_end`。**`hbox`/`end` 是唯一成对且可套的一对。**
+
+渲染器画不出横向（它的画布是垂直的），所以 `hbox` 的内容**缩进**表示，能看出嵌套和
+里面有什么。真正的并排只在窗口里。
+
+### 富文本：`rich`
+
+kind 36，参数是文本、样式位、颜色。样式位是 1 粗体、2 斜体、4 下划线，可以叠。
+颜色是 `0xRRGGBB`，`0` 表示用主题的。
+
+之前所有文字都是**同一种样式** —— 想标一句警告、或者把标题和正文分开，做不到。
+
+### 键盘：`on_key`
+
+第三个回调，可选。**可打印键直接用它的 ASCII**（`b'q' as u32`），其余从 `0x100` 起
+（回车、Esc、Tab、退格、四个方向键、Delete、Home、End、PageUp、PageDown）。
+
+`calculator.rt` 用上了：数字、三个运算符、回车（`=`）、Esc（`C`），全部折回
+`on_click` —— 状态机只有一份定义。
+
+**一帧一个键**（取第一个按下的）。要两个就分两个帧。
+
+### 指针与拖拽：`on_move` / `on_drag`
+
+`on_move(state, x, y)` 在指针位置变化时触发，`on_drag` 在画布被拖动时触发。
+坐标是**面板坐标**，不是控件内坐标 —— 程序自己缩放，只有它知道画布的比例。
+
+`on_move` **只在位置变化时触发**：壳记着上次报告的位置，指针没动的那帧什么都不报。
+每帧都报会让 `view` 每帧重建，没有 hover 效果的程序不该为这个付钱。
+
+`canvas` 现在**能画也能交互**了。
+
+### 路径：不再有写死的绝对路径
+
+- `gen_shim.py` 里两个 `D:/simpletasks/anthropic-repos/...`：改成从脚本自身位置算。
+- 七个脚本里的 `C:/Users/iamse/.rustup/.../rustc.exe`：改成 `$RUSTC` → PATH 上的
+  `rustc` → 裸名字。
+
+**junction 做不到相对**：`rust-backend/miri/target` 指向 `temp/rust-backend/miri`
+（因为 `cargo miri` 把 `<workspace>/target` 写死了）。`mklink /J` 会把相对路径
+解析成绝对再存，`fsutil reparsepoint query` 显示存的就是绝对路径 —— **没有相对形式**。
+所以加了 `dev/repair-links.ps1`：按当前仓库位置重算目标、删旧链接、重建，可反复跑。
+移动仓库之后跑一次。
+
+## 27. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽
    而中止（34 个保留共 135 GB，机器 commit 上限 98 GB，无页面文件）。commit 空闲后能过崩溃点，

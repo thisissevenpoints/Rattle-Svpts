@@ -1327,7 +1327,7 @@ antt nf ... D:/.../src/Real.antt → exit 139 (segfault)
 one. It is relative now (`src/Real.antt`; cwd is `temp/rattlec`). **That is an
 upstream antt bug.**
 
-## 26. The cause: the size of a committed chunk
+## 25. The cause: the size of a committed chunk
 
 ### The earlier verdict was wrong
 
@@ -1382,7 +1382,7 @@ task with a big limit beats two with a small one.
 
 ### A by-product
 
-`antt` now **says so when a commit is refused** (the failure path from section 25):
+`antt` now **says so when a commit is refused** (the failure path from section 24):
 
 ```
 antt: out of committed memory: the system refused more pages
@@ -1392,7 +1392,72 @@ antt: out of committed memory: the system refused more pages
 instead of a silent 0xC0000005. That change is what made this root cause
 **visible** — before it, every investigation had exactly one piece of information.
 
-## 25. Unresolved
+## 26. From showing controls to building interfaces
+
+### Layout: `hbox` / `end`
+
+Until now the shell had **one axis**: everything stacked, and a `grid` or a `table` were
+the only ways to put things side by side. Enough to show controls, not enough to build
+an interface — a toolbar beside a canvas cannot be expressed.
+
+`hbox` (kind 34) opens a horizontal run and `end` (kind 35) closes it. **They nest, and
+the nesting is real recursion**: `draw_from` takes a start index and returns where it
+stopped, so an hbox may hold an hbox.
+
+No other container nests: `grid` consumes the `cell`s after it, `select` the `selectable`s
+up to `select_end`, `table` the `tcol`/`row`/`tcell`s up to `table_end`, `canvas` the
+`fill`/`line`/`mark`s up to `canvas_end`. **hbox/end is the only pair.**
+
+The renderer cannot lay out sideways (its page is vertical), so an hbox's contents are
+**indented**. The real side-by-side only exists in the window.
+
+### Rich text: `rich`
+
+Kind 36: text, a style set of bits, a colour. Bits are 1 bold, 2 italic, 4 underlined,
+and they stack. Colour is `0xRRGGBB`, with 0 meaning the theme's.
+
+Every piece of text used to have **the same style** — a warning could not look different
+from the sentence after it.
+
+### Keyboard: `on_key`
+
+The third callback, optional. **A printable key is its ASCII** (`b'q' as u32`), the rest
+start at `0x100` (Enter, Escape, Tab, Backspace, the four arrows, Delete, Home, End,
+PageUp, PageDown).
+
+`calculator.rt` uses it: digits, the three operators, Enter for `=`, Escape for `C`,
+every one folded back into `on_click` so the state machine has one definition.
+
+**One key a frame** (the first pressed). Two keys means two frames.
+
+### Pointer and drag: `on_move` / `on_drag`
+
+`on_move(state, x, y)` fires when the pointer's place changes, `on_drag` when a canvas
+is dragged. Coordinates are **panel** coordinates, not the control's — the program
+scales them itself, since only it knows the canvas's scale.
+
+`on_move` fires **only on a change**: the shell remembers the last place it reported and
+says nothing about a frame where the pointer did not move. Reporting every frame would
+rebuild the view every frame, which a program with no hover effects should not pay for.
+
+A `canvas` is now **drawable and interactive**.
+
+### Paths: no hardcoded absolute paths left
+
+- Two `D:/simpletasks/anthropic-repos/...` in `gen_shim.py`: now derived from the
+  script's own location.
+- The rustc toolchain under `C:/Users/iamse/.rustup/...` in seven scripts: now `$RUSTC`,
+  then whatever `rustc` is on PATH, then the bare name.
+
+**A junction cannot be relative**: `rust-backend/miri/target` points at
+`temp/rust-backend/miri` (because `cargo miri` hard-codes `<workspace>/target`).
+`mklink /J` resolves a relative path to an absolute one before storing it, and
+`fsutil reparsepoint query` shows the absolute path is what is stored — **there is no
+relative form**. So `dev/repair-links.ps1` was added: it recomputes the target from where
+the repository is now, removes the old link and recreates it, and running it twice is
+safe. Run it once after moving the repository.
+
+## 27. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
    thread because the process runs out of **commit** memory (34 reservations totalling 135 GB

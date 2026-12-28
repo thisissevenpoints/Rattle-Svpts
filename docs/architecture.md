@@ -21,6 +21,9 @@
         view(state) ──推──▶ 控件流（字节）──▶ egui 壳 ──▶ 原生窗口
         on_click(state, id) ◀── 一个 id
         on_value(state, id, v) ◀── 一个数
+        on_key(state, key) ◀── 键的编号
+        on_move(state, x, y) ◀── 指针位置
+        on_drag(state, x, y) ◀── 画布上的拖动
 ```
 
 **两条编译管线**（都产出原生二进制），**一条界面管线**（产出窗口）。
@@ -83,7 +86,7 @@ rattlec ─▶ emit（同管线 1）
 ```
 
 - **只有 `rattlec` 有窗口**。自举编译器只产控制台程序。
-- **`view(state) -> state`** 推控件流；`on_click`、`on_value` 收事件。
+- **`view(state) -> state`** 推控件流；`on_click`、`on_value`、`on_key`、`on_move`、`on_drag` 收事件。
 - **壳是 egui**，用 winit 建窗口、glow/wgpu 画 —— 没有 WebView，没有 HTML。
 - **`start()`**（可选）给初始 state。没有它窗口从全 0 开始。
 
@@ -102,9 +105,10 @@ ui::fill(...)      ──▶  1c <5 u32>                          ├▶ Painter
 ui::canvas_end()   ──▶  1f                                                  ─┘
 ```
 
-- **协议**：见 [`control-stream.md`](control-stream.md)。36 种。
+- **协议**：见 [`control-stream.md`](control-stream.md)。37 种。
 - **`state`**：`[u32; 16]`。程序所有状态都在这里。
-- **回调**：`on_click(state, id)` 和 `on_value(state, id, v)`。**没有第三类**。
+- **回调五个**：`on_click`（一个 id）、`on_value`（id 和一个数）、`on_key`（键的编号）、
+  `on_move` / `on_drag`（面板坐标）。**都是可选的** —— 程序不提供就不监听。
 - **文本输入**：回车时壳把内容写进 `INPUT`，`on_click(id)` 通知；程序用
   `sys::input_len()` / `sys::input_byte(i)` 逐字节读。
 - **文件选择器**：同 `INPUT` 通道。

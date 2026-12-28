@@ -2,7 +2,7 @@
 
 英文版本见 [`README.en.md`](README.en.md)。
 
-34 种控件各画一份，一个窗口里全看得到。它的用处很具体：**加一个新控件，先看它
+37 种控件各画一份，一个窗口里全看得到。它的用处很具体：**加一个新控件，先看它
 能不能在这里出现**。控件要过三道关，缺一道就画不出来 ——
 
 1. `ui::` 函数把 kind 字节和参数推进流里（`rattlec/template.antt`）；
@@ -22,7 +22,7 @@ python build.py --gui       # 编一个窗口并打开它
 
 走 `rattlec`：只有它有窗口，`--gui` 就是它。104 行，`antt nf --whole` 毫无压力。
 
-## 34 种控件
+## 37 种控件
 
 流是 kind 字节加定长参数，`text` 是 u32 长度加字节。
 
@@ -62,9 +62,14 @@ python build.py --gui       # 编一个窗口并打开它
 | 31 | `canvas_end` | — |
 | 32 | `tcol` | 宽 |
 | 33 | `file_pick` | 文本, id |
+| 34 | `hbox` | — |
+| 35 | `end` | — |
+| 36 | `rich` | 文本, 样式, 颜色 |
 
-`grid` 吃掉后面连续的 `cell`；`scroll` 与 `scroll_end` 之间是一层滚动区，没有
-嵌套，所以按两个标记把列表切成三段就够。
+**容器**：`hbox`/`end` 是唯一能嵌套的一对（水平排列，可以套 `hbox`）；
+`grid` 吃掉后面连续的 `cell`，`select` 吃掉连续的 `selectable` 直到 `select_end`，
+`table` 吃掉 `tcol`/`row`/`tcell` 直到 `table_end`，`canvas` 吃掉 `fill`/`line`/`mark`
+直到 `canvas_end`；`scroll`/`scroll_end` 之间是一层滚动区。
 
 `cell` 的底色是 0 浅、1 深、2 选中、3 可走目标 —— 棋盘用的就是这四种。
 

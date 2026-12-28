@@ -2,7 +2,7 @@
 
 Chinese original: [`README.md`](README.md).
 
-One of each of the thirty-four controls, all visible in one window. Its use is concrete: **when a
+One of each of the thirty-seven controls, all visible in one window. Its use is concrete: **when a
 control is added, this is where it is seen to appear**. A control has to pass three gates, and
 missing any one of them means it does not draw —
 
@@ -27,7 +27,7 @@ python build.py --gui       # builds a window and opens it
 Through `rattlec`: only it has a window, and `--gui` is it. 104 lines — `antt nf --whole`
 has no trouble with it.
 
-## The thirty-four controls
+## The thirty-seven controls
 
 The stream is a kind byte followed by fixed-width arguments; `text` is a u32 length and then the
 bytes.
@@ -68,9 +68,15 @@ bytes.
 | 31 | `canvas_end` | — |
 | 32 | `tcol` | width |
 | 33 | `file_pick` | text, id |
+| 34 | `hbox` | — |
+| 35 | `end` | — |
+| 36 | `rich` | text, style, colour |
 
-A `grid` consumes the `cell`s that follow it; a `scroll` and its `scroll_end` wrap one scroll area,
-with no nesting, so splitting the list at the two markers is enough.
+**Containers**: `hbox`/`end` is the only pair that may nest (a horizontal run, and
+an hbox may hold an hbox). `grid` consumes the `cell`s that follow, `select` the
+`selectable`s up to `select_end`, `table` the `tcol`/`row`/`tcell`s up to
+`table_end`, and `canvas` the `fill`/`line`/`mark`s up to `canvas_end`;
+`scroll`/`scroll_end` wrap one scroll area with no nesting.
 
 A `cell`'s shade is 0 light, 1 dark, 2 selected, 3 a legal target — the four a board needs.
 
@@ -83,7 +89,7 @@ cd rust-backend\selfhost\tools
 python gallery.py
 ```
 
-`wrap.tally` walks the bytes `view` pushes and counts them by kind, and all thirty-four numbers have to
+`wrap.tally` walks the bytes `view` pushes and counts them by kind, and all thirty-seven numbers have to
 equal what the program draws (`selectable` is 2, because the gallery shows the selected and
 unselected forms side by side). A control that was never implemented, or whose kind byte does not
 match, counts as zero.
@@ -95,7 +101,7 @@ $env:RATTLE_WINDOW_LOG = "1"
 python build.py --gui
 ```
 
-It prints `window controls: [...]`, and the thirty-four numbers have to agree with `gallery.py` digit
+It prints `window controls: [...]`, and the thirty-seven numbers have to agree with `gallery.py` digit
 for digit. That agreement is what shows Python and Rust are reading the same bytes against the same
 table of kinds.
 

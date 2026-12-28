@@ -14,7 +14,8 @@
 | `mahjong/` | 日麻向听检测器：**整个程序都是 Rattle**，剩下的 Rust 只有系统调用 shim。杠显式 `--kan`，不从牌面推断 |
 | `games/` | 中国象棋与国际象棋，带电脑对手：**整个程序都是 Rattle**。9×10 与 8×8 两种棋盘，各 90 与 64 格，共用一套极小化极大 |
 | `guienv/` | 工作台：**整个程序都是 Rattle**。列出条目、运行套件、看输出。向听器不在这里 |
-| `gallery/` | 控件陈列室：16 种控件各一份。加一个新控件，先在这里看它能不能到窗口 |
+| `gallery/` | 控件陈列室：**37 种**控件各一份。加一个新控件，先在这里看它能不能到窗口 |
+| `showcase/` | 仪表盘：把布局、画布、表格、富文本、各种输入摆在一起，**是「长什么样」的样板** |
 | `calculator/` | 计算器：15 个键，`state` 里存累加器、运算符和正在输入的数 |
 
 每个子项目自己构建，产物落在库根的 `temp/` 下（见顶层 README）：
@@ -25,6 +26,7 @@ cd TestDemos\games;      python build.py     # 用自举编译器
 cd TestDemos\guienv;     python build.py     # 用自举编译器
 cd TestDemos\gallery;    python build.py     # 用 rattlec
 cd TestDemos\calculator; python build.py     # 用 rattlec
+cd TestDemos\showcase;   python build.py     # 用 rattlec，看整体效果用这个
 ```
 
 每个都能加 `--gui` 开一个原生窗口（`mahjong` 的 `--gui` 编的是 `mahjong_gui.rt`，

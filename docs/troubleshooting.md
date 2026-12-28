@@ -83,7 +83,15 @@ spawn 上一轮的 `rattle-window.exe`，窗口能开但开的不是当前程序
 **解法**：
 - `python gallery.py` —— 数得到吗？
 - `python render.py ...` —— 画出来了吗？
-- `$env:RATTLE_WINDOW_LOG = "1"` 开窗口 —— 打印的 36 个数和 `wrap.tally` 一样吗？
+- `$env:RATTLE_WINDOW_LOG = "1"` 开窗口 —— 打印的 37 个数和 `wrap.tally` 一样吗？
+
+### 界面少了一半，什么都不报
+
+**原因**：`hbox` 忘了 `end`（或者多了一个）。壳按 `end` 配对，找不到就一路读到流尾 ——
+后面的控件全被吃进那个容器，缩进着画在角落里。
+
+**解法**：`hbox` 和 `end` 的**数量必须相等**。`gallery.py` 数这两个，数目不对就报
+`hbox is N, expected M`。
 
 ### 抓不到窗口的像素
 

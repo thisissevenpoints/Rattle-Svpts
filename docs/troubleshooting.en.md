@@ -92,8 +92,17 @@ not silent); the truly silent one is a wrong argument order in `wrap.py`'s
 **Fix**:
 - `python gallery.py` — does it get counted?
 - `python render.py ...` — is it drawn?
-- `$env:RATTLE_WINDOW_LOG = "1"` and open the window — do the thirty-six numbers
+- `$env:RATTLE_WINDOW_LOG = "1"` and open the window — do the thirty-seven numbers
   match `wrap.tally`?
+
+### Half the interface is missing, with nothing reported
+
+**Cause**: an `hbox` without its `end` (or one `end` too many). The shell pairs them;
+with no match it reads to the end of the stream, and every control after it is eaten
+into that container and drawn indented in a corner.
+
+**Fix**: the number of `hbox` and `end` must be equal. `gallery.py` counts both and
+reports `hbox is N, expected M` when they differ.
 
 ### The window's pixels cannot be captured
 

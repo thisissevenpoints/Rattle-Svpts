@@ -14,7 +14,8 @@ Chinese original: [`README.md`](README.md).
 | `mahjong/` | a riichi shanten detector: **the whole program is Rattle**, the only Rust left is the system-call shim. A kong is named with `--kan`, never inferred from the tiles |
 | `games/` | Chinese chess and international chess with a computer opponent: **the whole program is Rattle**. Two boards, 9×10 and 8×8, 90 and 64 cells, one shared minimax |
 | `guienv/` | the workbench: **the whole program is Rattle**. Lists the entries, runs the suites, shows the output. The shanten detector is not here |
-| `gallery/` | the control gallery: one of each of the sixteen controls. When a control is added, this is where it is seen to reach the window |
+| `gallery/` | the control gallery: one of each of the **thirty-seven** controls. When a control is added, this is where it is seen to reach the window |
+| `showcase/` | a dashboard: layout, canvas, table, rich text and every kind of input together. **The sample to copy when you want to see what it looks like** |
 | `calculator/` | a calculator: fifteen keys, with the accumulator, the operator and the number being typed kept in `state` |
 
 Each subproject builds itself, and the products land under `temp/` at the repository root (see the
@@ -26,6 +27,7 @@ cd TestDemos\games;      python build.py     # with the self-hosting compiler
 cd TestDemos\guienv;     python build.py     # with the self-hosting compiler
 cd TestDemos\gallery;    python build.py     # with rattlec
 cd TestDemos\calculator; python build.py     # with rattlec
+cd TestDemos\showcase;   python build.py     # with rattlec; this is the one to look at
 ```
 
 Every one of them takes `--gui` to open a native window (`mahjong`'s `--gui` builds

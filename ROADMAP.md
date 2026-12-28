@@ -12,7 +12,7 @@
 | 转译一条 MIR → Rust → 原生 exe | 能用，`run_tests.py` 16/16、`verify.py` 9/9、`matrix/` 38/38 |
 | 一条命令编译 Rattle（`rattlec`） | 能用，真前端检查 |
 | 用 Rattle 写 Rattle 编译器 | 能用，能编译自己，逐字节相同 |
-| 原生窗口（控件流 → egui） | 能用，34 种控件 |
+| 原生窗口（控件流 → egui） | 能用，37 种控件 |
 | 不联网的构建 | 能用（`cargo --offline`） |
 
 ## 二、已知限制（按影响排）

@@ -21,6 +21,9 @@ Chinese original: [`architecture.md`](architecture.md).
         view(state) ──pushes──▶ control stream (bytes) ──▶ egui shell ──▶ window
         on_click(state, id) ◀── an id
         on_value(state, id, v) ◀── a number
+        on_key(state, key) ◀── a key number
+        on_move(state, x, y) ◀── the pointer
+        on_drag(state, x, y) ◀── a drag on a canvas
 ```
 
 **Two compilation paths** (both produce a native binary) and **one interface
@@ -91,8 +94,8 @@ rattlec ─▶ emit (as in path 1)
 
 - **Only `rattlec` has a window.** The self-hosting compiler produces a console
   program and stops there.
-- **`view(state) -> state`** pushes the control stream; `on_click` and `on_value`
-  receive events.
+- **`view(state) -> state`** pushes the control stream; `on_click`, `on_value`,
+  `on_key`, `on_move` and `on_drag` receive events.
 - **The shell is egui**, using winit for the window and glow/wgpu to draw — no
   WebView, no HTML.
 - **`start()`** (optional) supplies the initial state. Without it the window
@@ -115,8 +118,9 @@ ui::canvas_end()   ──▶    1f                                            �
 
 - **The protocol** is [`control-stream.md`](control-stream.md). There are 36 kinds.
 - **`state`** is `[u32; 16]`. All of the program's state lives there.
-- **Callbacks**: `on_click(state, id)` and `on_value(state, id, v)`. **There is no
-  third kind.**
+- **Five callbacks**: `on_click` (an id), `on_value` (an id and a number), `on_key`
+  (a key number), `on_move` / `on_drag` (panel coordinates). **All optional** — a
+  program that does not provide one is never asked.
 - **Text input**: on Enter the shell writes the text into `INPUT` and calls
   `on_click(id)`; the program reads it with `sys::input_len()` / `sys::input_byte(i)`.
 - **The file picker** uses the same `INPUT` channel.
