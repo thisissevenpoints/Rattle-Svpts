@@ -1317,6 +1317,65 @@ antt nf ... D:/.../src/Real.antt → exit 139（段错误）
 `rattlec` 原来传 `canonicalize` 后的绝对路径，所以每次都走崩溃那条。已改成相对
 路径 `src/Real.antt`（cwd 就是 `temp/rattlec`）。**这是 `antt` 的上游 bug。**
 
+## 26. 根因：commit 的粒度
+
+### 之前的判断错了
+
+第 23 节说这是「`antt` 的 bug：内存在够的时候崩，不够的时候报错」。**那个结论是错的**。
+
+真正的机制在 `antt-platform` 的 `demand`：它把大映射 `MEM_RESERVE` 起来（不提交），
+每次触碰缺页就提交一块。**块的大小是 `CHUNK`**。
+
+`commit_span` 会**向下对齐到 `CHUNK` 的起点**：
+
+```rust
+let from = (at & !(CHUNK - 1)).max(start);
+let to = (from + CHUNK).max((at + len).min(end)).min(end);
+```
+
+`CHUNK` 原来是 **4 MB**。活动在 `CHUNK` 末尾附近的一次触碰，会把**整块 4 MB** 提交 ——
+而这块里只有末尾几个页真的要用。**浪费的是四分之三**。
+
+累加起来：`compiler.rt` 的全量 elaboration 提交了 **2349 块 × 4 MB = 9.4 GB**，
+而这台机器只有 **9 GB 提交**（无页面文件）。第 2349 次 `VirtualAlloc` 被拒，
+`commit` 返回 false，`CONTINUE_SEARCH`，没人接手 —— **exit 139，零输出**。
+
+**「内存够时崩、不够时报错」的真相**：那是两个**不同**的上限。
+`--memory-limit` 管**每个 task 的 values**；`commit` 管**整个进程提交了多少页**。
+前者够、后者不够时，就崩。
+
+### 修法
+
+`CHUNK` 从 **4 MB 降到 1 MB**。对齐浪费从 75% 降到 75%/4 的绝对值 —— 同一块里
+浪费的绝对量从 3 MB 变成 0.75 MB。
+
+实测（`compiler.rt`，全量 `--no-cache`，`-j 1 --memory-limit 7GiB`）：
+
+| 块大小 | 结果 |
+|---|---|
+| 4 MB | **exit 139，零输出**（2349 次提交，9.4 GB，被拒） |
+| **1 MB** | **exit 0，1.45 MB 输出**（同一资产） |
+
+### 结果
+
+`bootstrap.py` 回来了：`gen 0  rattlec  690176 bytes`，然后一路到 `mahjong`，**exit 0**。
+它从 ui crate 变大之后就一直坏着 —— 现在这个结论可以收回了。
+
+`rattlec` 和 `real.py` 的默认改成 `-j 1 --memory-limit 7GiB`（原来是 `-j 2 --memory-limit 4GiB`）：
+**耗尽的是提交总量**，一个任务配大 limit 比两个小 limit 好。
+
+### 一个副产品
+
+`antt` 现在**提交被拒时会说话**（第 25 节的 `commit` 失败路径）：
+
+```
+antt: out of committed memory: the system refused more pages
+(the usual cause is a small commit limit with no page file).
+```
+
+而不是静默的 0xC0000005。那个改动让这次的根因**能被看见** —— 在它之前，
+所有调查都只有「崩了」这一条信息。
+
 ## 25. 还没解决的
 
 1. **真实标准库**。`antt nf` 跑完整 `core` 会在 `antt-terms` 线程因 **commit 内存**耗尽

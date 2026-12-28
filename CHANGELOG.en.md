@@ -1327,6 +1327,71 @@ antt nf ... D:/.../src/Real.antt → exit 139 (segfault)
 one. It is relative now (`src/Real.antt`; cwd is `temp/rattlec`). **That is an
 upstream antt bug.**
 
+## 26. The cause: the size of a committed chunk
+
+### The earlier verdict was wrong
+
+Section 23 called this "an antt bug: it crashes when there is memory and reports
+when there is not". **That verdict is wrong.**
+
+The mechanism is `demand` in `antt-platform`: it reserves a large mapping whole
+(`MEM_RESERVE`, nothing committed) and commits a chunk whenever a page is touched.
+**The chunk is `CHUNK`.**
+
+`commit_span` rounds **down** to the chunk's start:
+
+```rust
+let from = (at & !(CHUNK - 1)).max(start);
+let to = (from + CHUNK).max((at + len).min(end)).min(end);
+```
+
+`CHUNK` was **4 MB**. A touch near the end of a chunk committed the whole 4 MB,
+of which only the last pages were wanted — **three quarters thrown away**.
+
+Added up: a full elaboration of `compiler.rt` committed **2349 chunks × 4 MB =
+9.4 GB**, against **9 GB of commit** on this machine (no page file). The 2349th
+`VirtualAlloc` was refused, `commit` returned false, `CONTINUE_SEARCH`, nothing
+else handled it — **exit 139, no output**.
+
+**What "crashes when there is memory, reports when there is not" really meant**:
+two **different** ceilings. `--memory-limit` bounds **one task's values**;
+`commit` bounds **how many pages the whole process holds**. Enough of the first
+and not of the second is exactly the crash.
+
+### The fix
+
+`CHUNK` went from **4 MB to 1 MB**. The waste per rounding drops in absolute terms
+from 3 MB to 0.75 MB.
+
+Measured on `compiler.rt`, full elaboration (`--no-cache`), `-j 1 --memory-limit 7GiB`:
+
+| Chunk | Result |
+|---|---|
+| 4 MB | **exit 139, no output** (2349 commits, 9.4 GB, refused) |
+| **1 MB** | **exit 0, 1.45 MB out** (the same input) |
+
+### Result
+
+`bootstrap.py` is back: `gen 0  rattlec  690176 bytes`, then every stage through
+`mahjong`, **exit 0**. It had been failing since the ui crate grew, and that
+conclusion can be withdrawn.
+
+`rattlec` and `real.py` now default to `-j 1 --memory-limit 7GiB` (was
+`-j 2 --memory-limit 4GiB`): what runs out is the **committed total**, and one
+task with a big limit beats two with a small one.
+
+### A by-product
+
+`antt` now **says so when a commit is refused** (the failure path from section 25):
+
+```
+antt: out of committed memory: the system refused more pages
+(the usual cause is a small commit limit with no page file).
+```
+
+instead of a silent 0xC0000005. That change is what made this root cause
+**visible** — before it, every investigation had exactly one piece of information.
+
 ## 25. Unresolved
 
 1. **The real standard library.** `antt nf` over the full `core` aborts in the `antt-terms`
