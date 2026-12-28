@@ -291,14 +291,15 @@ functions_rust program (suc n) =
   functions_rust program n
     ++ (elim (program.functions n) [ | some f ↦ R.function (some program.declarations) n f | none ↦ "" ])
 
--- The two arms of the elim below are matched by POSITION, not by label: std.Bool
--- declares false before true, so the arm written first is the false one however it
--- is labelled. The labels therefore read backwards -- the first arm, labelled true,
--- is the one that runs when ltb id 256 is false, which is what an id at or above the
--- ceiling needs. It is correct, and it is easy to fix it into the opposite.
+-- The two arms are matched by label, so this reads exactly as it is written: an id
+-- below the ceiling yields nothing here, and an id at or above it is emitted.
 --
--- A function at or above function_ceiling is called and never defined: the walk that
--- collects the ids stops there, and the test below drops it again.
+-- That is not a filter, it is a division of labour. `all_rust` appends this to
+-- `functions_rust program function_ceiling`, which already emitted every function
+-- below the ceiling. This part covers the ones something calls that the walk
+-- reached from above it: without it, a function whose id is at or above the
+-- ceiling is called and never defined. `function_ceiling` is the shared number.
+
 abbrev pub called_rust : RattleDenotation.Program.Program → List ℕ → String
 called_rust _ [] = ""
 called_rust program (id ∷ rest) =
