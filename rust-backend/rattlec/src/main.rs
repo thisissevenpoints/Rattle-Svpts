@@ -747,6 +747,8 @@ pub fn window(input: &Path) -> Result<String, String> {
     // function, so the value it read comes back through `moved` and the state
     // is changed by the caller: `self` does not exist inside `draw`.
     let value = find_function(&names, "on_value");
+    let move_id = find_function(&names, "on_move");
+    let drag_id = find_function(&names, "on_drag");
     let slide = match (view_id, value) {
         (Some(_), Some(_)) => "*moved = Some((id, v as u32));".to_string(),
         _ => "let _ = (id, v);".to_string(),
@@ -799,6 +801,26 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
 
+    // `on_move` and `on_drag` take a place rather than an id, so they are generated
+    // separately. Both are absent unless the program names them.
+    let on_move = move_id.is_some();
+    let moved_apply = match (view_id, move_id) {
+        (Some(_), Some(at)) => format!(
+            "        if let Some((x, y)) = pointed {{
+            self.state = unsafe {{ program::f{at:020}(self.state, x, y) }}; self.built = false;
+        }}"
+        ),
+        _ => String::new(),
+    };
+    let drag_apply = match (view_id, drag_id) {
+        (Some(_), Some(at)) => format!(
+            "        if let Some((x, y)) = dragged {{
+            self.state = unsafe {{ program::f{at:020}(self.state, x, y) }}; self.built = false;
+        }}"
+        ),
+        _ => String::new(),
+    };
+
     // Keys are optional like the other callbacks: without `on_key` the shell does
     // not even look at the event queue, so a program that never reads them pays
     // nothing.
@@ -821,6 +843,9 @@ pub fn window(input: &Path) -> Result<String, String> {
         .replace("__RUN__", &run)
         .replace("__INIT__", &init)
         .replace("if on_key {", &format!("if {} {{", on_key))
+        .replace("if on_move {", &format!("if {} {{", on_move))
+        .replace("__MOVED_APPLY__", &moved_apply)
+        .replace("__DRAG_APPLY__", &drag_apply)
         .replace("__KEYED__", &keyed)
         .replace("__TITLE__", &title)
         .replace("__WORDS__", "16");
@@ -1191,6 +1216,8 @@ struct Shell {
     built: bool,
     fonts: bool,
     value: i32,
+    /// Where the pointer was last reported, so `on_move` fires only on a change.
+    last_point: Option<(u32, u32)>,
 }
 
 impl eframe::App for Shell {
@@ -1215,6 +1242,18 @@ impl eframe::App for Shell {
                     }
                 }
             });
+        }
+        // Where the pointer is, when it moved and the program wants to know. The
+        // place is in panel coordinates; the program decides what it means.
+        let mut pointed: Option<(u32, u32)> = None;
+        if on_move {
+            if let Some(at) = ctx.pointer_hover_pos() {
+                let now = (at.x.max(0.0) as u32, at.y.max(0.0) as u32);
+                if self.last_point != Some(now) {
+                    self.last_point = Some(now);
+                    pointed = Some(now);
+                }
+            }
         }
         if __VIEW__ == 0 {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1288,6 +1327,8 @@ __RUN__
         // A slider hands back a number rather than an id, so it travels
         // separately and is applied after the frame.
         let mut moved: Option<(u32, u32)> = None;
+        // A drag reports where the pointer is; the same channel shape as `moved`.
+        let mut dragged: Option<(u32, u32)> = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rattle window");
             // The panel scrolls as a whole: a program that pushes more than
@@ -1300,7 +1341,7 @@ __RUN__
             let begin = controls.iter().position(|c| matches!(c, Control::Scroll(true)));
             match begin {
                 Some(a) => {
-                    draw(ui, &controls[..a], &mut clicked, &mut moved);
+                    draw(ui, &controls[..a], &mut clicked, &mut moved, &mut dragged);
                     let end = controls[a + 1..]
                         .iter()
                         .position(|c| matches!(c, Control::Scroll(false)))
@@ -1309,12 +1350,12 @@ __RUN__
                     egui::ScrollArea::vertical()
                         .max_height(360.0)
                         .show(ui, |ui| {
-                            draw(ui, &controls[a + 1..end], &mut clicked, &mut moved);
+                            draw(ui, &controls[a + 1..end], &mut clicked, &mut moved, &mut dragged);
                         });
                     let rest = if end < controls.len() { end + 1 } else { end };
-                    draw(ui, &controls[rest..], &mut clicked, &mut moved);
+                    draw(ui, &controls[rest..], &mut clicked, &mut moved, &mut dragged);
                 }
-                None => draw(ui, &controls, &mut clicked, &mut moved),
+                None => draw(ui, &controls, &mut clicked, &mut moved, &mut dragged),
             }
             });
         });
@@ -1325,6 +1366,8 @@ __RUN__
             __SLIDE_APPLY__
         }
 __KEYED__
+__MOVED_APPLY__
+__DRAG_APPLY__
     }
 }
 
@@ -1366,8 +1409,9 @@ fn draw(
     controls: &[Control],
     clicked: &mut Option<u32>,
     moved: &mut Option<(u32, u32)>,
+    dragged: &mut Option<(u32, u32)>,
 ) {
-    draw_from(ui, controls, 0, clicked, moved);
+    draw_from(ui, controls, 0, clicked, moved, dragged);
 }
 
 /// Draws `controls` from `at`, and returns where it stopped: just past the `End`
@@ -1381,6 +1425,7 @@ fn draw_from(
     mut at: usize,
     clicked: &mut Option<u32>,
     moved: &mut Option<(u32, u32)>,
+    dragged: &mut Option<(u32, u32)>,
 ) -> usize {
     while at < controls.len() {
         // This container is over; the caller decides what comes next.
@@ -1390,7 +1435,7 @@ fn draw_from(
         if matches!(controls[at], Control::HBox) {
             at += 1;
             ui.horizontal(|ui| {
-                at = draw_from(ui, controls, at, clicked, moved);
+                at = draw_from(ui, controls, at, clicked, moved, dragged);
             });
             continue;
         }
@@ -1530,7 +1575,14 @@ fn draw_from(
             // Logical coordinates are scaled to whatever the panel gives us, so
             // a program can draw in a space it chose.
             let size = egui::vec2(w.max(1) as f32, h.max(1) as f32);
-            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+            // A drag reports the pointer's place in the panel; the program turns it
+            // into canvas coordinates itself, since only it knows the scale.
+            if response.dragged() {
+                if let Some(at) = response.interact_pointer_pos() {
+                    *dragged = Some((at.x as u32, at.y as u32));
+                }
+            }
             let painter = ui.painter_at(rect);
             let sx = rect.width() / w.max(1) as f32;
             let sy = rect.height() / h.max(1) as f32;
@@ -1876,6 +1928,7 @@ fn main() -> eframe::Result<()> {
                 built: false,
                 fonts: false,
                 value: 0,
+                last_point: None,
             }))
         }),
     )

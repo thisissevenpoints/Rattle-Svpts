@@ -122,6 +122,8 @@ egui's default font has no box-drawing glyphs, so `▸`/`▾` would draw as boxe
 | `on_click(state, id)` | buttons, cells, links, selectable rows, a tree line, `file_pick`, a text box's Enter | `id` |
 | `on_value(state, id, v)` | a slider, `input` | `id` and `v` |
 | `on_key(state, key)` | a key press (listened to only when the program has one) | the key's number |
+| `on_move(state, x, y)` | the pointer moved (listened to only when the program has one) | panel coordinates |
+| `on_drag(state, x, y)` | a drag on a canvas | panel coordinates |
 | none | everything else | — |
 
 ### Key numbers

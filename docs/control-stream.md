@@ -122,6 +122,8 @@ Rattle 程序不能调 Win32，所以界面靠**一条字节流**：程序把控
 | `on_click(state, id)` | 按钮、格子、链接、可选中行、树的一行、`file_pick`、文本框回车 | `id` |
 | `on_value(state, id, v)` | 滑块、`input` | `id` 和 `v` |
 | `on_key(state, key)` | 键盘按下（程序提供时才监听） | 键的编号 |
+| `on_move(state, x, y)` | 指针位置变了（程序提供时才监听） | 面板坐标 |
+| `on_drag(state, x, y)` | 在画布上拖动 | 面板坐标 |
 | 无 | 其他 | — |
 
 ### 键盘的编号
