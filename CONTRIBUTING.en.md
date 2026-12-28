@@ -18,7 +18,7 @@ Four things. Miss one and you stop at some step:
 | `antt.exe` | built from `AnTT/`, lands in `temp/antt/debug/` | no Rattle source passes the front end |
 | Python | 3.10 (`python` on PATH) | every `*.py` driver script fails |
 | cargo's offline cache | including `eframe` and `egui` | `--gui` fails on `--offline` |
-| **memory** | **16 GB** (`rattlec --gui` peaks near 9 GB) | below that `antt nf` segfaults instead of reporting |
+| **memory** | **16 GB** (`rattlec --gui` peaks near 9 GB) | below that `antt nf` reports `out of committed memory` (not a segfault any more) |
 
 Build `antt.exe`:
 
