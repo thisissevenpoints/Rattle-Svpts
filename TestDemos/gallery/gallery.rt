@@ -123,6 +123,21 @@ fn view(state: [u32; 16]) -> [u32; 16] {
 
   ui::heading("文件");
   ui::file_pick("选一个文件", 90u32);
+  ui::separator();
+
+  ui::heading("布局");
+  ui::text("水平容器，里面再套一层，看嵌套对不对。");
+  ui::hbox();
+  ui::hbox();
+  ui::button("甲", 100u32);
+  ui::button("乙", 101u32);
+  ui::end();
+  ui::hbox();
+  ui::button("丙", 102u32);
+  ui::button("丁", 103u32);
+  ui::end();
+  ui::end();
+  ui::text("上面两行是并排的，每行两个按钮。");
   ui::slider("拖动（点数 / 50）", 6u32, v, 50u32);
   ui::separator();
 

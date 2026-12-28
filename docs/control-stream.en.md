@@ -22,7 +22,7 @@ Each control is **one kind byte** followed by fixed-width arguments:
 "consuming the run of such-and-such that follows". The only paired markers are
 `scroll`/`scroll_end`, and there is one level only.
 
-## 2. The thirty-four
+## 2. The thirty-six
 
 | kind | `ui::` | arguments | what the shell draws |
 |---|---|---|---|

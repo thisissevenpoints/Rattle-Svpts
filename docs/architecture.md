@@ -102,7 +102,7 @@ ui::fill(...)      ──▶  1c <5 u32>                          ├▶ Painter
 ui::canvas_end()   ──▶  1f                                                  ─┘
 ```
 
-- **协议**：见 [`control-stream.md`](control-stream.md)。34 种。
+- **协议**：见 [`control-stream.md`](control-stream.md)。36 种。
 - **`state`**：`[u32; 16]`。程序所有状态都在这里。
 - **回调**：`on_click(state, id)` 和 `on_value(state, id, v)`。**没有第三类**。
 - **文本输入**：回车时壳把内容写进 `INPUT`，`on_click(id)` 通知；程序用

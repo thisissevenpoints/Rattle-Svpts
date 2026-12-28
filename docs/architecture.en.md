@@ -113,7 +113,7 @@ ui::fill(...)      ──▶    1c <5 u32>                                   ├
 ui::canvas_end()   ──▶    1f                                            ─┘
 ```
 
-- **The protocol** is [`control-stream.md`](control-stream.md). There are 34 kinds.
+- **The protocol** is [`control-stream.md`](control-stream.md). There are 36 kinds.
 - **`state`** is `[u32; 16]`. All of the program's state lives there.
 - **Callbacks**: `on_click(state, id)` and `on_value(state, id, v)`. **There is no
   third kind.**

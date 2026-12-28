@@ -83,7 +83,7 @@ spawn 上一轮的 `rattle-window.exe`，窗口能开但开的不是当前程序
 **解法**：
 - `python gallery.py` —— 数得到吗？
 - `python render.py ...` —— 画出来了吗？
-- `$env:RATTLE_WINDOW_LOG = "1"` 开窗口 —— 打印的 34 个数和 `wrap.tally` 一样吗？
+- `$env:RATTLE_WINDOW_LOG = "1"` 开窗口 —— 打印的 36 个数和 `wrap.tally` 一样吗？
 
 ### 抓不到窗口的像素
 

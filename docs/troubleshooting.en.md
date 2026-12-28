@@ -92,7 +92,7 @@ not silent); the truly silent one is a wrong argument order in `wrap.py`'s
 **Fix**:
 - `python gallery.py` — does it get counted?
 - `python render.py ...` — is it drawn?
-- `$env:RATTLE_WINDOW_LOG = "1"` and open the window — do the thirty-four numbers
+- `$env:RATTLE_WINDOW_LOG = "1"` and open the window — do the thirty-six numbers
   match `wrap.tally`?
 
 ### The window's pixels cannot be captured

@@ -409,6 +409,8 @@ fn ctl_mark(x: u32, y: u32, s: &str, rgb: u32) { unsafe { ui_push(30u8); } ctl_w
 fn ctl_canvas_end() { unsafe { ui_push(31u8); } }
 fn ctl_tcol(w: u32) { unsafe { ui_push(32u8); } ctl_word(w); }
 fn ctl_file_pick(s: &str, id: u32) { unsafe { ui_push(33u8); } ctl_str(s); ctl_word(id); }
+fn ctl_hbox() { unsafe { ui_push(34u8); } }
+fn ctl_end() { unsafe { ui_push(35u8); } }
 
 // A file picker. `GetOpenFileNameW` wants an OPENFILENAMEW, whose fields are in
 // an order that matters; getting one wrong yields a dialog that does not open,
@@ -973,6 +975,10 @@ enum Control {
     /// A button that opens a file picker; the chosen path goes where a text
     /// box's contents go.
     FilePick(String, u32),
+    /// A horizontal container begins (`HBox`) or ends (`End`). Nesting is real:
+    /// the shell keeps a stack of them, so a column can hold a row of groups.
+    HBox,
+    End,
 }
 
 fn word(bytes: &[u8], at: &mut usize) -> u32 {
@@ -1120,6 +1126,8 @@ fn parse(bytes: &[u8]) -> Vec<Control> {
                 let i = word(bytes, &mut at);
                 out.push(Control::FilePick(t, i));
             }
+            34 => out.push(Control::HBox),
+            35 => out.push(Control::End),
             _ => break,
         }
     }
@@ -1217,7 +1225,7 @@ __RUN__
             // checked: the counts have to agree with `wrap.tally`, which walks
             // the same bytes in Python.
             if std::env::var("RATTLE_WINDOW_LOG").is_ok() {
-                let mut kinds = [0usize; 34];
+                let mut kinds = [0usize; 36];
                 for c in &self.controls {
                     let k = match c {
                         Control::Text(..) => 0usize,
@@ -1254,6 +1262,8 @@ __RUN__
                         Control::CanvasEnd => 31,
                         Control::TCol(_) => 32,
                         Control::FilePick(..) => 33,
+                        Control::HBox => 34,
+                        Control::End => 35,
                     };
                     kinds[k] += 1;
                 }
@@ -1345,8 +1355,33 @@ fn draw(
     clicked: &mut Option<u32>,
     moved: &mut Option<(u32, u32)>,
 ) {
-    let mut at = 0usize;
+    draw_from(ui, controls, 0, clicked, moved);
+}
+
+/// Draws `controls` from `at`, and returns where it stopped: just past the `End`
+/// that closes the container it was called for, or the end of the slice.
+///
+/// `HBox` opens a horizontal run and recurses; `End` returns. That is the whole
+/// of nesting — one counter, because every container is closed by its own `End`.
+fn draw_from(
+    ui: &mut egui::Ui,
+    controls: &[Control],
+    mut at: usize,
+    clicked: &mut Option<u32>,
+    moved: &mut Option<(u32, u32)>,
+) -> usize {
     while at < controls.len() {
+        // This container is over; the caller decides what comes next.
+        if matches!(controls[at], Control::End) {
+            return at + 1;
+        }
+        if matches!(controls[at], Control::HBox) {
+            at += 1;
+            ui.horizontal(|ui| {
+                at = draw_from(ui, controls, at, clicked, moved);
+            });
+            continue;
+        }
         // A grid takes every cell that follows it. The cells are
         // consumed here rather than by the loop below, because a grid
         // has to be opened and closed around them.
@@ -1724,9 +1759,10 @@ fn draw(
             Control::Select(..) => {}
             // handled above, around the slice they wrap
             Control::Scroll(..) => {}
+            Control::HBox | Control::End => {}
         }
     }
-
+    at
 }
 
 /// Draws a `select` group: a drop-down, a menu button, or a row of tabs.

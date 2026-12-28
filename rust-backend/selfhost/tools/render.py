@@ -146,7 +146,7 @@ def parse(data: bytes) -> list[tuple]:
             t, at = text(data, at)
             w, at = u32(data, at)
             out.append((13, t, w))
-        elif kind in (9, 11, 12, 19, 23, 25, 31):
+        elif kind in (9, 11, 12, 19, 23, 25, 31, 34, 35):
             out.append((kind,))
         else:
             raise SystemExit(f"kind {kind} at byte {at - 1} is not in the table")
@@ -425,6 +425,30 @@ def flow(page: Page, controls: list[tuple]) -> None:
                     break
             select_box(page, c[1], c[2], c[3], entries)
             at = nxt
+            continue
+        if kind == 34:                                # hbox, to its matching end
+            # A real hbox lays its children out sideways; the renderer only has a
+            # vertical page, so it draws the run as `[a] [b]` on one line. That is
+            # enough to see the nesting and the order, which is what it is for.
+            nxt, depth = at + 1, 0
+            while nxt < len(controls):
+                if controls[nxt][0] == 34:
+                    depth += 1
+                elif controls[nxt][0] == 35:
+                    if depth == 0:
+                        break
+                    depth -= 1
+                nxt += 1
+            labels = []
+            j = at + 1
+            while j < nxt:
+                c = controls[j]
+                if c[0] in (0, 1, 8, 15) and len(c) > 1:
+                    labels.append(c[1])
+                j += 1
+            page.label("[" + "] [".join(labels) + "]", fill=(200, 220, 255))
+            page.y += 22
+            at = nxt + 1
             continue
         if kind == 27:                                # canvas, then its drawing
             nxt = at + 1

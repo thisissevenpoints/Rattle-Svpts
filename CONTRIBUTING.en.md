@@ -83,7 +83,7 @@ section 23 of `CHANGELOG.md`). The other steps still pass against the older
 python generations.py 5     # stability across generations
 python corpus.py            # coverage over 720 Rattle files
 python gui.py               # the mahjong GUI's control stream
-python gallery.py           # the gallery: 34 controls
+python gallery.py           # the gallery: 36 controls
 python calculator.py        # the calculator: stream and seven key sequences
 python render.py ..\..\TestDemos\gallery\gallery.rt gallery.png
 ```

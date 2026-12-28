@@ -17,7 +17,7 @@ Look up by **what you want to do**:
 |---|---|
 | [`CONTRIBUTING.en.md`](CONTRIBUTING.en.md) | **changing code**: environment, building, checking, commit rules, what will block you |
 | [`docs/architecture.en.md`](docs/architecture.en.md) | **understanding the whole**: five components, three paths, how it is checked |
-| [`docs/control-stream.en.md`](docs/control-stream.en.md) | **adding a control or adjusting the interface**: the 34 kinds, container rules, events |
+| [`docs/control-stream.en.md`](docs/control-stream.en.md) | **adding a control or adjusting the interface**: the 36 kinds, container rules, events |
 | [`docs/adding-a-control.en.md`](docs/adding-a-control.en.md) | **really adding one**: the six places, with a checklist |
 | [`docs/troubleshooting.en.md`](docs/troubleshooting.en.md) | **stuck**: symptom → cause → fix |
 | [`ROADMAP.en.md`](ROADMAP.en.md) | **wanting direction**: what is incomplete, what is worth doing, what is not |
@@ -38,7 +38,7 @@ Rattle-Svpts/
 │   ├── mahjong/        riichi shanten detector (the whole program is Rattle)
 │   ├── games/          Chinese chess and international chess, with a computer opponent
 │   ├── guienv/         the workbench
-│   ├── gallery/        the control gallery (one of each of thirty-four controls)
+│   ├── gallery/        the control gallery (one of each of thirty-six controls)
 │   └── calculator/     a calculator
 ├── DevTools/       tool scripts (upstream unpacking, syncing)
 ├── skills/         upstream skills/
@@ -178,7 +178,7 @@ Any program under `TestDemos/` can also open a window of its own, without going 
 cd TestDemos\mahjong;    python build.py --gui     # the shanten panel (mahjong_gui.rt)
 cd TestDemos\games;      python build.py --gui     # the board
 cd TestDemos\guienv;     python build.py --gui     # the workbench
-cd TestDemos\gallery;    python build.py --gui     # thirty-four controls
+cd TestDemos\gallery;    python build.py --gui     # thirty-six controls
 cd TestDemos\calculator; python build.py --gui     # the keys and the display
 ```
 

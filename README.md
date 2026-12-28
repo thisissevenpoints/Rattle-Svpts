@@ -37,7 +37,7 @@ Rattle-Svpts/
 │   ├── mahjong/        日麻向听检测器（整个程序都是 Rattle）
 │   ├── games/          中国象棋与国际象棋，带电脑对手
 │   ├── guienv/         工作台
-│   ├── gallery/        控件陈列室（34 种控件各一份）
+│   ├── gallery/        控件陈列室（36 种控件各一份）
 │   └── calculator/     计算器
 ├── DevTools/       工具脚本（上游解包、同步）
 ├── skills/         上游 skills/
@@ -169,7 +169,7 @@ cd GuiEnv; cargo build --release --offline
 cd TestDemos\mahjong;    python build.py --gui     # 向听面板（mahjong_gui.rt）
 cd TestDemos\games;      python build.py --gui     # 棋盘
 cd TestDemos\guienv;     python build.py --gui     # 工作台
-cd TestDemos\gallery;    python build.py --gui     # 34 种控件
+cd TestDemos\gallery;    python build.py --gui     # 36 种控件
 cd TestDemos\calculator; python build.py --gui     # 键盘与显示
 ```
 
