@@ -60,6 +60,9 @@ Each control is **one kind byte** followed by fixed-width arguments:
 | 31 | `canvas_end` | — | ends the canvas |
 | 32 | `tcol` | width | one table column's width |
 | 33 | `file_pick` | text, id | a button that opens a file dialog |
+| 34 | `hbox` | — | a horizontal container begins (may nest) |
+| 35 | `end` | — | the container ends |
+| 36 | `rich` | text, style, colour | text with emphasis and a colour |
 
 ## 3. Container rules
 
