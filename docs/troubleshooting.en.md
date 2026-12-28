@@ -179,7 +179,7 @@ at the top of `draw`'s loop, but `match` **also needs an empty arm**.
 **Fix**: none. It is **correct but not a development loop**. Use `render.py` to see
 the interface quickly.
 
-### `bootstrap.py` stops at `gen 0`
+### `bootstrap.py` used to stop at `gen 0`
 
 **Cause**: see item 2 above (`antt nf` segfaults).
 

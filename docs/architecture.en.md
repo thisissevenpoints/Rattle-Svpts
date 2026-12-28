@@ -147,9 +147,9 @@ defect, and all three claims were wrong (section 6 of `CHANGELOG.md`).
 
 ## 6. Known gaps
 
-1. **`antt nf` segfaults on `compiler.rt`** (`0xC0000005`). This machine has no
-   page file and 9 GB of commit free. `bootstrap.py`'s `gen 0` fails because of
-   it. See section 23 of `CHANGELOG.md`.
+1. **Memory, not a crash**: a full elaboration of `compiler.rt` needs ~9 GB of commit. This machine has no
+   page file and 9 GB of commit free. **Fixed**: `antt-platform`'s `CHUNK` went
+   from 4 MB to 1 MB, and `bootstrap.py` is green. Section 25 of `CHANGELOG.md`.
 2. **The real library does not fit**: `antt nf` over all of `core` runs out of
    commit memory.
 3. **The self-hosting compiler has no types or name resolution**: 558 corpus

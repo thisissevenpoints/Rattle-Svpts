@@ -71,7 +71,7 @@ compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
 ```
 
 自己写完整的 `.rs`（shim + 程序 + wrapper），自己调 rustc。`rattlec` 编译它，它编译它
-自己，之后每一代产出的 Rust 都逐字节相同。`tools/bootstrap.py` 一条命令检查全部。**目前它停在 `gen 0`**：`antt nf` 对
+自己，之后每一代产出的 Rust 都逐字节相同。`tools/bootstrap.py` 一条命令检查全部。**它曾经停在 `gen 0`**（`antt nf` 段错误，已修）：`antt nf` 对
 `compiler.rt` 段错误（`0xC0000005`，见 `CHANGELOG.md` 第 23 节）；其余各步
 用旧的 `compiler.exe` 仍能过。
 

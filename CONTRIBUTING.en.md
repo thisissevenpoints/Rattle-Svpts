@@ -73,9 +73,9 @@ cd ..\selfhost\tools
 python bootstrap.py        # everything, in one command
 ```
 
-It prints each stage. **It currently stops at `gen 0`** (`antt nf` segfaults; see
-section 23 of `CHANGELOG.md`). The other steps still pass against the older
-`compiler.exe`.
+It prints each stage. **It is all green now** (`gen 0` used to stop on an antt
+segfault — the cause was the size of a committed chunk; fixed, section 25 of
+`CHANGELOG.md`).
 
 **One check alone**:
 
@@ -171,11 +171,11 @@ and recreates it. Running it twice is safe.
 
 ## 8. Things that will block you
 
-1. **`antt nf` segfaults on `compiler.rt`** (exit `0xC0000005`). At 2 GiB and
-   below it reports `ResourceLimit`; at 4 GiB and above it crashes. This machine
-   has no page file and 9 GB of commit free. **Affects** `bootstrap.py`'s `gen 0`.
-   **Does not affect** `rattlec --gui` or the renderer. Details in section 23 of
-   `CHANGELOG.md`.
+1. **Memory**: a full elaboration of `bootstrap.py` needs ~9 GB of commit. This
+   machine has no page file, so available commit is close to the ceiling.
+   **`antt nf` has enough now** (after the 1 MB chunk), but a bigger program will
+   report `out of committed memory` — a clean exit, not a segfault. Details in
+   section 25 of `CHANGELOG.md`.
 2. **The real standard library does not fit** (`antt nf` over all of `core` runs
    out of commit memory). That is why `rattlec`'s template mounts four small
    crates instead.

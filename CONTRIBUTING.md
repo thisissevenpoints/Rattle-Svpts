@@ -71,8 +71,8 @@ cd ..\selfhost\tools
 python bootstrap.py        # 一条命令跑完全部检查
 ```
 
-它会打印每一阶段的结果。**当前它停在 `gen 0`**（`antt nf` 段错误，见
-`CHANGELOG.md` 第 23 节）；其余各步用旧的 `compiler.exe` 仍能过。
+它会打印每一阶段的结果。**现在全绿**（`gen 0` 曾停在 `antt nf` 段错误 ——
+根因是提交粒度，见 `CHANGELOG.md` 第 25 节，已修）。
 
 **单独跑某一项**：
 
@@ -160,10 +160,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dev/repair-links.ps1
 
 ## 八、已知会挡住你的事
 
-1. **`antt nf` 对 `compiler.rt` 段错误**（退出码 `0xC0000005`）。2 GiB 以下报
-   `ResourceLimit`，4 GiB 以上崩。这台机器无页面文件、提交空闲 9 GB。
-   **影响**：`bootstrap.py` 的 `gen 0`。**不影响**：`rattlec --gui`、渲染器。
-   细节见 `CHANGELOG.md` 第 23 节。
+1. **内存**：`bootstrap.py` 的全量 elaboration 要 ~9 GB 提交。这台机器无页面文件，
+   可用提交接近上限。**`antt nf` 现在够用**（`CHUNK` 1 MB 之后），但程序更大时
+   会报 `out of committed memory`（已修成优雅退出，不再是段错误）。细节见
+   `CHANGELOG.md` 第 25 节。
 2. **真实标准库放不下**（`antt nf` 跑完整 `core` 会耗尽 commit 内存）。这是
    为什么 `rattlec` 的模板只挂了四个小 crate。
 3. **自举编译器没有类型和名字解析**。语料里 558 个文件编不过，原因都在这三样

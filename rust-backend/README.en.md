@@ -75,8 +75,8 @@ compiler file.rt -o out.rs "rustc -O out.rs -o out.exe"
 
 It writes the complete `.rs` itself (shim, program, wrapper) and runs rustc. `rattlec`
 compiles it, it compiles itself, and every generation after the first produces the
-same Rust byte for byte. `tools/bootstrap.py` checks all of it in one command. **It currently stops at
-`gen 0`**: `antt nf` segfaults on `compiler.rt` (`0xC0000005`; see section 23 of
+same Rust byte for byte. `tools/bootstrap.py` checks all of it in one command. **It used to stop at
+`gen 0`** (antt segfaulted; fixed): `antt nf` segfaulted on `compiler.rt` (`0xC0000005`; see section 25 of
 `CHANGELOG.md`). The other steps still pass against the older `compiler.exe`.
 
 ```powershell

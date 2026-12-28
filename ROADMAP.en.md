@@ -17,19 +17,21 @@ is done is in [`CHANGELOG.en.md`](CHANGELOG.en.md) (23 sections, item by item).
 
 ## 2. Known limits, by impact
 
-### 1. `antt nf` segfaults on `compiler.rt`
+### 1. Memory (the segfault is fixed)
 
-**Blocks**: `bootstrap.py`'s `gen 0` (rebuilding the self-hosting compiler's
-product). **Does not block**: `rattlec --gui`, the renderer, any test subproject.
+**Used to block**: `bootstrap.py`'s `gen 0`. **It does not any more.**
 
-**Cause**: this machine has no page file and 9 GB of commit free, while `antt`
-reserves a great deal; it dies in the allocation-failure path (`0xC0000005`) rather
-than reporting. At 3 GiB and below it reports `ResourceLimit`; at 4 GiB and above
-it crashes.
+**Cause**: not "antt had a bug" — `antt-platform` rounded each committed range **down
+to a 4 MB chunk**, of which only the last pages were wanted: three quarters thrown
+away. 2349 chunks × 4 MB = 9.4 GB, against 9 GB of commit on this machine (no page
+file).
 
-**Why not fixed**: all three options cost something. A page file is a system
-setting; looking at antt is an upstream fix; reducing the computation is the least
-certain. Section 23 of `CHANGELOG.md`.
+**Fix**: `CHUNK` went from 4 MB to 1 MB. The same input went from exit 139 to exit 0,
+and `bootstrap.py` is green. Details in section 25 of `CHANGELOG.md`.
+
+**What is left**: a full elaboration still wants ~9 GB of commit, which is close to
+this machine's ceiling. A larger program will report `out of committed memory` —
+a clean exit now, not a segfault.
 
 ### 2. The real library does not fit
 

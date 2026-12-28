@@ -13,7 +13,8 @@
 
 **解法**：现在会报退出码。`0xC0000005` 是段错误，不是「拒绝」。
 
-**现状**：`antt nf` 对 `compiler.rt` 就是这个（第 23 节）。见下面第 6 条。
+**现状**：`antt nf` 对 `compiler.rt` **曾经**这样。根因是提交粒度（第 25 节），
+已修，现在 `bootstrap.py` 全绿。
 
 ### `antt.exe failed with code Some(-1073741819)`
 
@@ -163,7 +164,7 @@ python rust-backend\selfhost\tools\render.py TestDemos\gallery\gallery.rt out.pn
 
 **解法**：没有。这是**功能正确但不适合当开发循环**。要快速看界面用 `render.py`。
 
-### `bootstrap.py` 停在 `gen 0`
+### `bootstrap.py` 曾经停在 `gen 0`
 
 **原因**：见上面第 1 条（`antt nf` 段错误）。
 

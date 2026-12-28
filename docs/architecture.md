@@ -135,7 +135,8 @@ ui::canvas_end()   ──▶  1f                                                
 ## 六、已知缺口
 
 1. **`antt nf` 对 `compiler.rt` 段错误**（`0xC0000005`）。这台机器无页面文件、
-   提交空闲 9 GB。`bootstrap.py` 的 `gen 0` 因此失败。见 `CHANGELOG.md` 第 23 节。
+   提交空闲 9 GB。**已修**：`antt-platform` 的 `CHUNK` 从 4 MB 降到 1 MB，
+   `bootstrap.py` 现在全绿。见 `CHANGELOG.md` 第 25 节。
 2. **真库放不下**：`antt nf` 跑完整 `core` 耗尽 commit 内存。
 3. **自举编译器没有类型和名字解析**：语料 558 个文件编不过。
 4. **`rattlec` 的模板只有四个 crate**。
