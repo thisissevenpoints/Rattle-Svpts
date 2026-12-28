@@ -328,10 +328,10 @@ def run_nf(name):
 
 # `antt nf`'s `-j` and `--memory-limit`. The limit is **per task** and the
 # default thread count is the CPU's, so 20 cores times 32 GiB reserved 640 GiB and
-# antt segfaulted on a 16 GiB machine. Measured at "-j 2 --memory-limit 8GiB":
+# antt segfaulted on a 16 GiB machine. Measured at "-j 2 --memory-limit 4GiB":
 # exit 0, peak 9215 MB.
 NF_JOBS = os.environ.get("RATTLE_JOBS", "2")
-NF_MEMORY = os.environ.get("RATTLE_MEMORY", "8GiB")
+NF_MEMORY = os.environ.get("RATTLE_MEMORY", "4GiB")
 
 def nf(name):
     out = run_nf(name)
