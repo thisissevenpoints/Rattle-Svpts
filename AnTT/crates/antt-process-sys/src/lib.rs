@@ -102,3 +102,74 @@ pub fn pid_alive(pid: u32) -> bool {
     let r = unsafe { antt_platform::kill(pid, 0) };
     r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(antt_platform::EPERM)
 }
+
+/// From now on, a fault the process cannot handle (an access violation, a bad instruction) prints
+/// the return addresses of its stack to standard error, one `antt-fault 0x...` line each, and ends
+/// with status 139. Addresses, not names: this runs inside the fault, where allocating is not
+/// allowed. `addr2line -e antt.exe <address>` says which line each is.
+///
+/// Where the system has no such hook, or is not Windows, nothing changes.
+#[cfg(windows)]
+static BASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(windows)]
+pub fn report_faults() {
+    type Handler = unsafe extern "system" fn(*mut core::ffi::c_void) -> i32;
+    // SAFETY: declared from the platform ABI; each call takes plain numbers and a pointer.
+    // `SetUnhandledExceptionFilter` is in kernel32; the walk itself is ntdll's, because the
+    // kernel32 import library does not export `CaptureStackBackTrace` (it lives in kernelbase,
+    // which is not linked).
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetUnhandledExceptionFilter(handler: Option<Handler>) -> Option<Handler>;
+        fn GetModuleHandleW(name: *const u16) -> *mut core::ffi::c_void;
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlCaptureStackBackTrace(
+            frames_to_skip: u32,
+            frames_to_capture: u32,
+            back_trace: *mut *mut core::ffi::c_void,
+            back_trace_hash: *mut u32,
+        ) -> u16;
+    }
+    unsafe extern "system" fn on_fault(_: *mut core::ffi::c_void) -> i32 {
+        const DEPTH: usize = 64;
+        let mut frames = [core::ptr::null_mut(); DEPTH];
+        // SAFETY: writes at most DEPTH pointers into `frames`, which has room for exactly that.
+        let n = unsafe { RtlCaptureStackBackTrace(1, DEPTH as u32, frames.as_mut_ptr(), std::ptr::null_mut()) };
+        // Read, not asked for: `GetModuleHandleW` takes the loader lock and may allocate, and a
+        // fault handler must do neither — doing it here faulted a second time, which is what
+        // made the first capture look like it had died in its own frame.
+        let base = BASE.load(std::sync::atomic::Ordering::Relaxed);
+        let mut head = *b"antt: a fault; image base 0x0000000000000000; the stack, newest first:\n";
+        for i in 0..16 {
+            let nibble = ((base >> (60 - i * 4)) & 0xf) as u8;
+            head[31 + i] = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+        }
+        // SAFETY: write takes a valid pointer and length and touches nothing else.
+        unsafe { antt_platform::write(2, head.as_ptr().cast(), head.len()) };
+        for frame in frames.iter().take(n as usize) {
+            // Hex by hand: `format!` allocates, and a fault handler may not — it faulted again when
+            // it did, and printed the stack instead of the code addresses.
+            let mut line = *b"antt-fault 0x0000000000000000\n";
+            let bits = *frame as usize;
+            for i in 0..16 {
+                let nibble = ((bits >> (60 - i * 4)) & 0xf) as u8;
+                line[13 + i] = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+            }
+            // SAFETY: write takes a valid pointer and length and touches nothing else.
+            unsafe { antt_platform::write(2, line.as_ptr().cast(), line.len()) };
+        }
+        // SAFETY: _exit never returns and touches no Rust state.
+        unsafe { antt_platform::_exit(139) }
+    }
+    // SAFETY: a null name means this module; nothing is written.
+    BASE.store(unsafe { GetModuleHandleW(std::ptr::null()) } as usize, std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: installing a filter takes a function pointer and returns the previous one.
+    unsafe { SetUnhandledExceptionFilter(Some(on_fault)) };
+}
+
+/// Where the system has no such hook, nothing changes.
+#[cfg(not(windows))]
+pub fn report_faults() {}

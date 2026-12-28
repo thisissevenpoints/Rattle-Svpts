@@ -5870,6 +5870,9 @@ mod sweep;
 pub fn run(kernel: Option<kernel::Given>) -> ExitCode {
     // A workspace around this one may build mimalloc without `no_thp`, and then mimalloc asks for huge pages.
     antt_process_sys::no_huge_pages();
+    // A fault the process cannot handle prints its stack instead of dying silently; on Windows
+    // it used to be a bare 0xC0000005 with nothing to say where.
+    antt_process_sys::report_faults();
     // Where memory is refused to code that cannot go on without it, Rust says how much was asked for and aborts. antt
     // then exits 3, "could not tell", instead of dying of the signal.
     antt_process_sys::exit_where_memory_ran_out(
