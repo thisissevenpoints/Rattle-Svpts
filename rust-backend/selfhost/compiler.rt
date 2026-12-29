@@ -1187,6 +1187,110 @@ fn skip_contract(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usi
   }
 }
 
+// True when the token at `i` is `derive`. `tok_is` compares at most five bytes
+// and this word is six, so the length is checked and the last byte read alone,
+// the way is_contract reads `ensures`.
+fn is_derive(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
+  let at = start[i] as usize;
+  len[i] == 6u32
+    && head_is(base, start, len, i, 100u8, 101u8, 114u8, 105u8, 118u8, 5usize)
+    && src(base, at + 5usize) == 101u8
+}
+
+// True when the token at `i` is `Drop`. In Rattle that is a promise -- this type
+// may be dropped -- and not a request to generate an implementation, so there is
+// nothing to write. rustc reads it as a derive macro it has never heard of,
+// `cannot find derive macro Drop in this scope`, and refuses the whole file for
+// one word that meant something else.
+fn is_drop(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], i: usize) -> bool {
+  tok_is(base, start, len, i, 68u8, 114u8, 111u8, 112u8, 0u8, 4usize)
+}
+
+// `#[derive(Drop, Clone)]` as `#[derive(Clone)]`, written from the `[` at `at`,
+// and the index past the `]` returned. The `#` in front of it is at `at - 1`.
+//
+// The attribute is written out again with the name left out, one space after
+// each token, like the rest of the program. A comma only goes in between two
+// names that were kept: one in front of the first name rustc reads is a syntax
+// error, and one at the end is allowed, so the last name simply takes none.
+//
+// `#[derive(Drop)]` leaves nothing at all, and `#[derive()]` is not a thing
+// rustc accepts either, so the whole attribute goes.
+//
+// A `#[derive(...)]` without `Drop` in it is copied exactly as it was written,
+// because `Clone`, `Copy`, `Debug` and the rest mean something to rustc.
+fn emit_derive(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, at: usize) -> usize {
+  let end = skip_attribute(base, start, len, n, at);
+  // The tokens are `#`, `[`, `derive`, `(`, the names, `)` and `]`, so the names
+  // are at + 3 and the `)` is the second from the end. A name is a word, a comma
+  // or a path, and only the depth-zero commas separate them.
+  let mut i = at + 3usize;
+  let mut drop = 0u8;
+  let mut kept = 0u8;
+  let mut depth = 0usize;
+  while i + 2usize < end {
+    if tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      depth = depth + 1usize;
+    } else if tok_is(base, start, len, i, 41u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      depth = depth - 1usize;
+    } else if depth == 0usize && is_drop(base, start, len, i) {
+      drop = 1u8;
+    } else if !(depth == 0usize && tok_is(base, start, len, i, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize)) {
+      kept = 1u8;
+    };
+    i = i + 1usize;
+  };
+  if drop == 0u8 {
+    // Not Rattle's own: the names in it mean something to rustc, so the
+    // attribute is handed over exactly as it was written. `at` is the `[`, and
+    // the `#` in front of it is the first byte of the attribute.
+    let mut j = at - 1usize;
+    while j < end {
+      text(base, start, len, j);
+      put(32u8);
+      j = j + 1usize;
+    };
+    return end;
+  };
+  if kept == 0u8 {
+    // Nothing was left: `#[derive(Drop)]` on its own. `return` before a single
+    // byte of it was written, or rustc would read `#[derive()]`.
+    return end;
+  };
+  put(35u8);
+  put(32u8);
+  put(91u8);
+  put(32u8);
+  text(base, start, len, at + 1usize);
+  put(32u8);
+  put(40u8);
+  put(32u8);
+  let mut k = at + 3usize;
+  let mut seen = 0u8;
+  let mut comma = 0u8;
+  while k + 2usize < end {
+    if tok_is(base, start, len, k, 44u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      // Remembered rather than written: the name after it may be one that went.
+      comma = 1u8;
+    } else if !is_drop(base, start, len, k) {
+      if seen == 1u8 && comma == 1u8 {
+        put(44u8);
+        put(32u8);
+      };
+      text(base, start, len, k);
+      put(32u8);
+      seen = 1u8;
+      comma = 0u8;
+    };
+    k = k + 1usize;
+  };
+  put(41u8);
+  put(32u8);
+  put(93u8);
+  put(32u8);
+  end
+}
+
 // The rewritten program, one token at a time.
 fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize) {
   let mut i = 0usize;
@@ -1204,6 +1308,13 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       // An outer attribute of Rattle's. skip_attribute wants the position of
       // the [, which is one past the #.
       i = skip_attribute(base, start, len, n, i + 1usize);
+    } else if tok_is(base, start, len, i, 35u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      && tok_is(base, start, len, i + 1usize, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      && is_derive(base, start, len, i + 2usize)
+      && tok_is(base, start, len, i + 3usize, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      // `#[derive(...)]`. The list is handed to rustc as it stands, except that
+      // Rattle's `Drop` is not a Rust derive and is taken out of it.
+      i = emit_derive(base, start, len, n, i + 1usize);
     } else if is_contract(base, start, len, i) {
       i = skip_contract(base, start, len, n, i);
     } else if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
