@@ -96,7 +96,53 @@ cd TestDemos\games;      python build.py
 cd TestDemos\gallery;    python build.py --gui
 ```
 
-## 4. One rule about changes
+## 4. What to rebuild after a change
+
+Three mechanisms here share a property: **the source changed and the product did not
+follow.** One step out of place looks like "I changed it and nothing happened", or worse --
+a broken product gets written back to disk quietly.
+
+At least two of us have been bitten: editing `rattlec/template.antt` without rebuilding
+`rattlec`, and assuming the generator ran when it did not.
+
+| You changed | You must | Because |
+|---|---|---|
+| `rattlec/template.antt` | rebuild `rattlec` (**debug and release**) | `include_str!` bakes the template into the binary. Without a rebuild the old one still runs and writes itself into `src/Real.antt` |
+| the `SHIM` in `rattlec/src/main.rs` | run `tools/gen_shim.py`, then rebuild `compiler.exe` | `SHIM_TEXT` is generated from `SHIM` into `compiler.rt`; `gen_shim.py` is what keeps them in step |
+| the `TEMPLATE` in `real.py` | run `python real.py 'fn main() -> u8 { 42 }'` | `src/Real.antt` is a **generated file** (in `.gitignore`): that template plus one source program |
+| `selfhost/compiler.rt` | rebuild `compiler.exe` with `rattlec` | the self-hosted compiler's source changed |
+
+### Order matters too
+
+Changing `SHIM` and changing `template.antt` **cascade**: a new `SHIM` means `gen_shim.py`,
+a new `compiler.rt`, a new `compiler.exe`. Rebuild one step and the rest stays old.
+
+### How to tell whether a change took effect
+
+Do not trust the exit code alone:
+
+```bash
+grep -c 'the name you added' rust-backend/rattlec/template.antt
+grep -c 'the name you added' rust-backend/temp/rattlec/program.rs   # what it generated
+ls -l --time-style=+%H:%M:%S rust-backend/src/Real.antt            # newer than the template?
+grep -c 'rattle_the_name_you_added' rust-backend/selfhost/compiler.rt
+```
+
+### One rule of thumb
+
+**The generated files are in `.gitignore`** (`src/Real.antt` is one). If one breaks,
+`git checkout` cannot bring it back; only the generator can. So before editing a template,
+check the generator runs:
+
+```bash
+cd rust-backend && python real.py 'fn main() -> u8 { 42 }'
+# should print main = 42
+```
+
+When it does not -- a missing `import os` did, for months -- nothing you change in a
+template takes effect, and the symptom is "a definition cannot be found".
+
+## 5. One rule about changes
 
 **Every change needs a second path that can check it.**
 
@@ -118,7 +164,7 @@ In practice:
 "Unresolved" section of `CHANGELOG.md` lists nine items, including the current
 `antt nf` segfault.
 
-## 5. Adding a control
+## 6. Adding a control
 
 Six places, and missing one means a piece is missing from the window with no error
 reported.
@@ -144,7 +190,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dev/repair-links.ps1
 It recomputes the target from where the repository is now, removes the old link
 and recreates it. Running it twice is safe.
 
-## 6. Style
+## 7. Style
 
 - **Rust**: `cargo fmt` defaults. Comments say **why**; the code says what.
 - **Rattle** (`.rt`): `//` comments. **Say what each function computes**, especially
@@ -155,7 +201,7 @@ and recreates it. Running it twice is safe.
 - **Docs**: both languages; English goes in `.en.md`. Chinese is the original,
   English is a translation, not a summary.
 
-## 7. Commits
+## 8. Commits
 
 - **One commit, one thing.** Every commit in `CHANGELOG.md` has a reason on its own.
 - **Messages** start lowercase and say **why**. For example:
@@ -169,7 +215,7 @@ and recreates it. Running it twice is safe.
   biggest risk in this project today.
 - **Never commit `temp/`** (`.gitignore` covers it).
 
-## 8. Things that will block you
+## 9. Things that will block you
 
 1. **Memory**: a full elaboration of `bootstrap.py` needs ~9 GB of commit. This
    machine has no page file, so available commit is close to the ceiling.
