@@ -39,6 +39,21 @@ PATTERNS = [
 ]
 
 
+# Some Rattle programs use a library feature that only nightly has (portable_simd). The
+# emitted Rust is correct; stable refuses it for being unstable. So prefer a pinned nightly
+# when one is installed, which measures the compiler rather than the toolchain.
+def _rustc() -> list:
+    for candidate in (["rustc", "+nightly-2026-08-15"], ["rustc"]):
+        probe = subprocess.run(candidate + ["-vV"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+        if probe.returncode == 0:
+            return candidate
+    return ["rustc"]
+
+
+RUSTC = _rustc()
+
+
 def host_target() -> str:
     '''The host triple rustc reports, or empty when it cannot be asked.'''
     found = subprocess.run(['rustc', '-vV'], capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -106,8 +121,13 @@ def main() -> None:
             samples.setdefault(key, source)
             continue
         out = BUILD / "classify.rs"
-        out.write_text(done.stdout, encoding="utf-8", newline="\n")
-        built = subprocess.run(["rustc", "--crate-type", "lib", "--emit=metadata", "-O",
+        text = done.stdout
+        if "simd" in text:
+            # A program using core::simd needs the feature gate that a real Rust file using
+            # it would carry, and which the compiler does not add.
+            text = "#![feature(portable_simd)]\n" + text
+        out.write_text(text, encoding="utf-8", newline="\n")
+        built = subprocess.run(RUSTC + ["--crate-type", "lib", "--emit=metadata", "-O",
                                 "--edition", "2024", str(out),
                                 "-o", str(BUILD / "classify.rmeta")],
                                capture_output=True, text=True, encoding="utf-8",
