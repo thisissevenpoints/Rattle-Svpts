@@ -1380,11 +1380,19 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       // functions, not a crate, and this compiler says `sys::write` for every
       // system call. `use alloc::sys;` names nothing, and keeping it made rustc
       // refuse the whole file with `unresolved import alloc`.
+      // `std::lang` and `core::lang` are Rattle lang items, which Rust does not have:
+      // `use std::lang::rust::native::thread;` is how a program reaches Rattle sleep,
+      // spawn and the comparison traits. Kept, rustc reports that it cannot find `lang`
+      // in `std`, which is true and useless. A module the two standard libraries share
+      // (`std::any`, `std::fmt`) is kept, because there the import is a real one.
       if (tok_is(base, start, len, i + 1usize, 99u8, 111u8, 114u8, 101u8, 0u8, 4usize)
         || tok_is(base, start, len, i + 1usize, 115u8, 116u8, 100u8, 0u8, 0u8, 3usize)
         || tok_is(base, start, len, i + 1usize, 97u8, 108u8, 108u8, 111u8, 99u8, 5usize))
         && !(tok_is(base, start, len, i + 1usize, 97u8, 108u8, 108u8, 111u8, 99u8, 5usize)
-          && tok_is(base, start, len, i + 3usize, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize)) {
+          && tok_is(base, start, len, i + 3usize, 115u8, 121u8, 115u8, 0u8, 0u8, 3usize))
+        && !((tok_is(base, start, len, i + 1usize, 115u8, 116u8, 100u8, 0u8, 0u8, 3usize)
+            || tok_is(base, start, len, i + 1usize, 99u8, 111u8, 114u8, 101u8, 0u8, 4usize))
+          && tok_is(base, start, len, i + 3usize, 108u8, 97u8, 110u8, 103u8, 0u8, 4usize)) {
         text(base, start, len, i);
         put(32u8);
         i = i + 1usize;
