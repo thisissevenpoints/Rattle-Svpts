@@ -128,6 +128,26 @@ ls -l --time-style=+%H:%M:%S rust-backend/src/Real.antt
 grep -c 'rattle_你新加的名字' rust-backend/selfhost/compiler.rt
 ```
 
+### 加一个新的 `sys::` 原语要动三处
+
+`sys::` 的原语（`write`、`arg_byte`、`loaded_byte`…）不是一个函数，是**三份拷贝**：
+
+| 改哪里 | 是什么 | 要不要重编 |
+|---|---|---|
+| `rattlec/template.antt` 的 `sys` 条目 | 声明：`#[system_call = "rattle_x"] pub unsafe fn x(..);` | **要**，`include_str!`，debug + release |
+| `Rattle/reference/src/Encoding/Lang.antt` 的名单 | 参考前端接受的调用名（约 34 个） | **不用**，运行时读 |
+| `rattlec/src/main.rs` 的 `SHIM` | 实现：`rattle_x` 本身 | `gen_shim.py` + 重建 `compiler.exe` |
+
+**三处少任何一处，症状完全一样**：`error[E0425]: cannot find function f000000000000000000NN`。
+报错不告诉你缺的是哪一处，所以照这张表逐项确认。
+
+这条的来历：`rattle_loaded_module` 少了**第二处**（`Lang.antt` 的名单），于是 `intrinsic_of`
+查不到它，`Lowering.antt` 的 `none` 分支发出一个普通函数调用。为此排查了四轮 ——
+签名、返回类型、位置、后端 `routine_id` 全都不是门，因为**只有名字是门**。
+
+注意 `Rattle/compiler/resolve/src/headers/function.rt` **不是**这条路：那是 Rust 编译器的
+前端，`rattlec` 跑的是 `Rattle/reference`。两边都有 `system_call` 这个词，只有后者有名单。
+
 ### 一条经验
 
 **生成物在 `.gitignore` 里**（`src/Real.antt` 就是）。它坏了 `git checkout` 救不回来，

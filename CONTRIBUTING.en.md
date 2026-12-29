@@ -128,6 +128,30 @@ ls -l --time-style=+%H:%M:%S rust-backend/src/Real.antt            # newer than 
 grep -c 'rattle_the_name_you_added' rust-backend/selfhost/compiler.rt
 ```
 
+
+### A new `sys::` primitive takes three changes
+
+A `sys::` primitive (`write`, `arg_byte`, `loaded_byte`, ...) is not one function. It is
+three copies of the same name:
+
+| Where | What | Rebuild? |
+|---|---|---|
+| the `sys` entry in `rattlec/template.antt` | the declaration: `#[system_call = "rattle_x"] pub unsafe fn x(..);` | **yes**, `include_str!`, debug and release |
+| the list in `Rattle/reference/src/Encoding/Lang.antt` | the names the reference front end accepts (about 34) | **no**, read at run time |
+| the `SHIM` in `rattlec/src/main.rs` | the implementation, `rattle_x` itself | `gen_shim.py`, then rebuild `compiler.exe` |
+
+**Miss any one and the symptom is identical**: `error[E0425]: cannot find function
+f000000000000000000NN`. The error does not say which one is missing, so work down the
+table.
+
+Where that came from: `rattle_loaded_module` was missing the **second** entry. `intrinsic_of`
+could not find it, and Lowering.antt's `none` arm emitted a plain call to function 75. That
+took four rounds to find, because the signature, the return type, the position and the
+backend's `routine_id` were all checked and none of them is the gate. **Only the name is.**
+
+Note that `Rattle/compiler/resolve/src/headers/function.rt` is **not** on this path: that is
+the Rust compiler's front end, and `rattlec` runs `Rattle/reference`. Both contain the word
+`system_call`; only the latter holds the list.
 ### One rule of thumb
 
 **The generated files are in `.gitignore`** (`src/Real.antt` is one). If one breaks,
