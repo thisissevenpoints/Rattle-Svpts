@@ -39,6 +39,27 @@ PATTERNS = [
 ]
 
 
+def host_target() -> str:
+    '''The host triple rustc reports, or empty when it cannot be asked.'''
+    found = subprocess.run(['rustc', '-vV'], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    for line in found.stdout.splitlines():
+        if line.startswith('host: '):
+            return line[6:].strip()
+    return ''
+
+
+def declared_target(text: str) -> str:
+    '''The triple a file names in a targets attribute, or empty.'''
+    marker = '#![targets('
+    at = text.find(marker)
+    if at < 0:
+        return ''
+    end = text.find(')', at)
+    if end < 0:
+        return ''
+    return text[at + len(marker):end].strip().strip(chr(34))
+
+
 def bucket(stderr: str) -> str:
     for line in stderr.splitlines():
         if not line.startswith("error"):
@@ -66,8 +87,17 @@ def main() -> None:
                      if "temp" not in p.parts and "target" not in p.parts
                      and "#![dialect(" in p.read_text(encoding="utf-8", errors="replace"))
     counts = collections.Counter()
+    # A file that names a target is not for this machine. Counting it as a failure is a
+    # measurement fault: the compiler is being asked to compile a Linux program on Windows
+    # and blamed for not doing it.
+    host = host_target()
+    other_target = 0
     samples = {}
     for source in sources:
+        target = declared_target(source.read_text(encoding='utf-8', errors='replace'))
+        if target and host and target != host:
+            other_target += 1
+            continue
         done = subprocess.run([str(COMPILER), str(source)], capture_output=True,
                               text=True, encoding="utf-8", errors="replace")
         if done.returncode != 0:
@@ -89,6 +119,9 @@ def main() -> None:
             counts[key] += 1
             samples.setdefault(key, source)
     print(f"{len(sources)} Rattle files\n")
+    if other_target:
+        print(f"{other_target} declare another target, so they are not for this machine (host {host})")
+        print()
     for key, n in counts.most_common():
         where = samples.get(key)
         at = f"  [{where.relative_to(ROOT)}]" if where else ""
