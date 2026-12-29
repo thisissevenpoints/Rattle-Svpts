@@ -186,15 +186,57 @@ itself (a `targets` attribute and the like). The borrowck files' "should fail" l
 harness's expectations, not in the file, so guessing by path would not be sound and they are
 not skipped.
 
-### There is one way forward
 
-**Emit Rattle's `std` with the program.** That is the only change that opens the buckets
-above together, and it is the only one that has the module loader as both a prerequisite and
-a consequence -- so the two have to be done together rather than one at a time.
+### Why that road does not exist (measured, and it overturns what I wrote above)
 
-Scale: Rattle's `std` is hundreds of `.rt` files under `Rattle/library/std/src/`, and they
-depend on `core` and `alloc` in `AnTT/lib` plus a pile of `sys::` primitives. **This is not
-another bucket; it is completing the compiler's library model.**
+What I wrote here before -- "the way forward is to emit Rattle's std" -- **is wrong, and I
+withdraw it.**
+
+Measured:
+
+| | |
+|---|---|
+| Rattle's std | **336 files, 67,736 lines** |
+| closure of `std::lang::rust::native` | **766 of 812 files (94%)** |
+| closure of any top-level std module | **748-767 of 812** |
+
+**So emitting Rattle's std means emitting almost the whole library: 748 files, 60,000 lines.**
+
+Which the architecture cannot do. This compiler needs 16 GiB of commit to elaborate
+**1,400 lines** of its own source. It will never elaborate 60,000. **That is not a large
+project; the architecture does not admit it.**
+
+### And one factual claim of mine was simply wrong
+
+I said Rattle's std is full of `sys::` calls. **It has zero.** Across all of
+`Rattle/library/` there are **no occurrences of `sys::`**. `sys::` is the *shim's*
+namespace, not the library's.
+
+And every cross-crate import in the std names a Rattle crate (`crate`, `core`, `os`,
+`alloc`, `access`, `heap`) -- **no Rust crate at all**. Rattle's std is self-contained in
+Rattle's own ecosystem. It is not a layer over Rust's std; it is a complete parallel
+implementation.
+
+### So what the remaining buckets need
+
+With the library out of reach, what is left divides into measurement and semantics:
+
+| Bucket | Count | What it needs |
+|---|---|---|
+| `E0583 cross-file` | 14 | a module loader -- measured twice as a loss (379 / 381), reverted |
+| `std::os::unix` | 14 | platform judgement (section above) |
+| lifetime / borrowck | 11 | **Rattle refuses these itself** -- a failure is the right answer |
+| `E0433 module or crate` | 8 | Rattle's library (aliases like `lawful`), not reachable |
+| the rest | misc | Rattle's library |
+
+**Conclusion: after 386 -> 393, this compiler is at its ceiling for a compiler that does
+not emit a library.** Of the remaining 255 files, most need Rattle's library and that is
+architecturally unreachable; a few (14 cross-file, 14 platform) need other machinery.
+
+**So the next step is not to push this number further. It is to accept what it means:**
+this compiler's job is "turn a self-contained Rattle program into Rust", not "compile
+Rattle's own standard library". 393 of 648 measures that job, and it is the right number
+for it.
 ## How to read a bucket
 
 ```
