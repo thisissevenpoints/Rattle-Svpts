@@ -100,6 +100,14 @@ main_function = elim (compiled tt) [ | accepted ((p, i), _) ↦ p.functions i | 
 abbrev pub function_ceiling : ℕ
 function_ceiling = 256
 
+-- How far the walk goes that finds what a program calls. Much larger than
+-- function_ceiling, and it has to be: the walk reads the bodies the table holds
+-- below it, so a function above function_ceiling that one below calls gets emitted
+-- while the functions *it* calls do not, and those arrive called and never defined.
+-- Raising this one reads every body the table holds.
+abbrev pub collect_ceiling : ℕ
+collect_ceiling = 4096
+
 abbrev pub unsafe_program_from : RattleDenotation.Program.Program → ℕ → ℕ
 unsafe_program_from _ zero = 0
 unsafe_program_from program (suc n) =
@@ -245,5 +253,5 @@ all_rust =
         types_for_ids program.declarations (ref_str_id ∷ nub_ids (all_type_ids_from program function_ceiling))
           ++ R.statics_rust program.statics
           ++ functions_rust program function_ceiling
-          ++ called_rust program (nub_ids (all_called_from program function_ceiling))
+          ++ called_rust program (nub_ids (all_called_from program collect_ceiling))
     | refused _ ↦ "refused" ]
