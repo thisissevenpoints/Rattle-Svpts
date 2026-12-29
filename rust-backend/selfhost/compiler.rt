@@ -1294,7 +1294,55 @@ fn emit_derive(base: usize, start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize
 // The rewritten program, one token at a time.
 fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize) {
   let mut i = 0usize;
+  let mut brackets = [0u8; 256];
+  let mut depth = 0usize;
   while i < n {
+  // Whether this token is inside an impl block, and at which brace depth one started.
+  // A str reference in a method that implements a trait has to be written without a
+  // lifetime: the trait declares an elided one, and a static one does not match it, so
+  // rustc rejects the whole impl. Everywhere else the reference needs a lifetime it does
+  // not have, and keeps static.
+  // Which bracket encloses this token: 1 for (, 2 for {, 3 for [. A str reference is
+  // a parameter only inside a parameter list, and a struct field -- which also ends in
+  // a comma -- is inside a brace, so it keeps the lifetime.
+  if depth < 256usize {
+    if tok_is(base, start, len, i, 40u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      brackets[depth] = 1u8;
+      depth = depth + 1usize;
+    } else if tok_is(base, start, len, i, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      brackets[depth] = 2u8;
+      depth = depth + 1usize;
+    } else if tok_is(base, start, len, i, 91u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      brackets[depth] = 3u8;
+      depth = depth + 1usize;
+    } else if tok_is(base, start, len, i, 41u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, i, 125u8, 0u8, 0u8, 0u8, 0u8, 1usize)
+      || tok_is(base, start, len, i, 93u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      if depth > 0usize {
+        depth = depth - 1usize;
+      };
+    };
+  };
+  let mut brace = 0usize;
+  let mut want_impl = 0u8;
+  let mut in_impl = 0usize;
+  if tok_is(base, start, len, i, 105u8, 109u8, 112u8, 108u8, 0u8, 4usize) {
+    want_impl = 1u8;
+  };
+  if tok_is(base, start, len, i, 123u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+    if want_impl == 1u8 {
+      in_impl = brace + 1usize;
+      want_impl = 0u8;
+    };
+    brace = brace + 1usize;
+  } else if tok_is(base, start, len, i, 125u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+    if in_impl == brace {
+      in_impl = 0usize;
+    };
+    if brace > 0usize {
+      brace = brace - 1usize;
+    };
+  };
     // `#![name(...)]` is an inner attribute. Rattle's own ones, such as
     // `#![total]` and `#![targets("x86_64-linux")]`, have no Rust spelling, so
     // they are dropped rather than handed to rustc to be refused.
@@ -1397,14 +1445,23 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       // no lifetime to give, so it is spelled `&'static str`.
       put(38u8);
       put(32u8);
-      put(39u8);
-      put(115u8);
-      put(116u8);
-      put(97u8);
-      put(116u8);
-      put(105u8);
-      put(99u8);
-      put(32u8);
+      // A parameter takes an elided lifetime, which is what a trait method declares and
+      // what rustc compares against. What follows tells a parameter from a type or a
+      // return position: a parameter ends the list or the one after it, so the token
+      // past the str is `)` or `,`. So the static lifetime goes on everything else.
+      // A parameter takes an elided lifetime, which is what a trait method declares and
+      // what rustc compares against. Everything else -- a struct field, a local, a
+      // return type -- needs one it does not have, so it keeps static.
+      if depth == 0usize || brackets[depth - 1usize] != 1u8 {
+        put(39u8);
+        put(115u8);
+        put(116u8);
+        put(97u8);
+        put(116u8);
+        put(105u8);
+        put(99u8);
+        put(32u8);
+      };
       put(115u8);
       put(116u8);
       put(114u8);
