@@ -889,6 +889,13 @@ fn first_bad_arity(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len:
       if tok_is(base, start, len, prev, 36u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
         is_call = 0u8;
       };
+      // A name after a dot may be a method on any type, or a function in any module.
+      // Matching it against a function of the same name in this file is not evidence,
+      // and it refused real programs: a call through a module path was checked against
+      // a local function of the same name, and the two had different arities.
+      if tok_is(base, start, len, prev, 46u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        is_call = 0u8;
+      };
       if is_call == 1u8 && is_keyword(base, start, len, i) == false && is_prelude(base, start, len, i) == false {
         if is_defined(base, start, len, names, k, i) {
           let mut want = arity_of(base, start, len, names, arities, k, i);
