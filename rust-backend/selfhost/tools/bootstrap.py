@@ -259,6 +259,16 @@ def main() -> None:
     # The largest program the compiler has been pointed at. It needs the
     # reference binary, which TestDemos/mahjong/build.py produces, so this is
     # skipped rather than failed when that has not been run.
+    # The corpus measures how much Rattle source this compiler can read, and it takes
+    # fifteen minutes, so it runs only when asked for. Everything above is about whether
+    # the compiler works; this is about how far it reaches.
+    if "--corpus" in sys.argv:
+        done = run([sys.executable, str(HERE / "classify.py"), "--floor"])
+        for line in done.stdout.strip().splitlines()[-1:]:
+            print("  corpus " + line)
+        if done.returncode != 0:
+            raise SystemExit("the corpus fell below its floor; see tools/classify.py")
+
     mahjong_rt = ROOT / "TestDemos/mahjong/mahjong_cli.rt"
     if mahjong_rt.exists():
         out = BUILD / "mahjong_self.rs"

@@ -16,6 +16,7 @@ import collections
 import pathlib
 import re
 import subprocess
+import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -95,6 +96,21 @@ def bucket(stderr: str) -> str:
     return "no error line"
 
 
+def floor() -> int:
+    '''The accepted count the last change measured, or -1 when there is no floor file.
+
+    A floor turns a measurement into a gate: `classify.py --floor` fails when the count is
+    below it, so a change that quietly loses files is caught rather than noticed later.
+    '''
+    at = BUILD.parent.parent / "corpus_floor.txt"
+    if not at.exists():
+        return -1
+    try:
+        return int(at.read_text(encoding="utf-8").strip())
+    except ValueError:
+        return -1
+
+
 def main() -> None:
     if not COMPILER.exists():
         raise SystemExit(f"no {COMPILER} - run bootstrap.py first")
@@ -146,6 +162,14 @@ def main() -> None:
         where = samples.get(key)
         at = f"  [{where.relative_to(ROOT)}]" if where else ""
         print(f"{n:5}  {key}{at}")
+    if "--floor" in sys.argv:
+        want = floor()
+        if want < 0:
+            print("no corpus_floor.txt, so there is nothing to hold the count to")
+        elif counts["accepted"] < want:
+            raise SystemExit(f"accepted {counts['accepted']} is below the floor of {want}")
+        else:
+            print(f"floor held: {counts['accepted']} accepted, floor {want}")
 
 
 if __name__ == "__main__":
