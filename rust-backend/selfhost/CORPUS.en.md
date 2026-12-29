@@ -28,6 +28,33 @@ None of these is a token. Each is a different kind of work.
 
 Needs: a module loader, and a way to compile several files into one crate.
 
+### Cross-file modules: attempted twice, a loss both times (reverted)
+
+This bucket is 20 files and looked like the obvious first thing. It was done twice,
+measured both times, and both times it was worse than not doing it.
+
+| Version | Corpus accepted |
+|---|---|
+| does not read modules | **433** |
+| reads modules (inline `mod NAME;`, path prefixes kept) | 379 |
+| reads modules + drops a loaded module's `NAME::` prefix | 381 |
+
+The second version produced the right thing: `mod lib;` with `lib::twice(21u8)` became
+`twice ( 21u8 )` plus the inlined body of `twice`, with the declaration and the prefix
+both gone. The corpus was still 52 files below where it started.
+
+**Why**: once a module is read, the module's own contents have to compile too. Before,
+the file stopped at a missing module and was never counted either way; now it carries
+the whole module along, and modules are full of `sys::` calls, cross-crate imports and
+`#[partial]`. See the items above for those.
+
+**Conclusion**: this bucket is not solved by pasting files together. Either the front
+end has to distinguish module namespaces (it does not: `is_defined` matches names flat),
+or the module's contents have to compile first -- which is the work in the items above.
+
+The code is **still there**: the declaration, the shim's `rattle_loaded_module`, and the
+name in `Lang.antt`. Only `compiler.rt` does not call it. Measure the bucket before
+changing the code again.
 ### 2. Platform-specific code (20)
 
 `use std::os::unix::fs::OpenOptionsExt;` and then `.mode(0o777)`. Rattle's own `os` module
