@@ -716,6 +716,39 @@ fn count_args(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u3
   items
 }
 
+// Every mod NAME; in the source names another file, read from beside the file that
+// names it. The file is appended to the loaded bytes and the source is tokenized
+// again, so a module costs one more pass and nothing else.
+fn load_modules(base: usize, kind: &mut [u8; TOKENS], start: &mut [u32; TOKENS], len: &mut [u32; TOKENS], more: &mut u8, n: usize) -> usize {
+  let mut total = n;
+  let mut from = 0usize;
+  let mut round = 0u8;
+  while round < 8u8 {
+    let mut added = 0u8;
+    let mut i = from;
+    while i + 2usize < total {
+      if kind[i] == 0u8
+        && tok_is(base, start, len, i, 109u8, 111u8, 100u8, 0u8, 0u8, 3usize)
+        && kind[i + 1usize] == 0u8
+        && kind[i + 2usize] == 2u8
+        && tok_is(base, start, len, i + 2usize, 59u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+        if unsafe { sys::loaded_module(start[i + 1usize], len[i + 1usize]) } == 1u32 {
+          added = 1u8;
+        };
+      };
+      i = i + 1usize;
+    };
+    if added == 1u8 {
+      from = total;
+      total = tokenize(base, kind, start, len, more);
+      round = round + 1u8;
+    } else {
+      round = 8u8;
+    };
+  };
+  total
+}
+
 // The token index of every function name, its arity, and how many there are.
 fn collect_names(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOKENS], n: usize, names: &mut [u32; NAMES], arities: &mut [u32; NAMES], more: &mut u8) -> usize {
   let mut i = 0usize;
@@ -1204,6 +1237,13 @@ fn emit(base: usize, kind: &[u8; TOKENS], start: &[u32; TOKENS], len: &[u32; TOK
       // An outer attribute of Rattle's. skip_attribute wants the position of
       // the [, which is one past the #.
       i = skip_attribute(base, start, len, n, i + 1usize);
+    } else if tok_is(base, start, len, i, 112u8, 117u8, 98u8, 0u8, 0u8, 3usize)
+      && tok_is(base, start, len, i + 1usize, 109u8, 111u8, 100u8, 0u8, 0u8, 3usize)
+      && tok_is(base, start, len, i + 3usize, 59u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      i = i + 4usize;
+    } else if tok_is(base, start, len, i, 109u8, 111u8, 100u8, 0u8, 0u8, 3usize)
+      && tok_is(base, start, len, i + 2usize, 59u8, 0u8, 0u8, 0u8, 0u8, 1usize) {
+      i = i + 3usize;
     } else if is_contract(base, start, len, i) {
       i = skip_contract(base, start, len, n, i);
     } else if tok_is(base, start, len, i, 117u8, 115u8, 101u8, 0u8, 0u8, 3usize) {
@@ -1351,7 +1391,8 @@ fn main() -> u8 {
   let mut start = [0u32; TOKENS];
   let mut len = [0u32; TOKENS];
   let mut more = 0u8;
-  let n = tokenize(base, &mut kind, &mut start, &mut len, &mut more);
+  let mut n = tokenize(base, &mut kind, &mut start, &mut len, &mut more);
+  n = load_modules(base, &mut kind, &mut start, &mut len, &mut more, n);
   if more == 1u8 {
     eput(116u8); eput(111u8); eput(111u8); eput(32u8); eput(109u8); eput(97u8); eput(110u8);
     eput(121u8); eput(32u8); eput(116u8); eput(111u8); eput(107u8); eput(101u8); eput(110u8);
