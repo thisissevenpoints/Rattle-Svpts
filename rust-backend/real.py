@@ -3,6 +3,7 @@
     python real.py 'fn main() -> u8 { 42 }'
 """
 import json
+import os
 import pathlib
 import subprocess
 import sys
