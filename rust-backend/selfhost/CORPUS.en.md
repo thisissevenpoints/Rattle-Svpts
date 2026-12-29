@@ -76,7 +76,24 @@ or the module's contents have to compile first -- which is the work in the items
 The code is **still there**: the declaration, the shim's `rattle_loaded_module`, and the
 name in `Lang.antt`. Only `compiler.rt` does not call it. Measure the bucket before
 changing the code again.
-### 2. Platform-specific code (20)
+### 2. Platform-specific code (14): a semantic judgement, not a mechanical one
+
+41 files use std::os::unix, std::os::linux or std::os::fd without naming a target, and **8 of
+them call Unix-only methods** (.mode(, .read_at(, .as_raw_fd(, .chown( and so on).
+
+**Dropping the import does not help** -- the method call is still there, and .read_at(...) is not
+something to elide without changing what the program does.
+
+So this bucket has two ways out, and neither is mechanical:
+
+1. **Know the platform.** The compiler knows it is emitting for Windows and removes the
+   Unix-only calls. That is a decision about what a program means, and it **changes semantics** --
+   good for whether the output compiles, and capable of hiding real problems.
+2. **Emit Rattle own std.** Rattle os module is the portable abstraction; a program should
+   go through it rather than Rust std::os. That is the work in item 4.
+
+(Measured: Rattle std/src/os/unix holds **only net, no fs**, while 15 files import
+std::os::unix::fs::*. So those imports do not exist in Rattle std either.)
 
 `use std::os::unix::fs::OpenOptionsExt;` and then `.mode(0o777)`. Rattle's own `os` module
 carries the platform split; the output does not, and `.mode` does not exist on Windows.
