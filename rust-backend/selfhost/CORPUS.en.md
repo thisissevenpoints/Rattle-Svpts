@@ -17,6 +17,27 @@ twelve and guess.
 The rate was 19% (138 files) when this measurement began. Everything that raised it was a
 tokenizer or `emit` fault, not a type or a name.
 
+
+## How the count is scoped
+
+`classify.py` reads the `targets` attribute at the top of each file and compares it with the
+host triple from `rustc -vV`. **A file that names another target is skipped** — a Linux
+program not compiling on Windows is not the compiler's failure.
+
+| Scope | Number |
+|---|---|
+| all 720 files | **433 (60.1%)** |
+| the 648 that are for this machine | **377 (58.2%)** |
+
+**The second is the meaningful one.** The first counted 56 files as Windows successes that
+declare a Linux target and merely happened not to use anything Linux-only.
+
+(The 12 or so borrowck files are the same kind of fault: Rattle refuses them itself, and the
+corpus was counting that against the compiler.)
+
+**This scoping does NOT explain `std::os::unix`.** After the fix, **14** files still fail with
+`cannot find unix in os`, and they use Unix-only APIs WITHOUT declaring a target. That is a
+real cross-platform fault, not a measurement one.
 ## What is left, and what each part needs
 
 None of these is a token. Each is a different kind of work.
