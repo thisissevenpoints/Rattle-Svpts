@@ -2158,13 +2158,16 @@ fn nf_memory() -> String {
     // The memory is a ceiling on antt's own accounting, not a reservation: a program that
     // needs less never takes more, so the number costs nothing until a program reaches it.
     //
-    // It is 12 GiB because that is what this compiler's own source needs: at 8 GiB it
+    // It is 16 GiB because that is what this compiler's own source needs now that it
+    // also reads a program's modules: at 12 GiB it stops with antt's ResourceLimit. It
+    // was 8 GiB, and the number has risen with each round of work on compiler.rt. It is
+    // a ceiling and not a reservation, so a program that needs less never takes more.
     // stops with antt's ResourceLimit. The ceiling used to have to be higher
     // than the program needed, because antt-appendvec widened its writable frontier in 64 MB
     // steps and mprotect charged for the whole step: the same compiler.rt needed over 12 GiB
     // on a machine with no page file. That is fixed in antt-platform, and this number comes
     // down with it.
-    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "12GiB".to_string())
+    std::env::var("RATTLE_MEMORY").unwrap_or_else(|_| "16GiB".to_string())
 }
 
 fn run(program: &Path, args: &[&str], cwd: &Path, extra: &[&OsStr]) -> Result<String, String> {
