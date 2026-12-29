@@ -118,6 +118,58 @@ Rattle 的 `std` 不是 Rust 的：它有 Rust 没有的东西，也缺 Rust 有
 trait 解析（`method not compatible with trait`）、老 edition 的 let 链、Rattle 的记号
 （`⊥`、`≡`、`λ`）、Rattle 展开的宏。
 
+## 为什么 386 是上限
+
+上面每一桶最后都指向同一件事：**这个编译器不输出它依赖的库。**
+
+一个 Rattle 程序写的 `HashMap`、`BTreeMap`、`thread::spawn`、`sleep`，来自 Rattle 的 `std`。
+而 `emit` 只输出程序自己的 token —— **库不在里面**。所以程序里凡是引用 Rattle 库的名字，
+输出的 Rust 里就没有定义，rustc 报 `cannot find`。
+
+这不是 bug，是**模型的上限**：编译器把「程序」和「库」当成同一个东西输出，而它们不是。
+
+### 一个实测的例子
+
+`Rattle/library/std/tests/collections/loose_collections/src/main.rt`：
+
+```rattle
+use std::lang::rust::native as lawful;
+let converted: lawful::HashMap<u32, u32> = table.into_native();
+```
+
+`lawful` 是 Rattle 自己那套集合类型的别名。丢掉 import，`lawful::` 就没人定义了 ——
+**它需要的是库，不是另一个 import。**
+
+### 打破它需要先打破一个环
+
+| 要什么 | 缺什么 |
+|---|---|
+| 输出 Rattle 的 std | 模块加载器（std 是几百个文件） |
+| 模块加载器 | 被内联的模块**自己**要能编 |
+| Rattle 的 std 能编 | 它到处是 `sys::` 调用和跨 crate 导入 —— 正是本编译器解析不了的 |
+
+这就是为什么模块加载器量过两次都是净亏损（379 / 381 对 433）：
+**它把模块内联进来，于是模块的内容也得编过，而它们编不过。**
+
+### 哪些是真的修不了
+
+| 桶 | 数量 | 为什么
+|---|---|---|
+| `portable_simd` | 13 | 需要 nightly 工具链，输出是对的 |
+| lifetime / borrowck | 12+ | Rattle 自己也拒绝这些文件，失败是正确答案 |
+
+**这两类不该算作编译器的失败**，但只有前者能在文件里看出依据（`#![targets]` 那种声明）。
+borrowck 那批的「本该失败」写在 harness 的期望里，不在文件里，所以按路径猜不严谨，没有跳。
+
+### 要往下走，只有一条路
+
+**把 Rattle 的 `std` 一起输出。** 那是唯一能同时解开上面几个桶的改动，
+也是唯一一个和「模块加载器」互为前提的改动 —— 所以它得**一起做**，不能分开做。
+
+估计量级：Rattle 的 `std` 是 `Rattle/library/std/src/` 下的几百个 `.rt`，
+而它们依赖 `AnTT/lib` 里的 `core`/`alloc` 和一堆 `sys::` 原语。
+**这不是再修一个桶，是把编译器的库模型补完整。**
+
 ## 怎么读一个桶
 
 ```

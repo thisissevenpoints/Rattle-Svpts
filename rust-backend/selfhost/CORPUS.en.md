@@ -136,6 +136,65 @@ file that should fail from one that should not.
 Trait resolution (`method not compatible with trait`), `let` chains in older editions, Rattle
 notation (`⊥`, `≡`, `λ`), macros that Rattle expands.
 
+
+## Why 386 is the ceiling
+
+Every bucket above lands in the same place: **this compiler does not emit the library it
+depends on.**
+
+A Rattle program writes `HashMap`, `BTreeMap`, `thread::spawn`, `sleep` -- all of them from
+Rattle's own `std`. `emit` writes only the program's tokens. **The library is not in there.**
+So every name in the program that comes from the library has no definition in the output,
+and rustc says `cannot find`.
+
+That is not a bug, it is the **ceiling of the model**: the compiler treats a program and its
+library as one thing to emit, and they are two things.
+
+### One measured example
+
+`Rattle/library/std/tests/collections/loose_collections/src/main.rt`:
+
+```rattle
+use std::lang::rust::native as lawful;
+let converted: lawful::HashMap<u32, u32> = table.into_native();
+```
+
+`lawful` is an alias for Rattle's own mirror of the standard collections. Drop the import and
+nothing defines `lawful::` any more -- **what the file needs is the library, not another
+import.**
+
+### Breaking it means breaking a cycle first
+
+| You need | Which needs |
+|---|---|
+| Rattle's std in the output | a module loader (std is hundreds of files) |
+| a module loader | the inlined module to compile on its own |
+| Rattle's std to compile | it is full of `sys::` calls and cross-crate imports, which this compiler cannot resolve |
+
+That is why the module loader measured as a loss twice (379 and 381 against 433): it inlines
+a module, so the module's own contents have to compile, and they do not.
+
+### What is genuinely unfixable
+
+| Bucket | Count | Why |
+|---|---|---|
+| `portable_simd` | 13 | needs a nightly toolchain; the output is correct |
+| lifetime / borrowck | 12+ | Rattle refuses these files itself, so a failure is the right answer |
+
+**Neither should count against the compiler.** Only the first can be shown from the file
+itself (a `targets` attribute and the like). The borrowck files' "should fail" lives in the
+harness's expectations, not in the file, so guessing by path would not be sound and they are
+not skipped.
+
+### There is one way forward
+
+**Emit Rattle's `std` with the program.** That is the only change that opens the buckets
+above together, and it is the only one that has the module loader as both a prerequisite and
+a consequence -- so the two have to be done together rather than one at a time.
+
+Scale: Rattle's `std` is hundreds of `.rt` files under `Rattle/library/std/src/`, and they
+depend on `core` and `alloc` in `AnTT/lib` plus a pile of `sys::` primitives. **This is not
+another bucket; it is completing the compiler's library model.**
 ## How to read a bucket
 
 ```
